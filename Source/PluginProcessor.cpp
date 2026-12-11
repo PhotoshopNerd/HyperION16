@@ -464,11 +464,13 @@ HyperION16AudioProcessor::HyperION16AudioProcessor()
 juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::createParameterLayout() {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
 
-    // UI Theme Preset (5 Cyberpunk / Virus Themes)
+    // UI Theme Preset (5 Cyberpunk / Virus Themes) + Auto-Sync Toggle
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         "uiTheme", "UI Color Theme",
         juce::StringArray{ "TI Polar", "Virus Indigo", "Solar Flare", "Acid Matrix", "Chroma Flow" },
         0));
+    params.push_back(std::make_unique<juce::AudioParameterBool>(
+        "autoTheme", "Auto Theme Sync", true));
 
     // Oscillator Section
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
@@ -613,7 +615,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "animate2", "Animate 2", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.0f));
 
-    // 16-Slot Modulation Matrix
+    // 16-Slot Modulation Matrix (matches Redtails::Synth::ModSource & ModDest 1:1)
     const juce::StringArray modSrcNames {
         "Off", "Env 1 (Amp)", "Env 2 (Filter)", "Env 3 (Mod)",
         "LFO 1", "LFO 2", "LFO 3",
@@ -626,7 +628,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
         "Unison Detune", "Osc 2 Mix", "Osc 3 Mix", "Sub Mix",
         "Filter 1 Cutoff", "Filter 1 Res", "Filter 1 Drive", "SEM Morph",
         "Filter 2 Cutoff", "Filter 2 Res", "Voice Spread",
-        "LFO 1 Rate", "LFO 2 Rate", "Chorus Mix", "Delay Mix"
+        "LFO 1 Rate", "LFO 2 Rate", "Chorus Mix", "Delay Mix",
+        "Phaser Mix", "Reverb Mix", "Master Gain"
     };
 
     struct DefaultSlot { int src; int dst; float amt; };
@@ -776,8 +779,11 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
     // 1. 16-Voice Polyphonic Synth Render
     synth.renderNextBlock(buffer, midiMessages, 0, numSamples);
 
-    float chorusModOffset = 0.0f;
-    float delayModOffset  = 0.0f;
+    float chorusModOffset     = 0.0f;
+    float delayModOffset      = 0.0f;
+    float phaserModOffset     = 0.0f;
+    float reverbModOffset     = 0.0f;
+    float masterGainModOffset = 0.0f;
     const float anim1 = apvts.getRawParameterValue("animate1")->load();
     const float anim2 = apvts.getRawParameterValue("animate2")->load();
     const float mw    = modWheelValue.load(std::memory_order_relaxed);
@@ -788,7 +794,7 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         const int src = static_cast<int>(apvts.getRawParameterValue(prefix + "Src")->load());
         const int dst = static_cast<int>(apvts.getRawParameterValue(prefix + "Dst")->load());
         const float amt = apvts.getRawParameterValue(prefix + "Amt")->load();
-        if ((dst != 18 && dst != 19) || std::abs(amt) < 1.0e-5f)
+        if ((dst < 18 || dst > 22) || std::abs(amt) < 1.0e-5f)
             continue;
 
         float srcVal = 0.0f;
@@ -799,12 +805,15 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         else continue;
 
         if (dst == 18) chorusModOffset += srcVal * amt;
-        if (dst == 19) delayModOffset  += srcVal * amt;
+        else if (dst == 19) delayModOffset      += srcVal * amt;
+        else if (dst == 20) phaserModOffset     += srcVal * amt;
+        else if (dst == 21) reverbModOffset     += srcVal * amt;
+        else if (dst == 22) masterGainModOffset += srcVal * amt;
     }
 
     // 2. Stereo Phaser
     SingleSuite::FX::PhaserEngine::Parameters phaserParams;
-    phaserParams.mix      = std::clamp(apvts.getRawParameterValue("phaserMix")->load(), 0.0f, 1.0f);
+    phaserParams.mix      = std::clamp(apvts.getRawParameterValue("phaserMix")->load() + phaserModOffset, 0.0f, 1.0f);
     phaserParams.rateHz   = apvts.getRawParameterValue("phaserRate")->load();
     phaserParams.sweep    = apvts.getRawParameterValue("phaserDepth")->load();
     phaserParams.feedback = apvts.getRawParameterValue("phaserFeedback")->load();
@@ -830,7 +839,7 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
     delayEngine.process(buffer, 2);
 
     // 5. FDN8 Stereo Reverb (dry/wet blend)
-    const float revMix = std::clamp(apvts.getRawParameterValue("reverbMix")->load(), 0.0f, 1.0f);
+    const float revMix = std::clamp(apvts.getRawParameterValue("reverbMix")->load() + reverbModOffset, 0.0f, 1.0f);
     ReverbParams revParams;
     revParams.decay   = apvts.getRawParameterValue("reverbDecay")->load();
     revParams.size    = apvts.getRawParameterValue("reverbSize")->load();
@@ -850,7 +859,9 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
     }
 
     // 6. Master Gain
-    buffer.applyGain(apvts.getRawParameterValue("masterGain")->load());
+    const float effMasterGain = std::clamp(
+        apvts.getRawParameterValue("masterGain")->load() + masterGainModOffset, 0.0f, 1.5f);
+    buffer.applyGain(effMasterGain);
 
     // 7. Mastering Output Glue Compressor + 4x True-Peak Brickwall Limiter
     Redtails::Synth::MasterDynamicsStage::Parameters dynParams;
@@ -865,6 +876,51 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
     peakLeft.store(buffer.getMagnitude(0, 0, numSamples), std::memory_order_relaxed);
     peakRight.store(buffer.getMagnitude(1, 0, numSamples), std::memory_order_relaxed);
     gainReductionDb.store(masterDynamics.getLastGainReductionDb(), std::memory_order_relaxed);
+}
+
+void HyperION16AudioProcessor::setCurrentProgram(int index) {
+    loadFactoryPreset(index);
+}
+
+const juce::String HyperION16AudioProcessor::getProgramName(int index) {
+    return factoryPresets.getPresetName(index);
+}
+
+void HyperION16AudioProcessor::loadFactoryPreset(int index) {
+    const int numPresets = factoryPresets.getNumPresets();
+    if (numPresets <= 0)
+        return;
+
+    const int clamped = std::clamp(index, 0, numPresets - 1);
+    currentProgramIndex = clamped;
+    factoryPresets.applyPreset(clamped, apvts);
+    activePresetName = factoryPresets.getPresetName(clamped);
+}
+
+Redtails::Synth::PatchTranslator::TranslationResult HyperION16AudioProcessor::importExternalPatchFile(const juce::File& file) {
+    auto res = Redtails::Synth::PatchTranslator::importFromFile(file, apvts);
+    if (res.success && res.presetName.isNotEmpty())
+        activePresetName = res.presetName;
+    return res;
+}
+
+bool HyperION16AudioProcessor::saveNativePresetFile(const juce::File& file, const juce::String& presetName) {
+    const juce::String effectiveName = presetName.trim().isNotEmpty()
+        ? presetName.trim()
+        : file.getFileNameWithoutExtension();
+
+    if (Redtails::Synth::PatchTranslator::exportNativeH16(file, effectiveName, apvts)) {
+        activePresetName = effectiveName;
+        return true;
+    }
+    return false;
+}
+
+Redtails::Synth::PatchTranslator::BatchResult HyperION16AudioProcessor::batchConvertPatchFiles(
+    const juce::Array<juce::File>& files,
+    const juce::File& outputDir)
+{
+    return Redtails::Synth::PatchTranslator::batchConvertToH16(files, outputDir, apvts);
 }
 
 Redtails::Synth::RawWavLoader::LoadResult HyperION16AudioProcessor::loadCustomWavFile(const juce::File& file) {
@@ -883,6 +939,8 @@ Redtails::Synth::RawWavLoader::LoadResult HyperION16AudioProcessor::loadCustomWa
 void HyperION16AudioProcessor::getStateInformation(juce::MemoryBlock& destData) {
     auto state = apvts.copyState();
     state.setProperty("customWavPath", lastCustomWavPath, nullptr);
+    state.setProperty("activePresetName", activePresetName, nullptr);
+    state.setProperty("currentProgramIndex", currentProgramIndex, nullptr);
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
     copyXmlToBinary(*xml, destData);
 }
@@ -897,6 +955,10 @@ void HyperION16AudioProcessor::setStateInformation(const void* data, int sizeInB
             if (f.existsAsFile())
                 loadCustomWavFile(f);
         }
+        const auto savedPreset = tree.getProperty("activePresetName").toString();
+        if (savedPreset.isNotEmpty())
+            activePresetName = savedPreset;
+        currentProgramIndex = static_cast<int>(tree.getProperty("currentProgramIndex", 0));
         apvts.replaceState(tree);
     }
 }
