@@ -1,5 +1,6 @@
 #pragma once
 #include <JuceHeader.h>
+#include <atomic>
 #include "DSP/FX/ChorusEngine.h"
 #include "DSP/FX/DelayEngine.h"
 #include "Synth/WavetableBank.h"
@@ -7,6 +8,9 @@
 #include "Synth/RawWavLoader.h"
 #include "Synth/ZDFFilter.h"
 #include "Synth/AnalogDriftEngine.h"
+#include "Synth/ModEnvelope.h"
+#include "Synth/TempoSyncLFO.h"
+#include "Synth/PolyModMatrix.h"
 
 class HyperION16AudioProcessor : public juce::AudioProcessor {
 public:
@@ -42,6 +46,11 @@ public:
     const Redtails::Synth::WavetableBank& getWavetableBank() const noexcept { return wavetableBank; }
     juce::String getLastLoadedWavPath() const { return lastCustomWavPath; }
 
+    // Real-time host & MIDI performance telemetry shared with polyphonic voices
+    double getCurrentHostBpm() const noexcept { return hostBpm.load(std::memory_order_relaxed); }
+    float  getModWheelValue()  const noexcept { return modWheelValue.load(std::memory_order_relaxed); }
+    float  getAftertouchValue() const noexcept { return aftertouchValue.load(std::memory_order_relaxed); }
+
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     juce::AudioProcessorValueTreeState apvts;
 
@@ -52,6 +61,10 @@ private:
     SingleSuite::FX::ChorusEngine chorusEngine;
     SingleSuite::FX::DelayEngine delayEngine;
     juce::String lastCustomWavPath;
+
+    std::atomic<double> hostBpm { 120.0 };
+    std::atomic<float>  modWheelValue { 0.0f };
+    std::atomic<float>  aftertouchValue { 0.0f };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HyperION16AudioProcessor)
 };

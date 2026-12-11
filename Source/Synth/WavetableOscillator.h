@@ -41,14 +41,27 @@ public:
     }
 
     inline void processSample(const WavetableSet& table, float& outL, float& outR) noexcept {
+        processSampleModulated(table, 1.0, 0.0f, outL, outR);
+    }
+
+    // Audio-rate modulated sample generator (supports X-Mod FM ratio and Wave Pos offset)
+    inline void processSampleModulated(const WavetableSet& table,
+                                       double freqMultiplier,
+                                       float morphOffset,
+                                       float& outL,
+                                       float& outR) noexcept
+    {
         const int numFrames = table.getNumFrames();
         if (numFrames <= 0) {
             outL = outR = 0.0f;
             return;
         }
 
+        const float effMorph = std::clamp(morphPos + morphOffset, 0.0f, 1.0f);
+        const double effFreqHz = std::clamp(baseFreqHz * freqMultiplier, 1.0, sampleRate * 0.48);
+
         // Resolve frame indices & morph fraction
-        const float scaledFrame = morphPos * static_cast<float>(std::max(0, numFrames - 1));
+        const float scaledFrame = effMorph * static_cast<float>(std::max(0, numFrames - 1));
         const int frameA = std::clamp(static_cast<int>(scaledFrame), 0, numFrames - 1);
         const int frameB = std::min(frameA + 1, numFrames - 1);
         const float frameFrac = scaledFrame - static_cast<float>(frameA);
@@ -57,7 +70,7 @@ public:
         const auto& fB = table.frames[static_cast<size_t>(frameB)];
 
         if (unisonVoices <= 1) {
-            const double phaseInc = baseFreqHz * invSampleRate;
+            const double phaseInc = effFreqHz * invSampleRate;
             const float sample = readMorphMipSample(fA, fB, frameFrac, phases[0], phaseInc);
             phases[0] += phaseInc;
             if (phases[0] >= 1.0) phases[0] -= 1.0;
@@ -85,7 +98,7 @@ public:
             const auto uv = static_cast<size_t>(v);
             const double cents = kDetuneRatios[v] * maxDetuneCents;
             const double detuneMult = std::pow(2.0, cents / 1200.0);
-            const double phaseInc = std::min(0.48, (baseFreqHz * detuneMult) * invSampleRate);
+            const double phaseInc = std::min(0.48, (effFreqHz * detuneMult) * invSampleRate);
 
             const float s = readMorphMipSample(fA, fB, frameFrac, phases[uv], phaseInc);
             phases[uv] += phaseInc;
@@ -130,8 +143,6 @@ private:
                                            double phase,
                                            double phaseInc) noexcept
     {
-        // Select octave MIP level from instantaneous phase increment (freq / sr)
-        // Base Mip 0 cutoff corresponds to ~1023 harmonics -> phaseInc <= 1 / 2048
         const double scaledInc = std::max(1.0, phaseInc * static_cast<double>(kTableSize));
         const float exactMip = std::clamp(static_cast<float>(std::log2(scaledInc)),
                                           0.0f,
