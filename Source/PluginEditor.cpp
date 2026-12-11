@@ -1,7 +1,7 @@
 #include "PluginEditor.h"
 
 namespace {
-SingleSuite::PluginTheme makeSynthTheme() {
+SingleSuite::PluginTheme makeHyperIONTheme() {
     SingleSuite::PluginTheme t;
     t.pluginTitle    = "HYPERION16";
     t.pluginSubtitle = "HYPERANALOG SYNTHESIZER // REDTAILS AUDIO LAB";
@@ -46,7 +46,7 @@ void WavetableScopeComponent::paint(juce::Graphics& g) {
         const float x0 = bounds.getX() + 12.0f;
         const float w  = bounds.getWidth() - 24.0f;
         const float yMid = bounds.getCentreY();
-        const float ampScale = (bounds.getHeight() - 34.0f) * 0.46f;
+        const float ampScale = (bounds.getHeight() - 30.0f) * 0.45f;
 
         juce::Path wavePath;
         for (int i = 0; i < 256; ++i) {
@@ -62,18 +62,17 @@ void WavetableScopeComponent::paint(juce::Graphics& g) {
         g.setColour(juce::Colour(0xffe05a47));
         g.strokePath(wavePath, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
-        // Top badge showing active table name + frame count
         g.setColour(juce::Colour(0xffa8b0bf));
-        g.setFont(juce::FontOptions(11.5f, juce::Font::bold));
+        g.setFont(juce::FontOptions(11.0f, juce::Font::bold));
         const juce::String info = activeTable->name.toUpperCase()
                                 + "  [" + juce::String(activeTable->getNumFrames())
                                 + (activeTable->getNumFrames() == 1 ? " CYCLE // 10 MIP BANDS]" : " FRAMES // 10 MIP BANDS]");
-        g.drawText(info, bounds.reduced(12.0f, 6.0f).removeFromTop(16.0f), juce::Justification::centredLeft);
+        g.drawText(info, bounds.reduced(12.0f, 5.0f).removeFromTop(15.0f), juce::Justification::centredLeft);
     }
 
     g.setColour(juce::Colour(0xff6c7486));
-    g.setFont(juce::FontOptions(11.0f));
-    g.drawText(statusBanner, bounds.reduced(12.0f, 5.0f).removeFromBottom(15.0f), juce::Justification::centredRight);
+    g.setFont(juce::FontOptions(10.5f));
+    g.drawText(statusBanner, bounds.reduced(12.0f, 4.0f).removeFromBottom(14.0f), juce::Justification::centredRight);
 }
 
 bool WavetableScopeComponent::isInterestedInFileDrag(const juce::StringArray& files) {
@@ -105,7 +104,7 @@ void WavetableScopeComponent::filesDropped(const juce::StringArray& files, int, 
 HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioProcessor& p)
     : AudioProcessorEditor(&p),
       audioProcessor(p),
-      lookAndFeel(makeSynthTheme()),
+      lookAndFeel(makeHyperIONTheme()),
       waveScope(p)
 {
     setLookAndFeel(&lookAndFeel);
@@ -116,50 +115,87 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
     auto setupCombo = [this](juce::ComboBox& box, juce::Label& lbl, const juce::String& text) {
         addAndMakeVisible(box);
         lbl.setText(text, juce::dontSendNotification);
-        lbl.setFont(juce::FontOptions(11.0f, juce::Font::bold));
+        lbl.setFont(juce::FontOptions(10.5f, juce::Font::bold));
         lbl.setColour(juce::Label::textColourId, juce::Colour(0xff9aa3b2));
         addAndMakeVisible(lbl);
     };
 
-    setupCombo(bankBox, bankLabel, "SYNTH BANK");
+    setupCombo(bankBox,    bankLabel,    "SYNTH BANK");
     bankBox.addItemList({ "Virus TI", "Jupiter-8", "Sequential / OB", "Novation Peak", "Diva Circuit", "User Custom WAV" }, 1);
     bankBox.onChange = [this] { refreshWaveformMenu(); };
 
-    setupCombo(waveBox, waveLabel, "RAW WAVEFORM");
+    setupCombo(waveBox,    waveLabel,    "RAW WAVEFORM");
     waveBox.addItemList({ "Wave 1", "Wave 2", "Wave 3", "Wave 4" }, 1);
 
-    setupCombo(unisonBox, unisonLabel, "UNISON / HYPERSAW");
+    setupCombo(unisonBox,  unisonLabel,  "HYPERSAW UNISON");
     unisonBox.addItemList({ "1 Voice", "3 Voices", "5 Voices", "7 HyperSaw" }, 1);
+
+    setupCombo(f1ModelBox, f1ModelLabel, "FILTER 1 MODEL");
+    f1ModelBox.addItemList({ "Jupiter LP 24dB", "Jupiter LP 12dB", "Oberheim SEM" }, 1);
+
+    setupCombo(routingBox, routingLabel, "DUAL ROUTING");
+    routingBox.addItemList({ "Serial (F1->F2)", "Parallel (F1+F2)", "Split (1+2 | 3+Sub)" }, 1);
+
+    setupCombo(f2ModeBox,  f2ModeLabel,  "FILTER 2 MODE");
+    f2ModeBox.addItemList({ "LP 12dB", "BP 12dB", "HP 12dB", "Notch" }, 1);
 
     addAndMakeVisible(loadWavButton);
     loadWavButton.onClick = [this] { openWavFileChooser(); };
 
-    bankAtt   = std::make_unique<ComboAtt>(audioProcessor.apvts, "osc1Bank", bankBox);
-    waveAtt   = std::make_unique<ComboAtt>(audioProcessor.apvts, "osc1Wave", waveBox);
-    unisonAtt = std::make_unique<ComboAtt>(audioProcessor.apvts, "unisonVoices", unisonBox);
+    bankAtt    = std::make_unique<ComboAtt>(audioProcessor.apvts, "osc1Bank",      bankBox);
+    waveAtt    = std::make_unique<ComboAtt>(audioProcessor.apvts, "osc1Wave",      waveBox);
+    unisonAtt  = std::make_unique<ComboAtt>(audioProcessor.apvts, "unisonVoices",  unisonBox);
+    f1ModelAtt = std::make_unique<ComboAtt>(audioProcessor.apvts, "filter1Model",  f1ModelBox);
+    routingAtt = std::make_unique<ComboAtt>(audioProcessor.apvts, "filterRouting", routingBox);
+    f2ModeAtt  = std::make_unique<ComboAtt>(audioProcessor.apvts, "filter2Mode",   f2ModeBox);
 
+    // Row 1: Oscillators & Sub
     configureKnob(wavePosSlider,      wavePosLabel,      "WAVE POS");
     configureKnob(unisonDetuneSlider, unisonDetuneLabel, "DETUNE");
     configureKnob(osc2MixSlider,      osc2MixLabel,      "OSC 2 MIX");
     configureKnob(osc2SemiSlider,     osc2SemiLabel,     "OSC 2 SEMI");
+    configureKnob(osc3MixSlider,      osc3MixLabel,      "OSC 3 MIX");
+    configureKnob(subMixSlider,       subMixLabel,       "SUB LEVEL");
 
+    // Row 2: Dual ZDF Filters
+    configureKnob(f1CutoffSlider,     f1CutoffLabel,     "F1 CUTOFF");
+    configureKnob(f1ResSlider,        f1ResLabel,        "F1 RES");
+    configureKnob(f1EnvAmtSlider,     f1EnvAmtLabel,     "F1 ENV AMT");
+    configureKnob(f1DriveSlider,      f1DriveLabel,      "F1 DRIVE");
+    configureKnob(semMorphSlider,     semMorphLabel,     "SEM MORPH");
+    configureKnob(f2CutoffSlider,     f2CutoffLabel,     "F2 CUTOFF");
+
+    // Row 3: Analog Vintage Drift & Master FX
+    configureKnob(f2ResSlider,        f2ResLabel,        "F2 RES");
+    configureKnob(vintageSlider,      vintageLabel,      "VINTAGE DRIFT");
+    configureKnob(spreadSlider,       spreadLabel,       "VOICE SPREAD");
     configureKnob(chorusMixSlider,    chorusMixLabel,    "CHORUS MIX");
-    configureKnob(chorusRateSlider,   chorusRateLabel,   "CHORUS RATE");
     configureKnob(delayMixSlider,     delayMixLabel,     "DELAY MIX");
     configureKnob(masterGainSlider,   masterGainLabel,   "MASTER");
 
-    wavePosAtt      = std::make_unique<SliderAtt>(audioProcessor.apvts, "wavePos",      wavePosSlider);
-    unisonDetuneAtt = std::make_unique<SliderAtt>(audioProcessor.apvts, "unisonDetune", unisonDetuneSlider);
-    osc2MixAtt      = std::make_unique<SliderAtt>(audioProcessor.apvts, "osc2Mix",      osc2MixSlider);
-    osc2SemiAtt     = std::make_unique<SliderAtt>(audioProcessor.apvts, "osc2Semi",     osc2SemiSlider);
+    wavePosAtt      = std::make_unique<SliderAtt>(audioProcessor.apvts, "wavePos",       wavePosSlider);
+    unisonDetuneAtt = std::make_unique<SliderAtt>(audioProcessor.apvts, "unisonDetune",  unisonDetuneSlider);
+    osc2MixAtt      = std::make_unique<SliderAtt>(audioProcessor.apvts, "osc2Mix",       osc2MixSlider);
+    osc2SemiAtt     = std::make_unique<SliderAtt>(audioProcessor.apvts, "osc2Semi",      osc2SemiSlider);
+    osc3MixAtt      = std::make_unique<SliderAtt>(audioProcessor.apvts, "osc3Mix",       osc3MixSlider);
+    subMixAtt       = std::make_unique<SliderAtt>(audioProcessor.apvts, "subMix",        subMixSlider);
 
-    chorusMixAtt    = std::make_unique<SliderAtt>(audioProcessor.apvts, "chorusMix",    chorusMixSlider);
-    chorusRateAtt   = std::make_unique<SliderAtt>(audioProcessor.apvts, "chorusRate",   chorusRateSlider);
-    delayMixAtt     = std::make_unique<SliderAtt>(audioProcessor.apvts, "delayMix",     delayMixSlider);
-    masterGainAtt   = std::make_unique<SliderAtt>(audioProcessor.apvts, "masterGain",   masterGainSlider);
+    f1CutoffAtt     = std::make_unique<SliderAtt>(audioProcessor.apvts, "filter1Cutoff", f1CutoffSlider);
+    f1ResAtt        = std::make_unique<SliderAtt>(audioProcessor.apvts, "filter1Res",    f1ResSlider);
+    f1EnvAmtAtt     = std::make_unique<SliderAtt>(audioProcessor.apvts, "filter1EnvAmt", f1EnvAmtSlider);
+    f1DriveAtt      = std::make_unique<SliderAtt>(audioProcessor.apvts, "filter1Drive",  f1DriveSlider);
+    semMorphAtt     = std::make_unique<SliderAtt>(audioProcessor.apvts, "semMorph",      semMorphSlider);
+    f2CutoffAtt     = std::make_unique<SliderAtt>(audioProcessor.apvts, "filter2Cutoff", f2CutoffSlider);
+
+    f2ResAtt        = std::make_unique<SliderAtt>(audioProcessor.apvts, "filter2Res",    f2ResSlider);
+    vintageAtt      = std::make_unique<SliderAtt>(audioProcessor.apvts, "vintageDrift",  vintageSlider);
+    spreadAtt       = std::make_unique<SliderAtt>(audioProcessor.apvts, "voiceSpread",   spreadSlider);
+    chorusMixAtt    = std::make_unique<SliderAtt>(audioProcessor.apvts, "chorusMix",     chorusMixSlider);
+    delayMixAtt     = std::make_unique<SliderAtt>(audioProcessor.apvts, "delayMix",      delayMixSlider);
+    masterGainAtt   = std::make_unique<SliderAtt>(audioProcessor.apvts, "masterGain",    masterGainSlider);
 
     refreshWaveformMenu();
-    setSize(940, 560);
+    setSize(1060, 640);
 }
 
 HyperION16AudioProcessorEditor::~HyperION16AudioProcessorEditor() {
@@ -168,12 +204,12 @@ HyperION16AudioProcessorEditor::~HyperION16AudioProcessorEditor() {
 
 void HyperION16AudioProcessorEditor::configureKnob(juce::Slider& slider, juce::Label& label, const juce::String& text) {
     slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-    slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 66, 17);
+    slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 60, 16);
     addAndMakeVisible(slider);
 
     label.setText(text, juce::dontSendNotification);
     label.setJustificationType(juce::Justification::centred);
-    label.setFont(juce::FontOptions(11.5f, juce::Font::bold));
+    label.setFont(juce::FontOptions(10.5f, juce::Font::bold));
     addAndMakeVisible(label);
 }
 
@@ -189,7 +225,6 @@ void HyperION16AudioProcessorEditor::refreshWaveformMenu() {
 
     const int safeIdx = std::clamp(currentWave, 0, std::max(0, names.size() - 1));
     waveBox.setSelectedId(safeIdx + 1, juce::dontSendNotification);
-    lastBankIdx = bankIdx;
 }
 
 void HyperION16AudioProcessorEditor::openWavFileChooser() {
@@ -223,67 +258,84 @@ void HyperION16AudioProcessorEditor::paint(juce::Graphics& g) {
     lookAndFeel.drawEndcheek(g, bounds.removeFromLeft(cheekW), true);
     lookAndFeel.drawEndcheek(g, bounds.removeFromRight(cheekW), false);
 
-    auto header = bounds.reduced(22.0f, 14.0f).removeFromTop(48.0f);
+    auto header = bounds.reduced(22.0f, 12.0f).removeFromTop(44.0f);
     g.setColour(juce::Colours::white);
     g.setFont(juce::FontOptions(21.0f, juce::Font::bold));
-    g.drawText(theme.pluginTitle, header.removeFromTop(26.0f), juce::Justification::centredLeft);
+    g.drawText(theme.pluginTitle, header.removeFromTop(24.0f), juce::Justification::centredLeft);
 
     g.setColour(theme.accentColor);
-    g.setFont(juce::FontOptions(11.5f, juce::Font::bold));
+    g.setFont(juce::FontOptions(11.0f, juce::Font::bold));
     g.drawText(theme.pluginSubtitle, header, juce::Justification::centredLeft);
 
-    // Subtle divider between Oscillator section (top knob row) and Master FX section (bottom knob row)
+    // Subtle horizontal dividers between Oscillator, Filter, and Drift/FX rows
     g.setColour(juce::Colour(0xff2b303c));
-    g.drawHorizontalLine(414, 52.0f, static_cast<float>(getWidth()) - 52.0f);
+    g.drawHorizontalLine(368, 48.0f, static_cast<float>(getWidth()) - 48.0f);
+    g.drawHorizontalLine(496, 48.0f, static_cast<float>(getWidth()) - 48.0f);
 }
 
 void HyperION16AudioProcessorEditor::resized() {
-    auto inner = getLocalBounds().reduced(48, 16);
-    inner.removeFromTop(54); // Header space
+    auto inner = getLocalBounds().reduced(44, 14);
+    inner.removeFromTop(48); // Header space
 
-    // Top row: Bank / Waveform / Unison selectors + Load WAV button
-    auto selectorRow = inner.removeFromTop(48);
-    const int selW = (selectorRow.getWidth() - 160) / 3;
+    // Selector Bar: 6 ComboBoxes + Load WAV button
+    auto selectorRow = inner.removeFromTop(44);
+    const int btnW = 94;
+    const int comboW = (selectorRow.getWidth() - btnW) / 6;
 
     auto placeCombo = [&](juce::ComboBox& box, juce::Label& lbl, int width) {
-        auto slot = selectorRow.removeFromLeft(width).reduced(4, 0);
-        lbl.setBounds(slot.removeFromTop(16));
-        box.setBounds(slot.removeFromTop(28));
+        auto slot = selectorRow.removeFromLeft(width).reduced(3, 0);
+        lbl.setBounds(slot.removeFromTop(15));
+        box.setBounds(slot.removeFromTop(26));
     };
 
-    placeCombo(bankBox,   bankLabel,   selW);
-    placeCombo(waveBox,   waveLabel,   selW);
-    placeCombo(unisonBox, unisonLabel, selW);
+    placeCombo(bankBox,    bankLabel,    comboW);
+    placeCombo(waveBox,    waveLabel,    comboW);
+    placeCombo(unisonBox,  unisonLabel,  comboW);
+    placeCombo(f1ModelBox, f1ModelLabel, comboW);
+    placeCombo(routingBox, routingLabel, comboW);
+    placeCombo(f2ModeBox,  f2ModeLabel,  comboW);
 
-    auto btnSlot = selectorRow.reduced(4, 0);
-    btnSlot.removeFromTop(16);
-    loadWavButton.setBounds(btnSlot.removeFromTop(28));
+    auto btnSlot = selectorRow.reduced(3, 0);
+    btnSlot.removeFromTop(15);
+    loadWavButton.setBounds(btnSlot.removeFromTop(26));
 
     inner.removeFromTop(8);
 
     // Live Wavetable Scope
-    waveScope.setBounds(inner.removeFromTop(128).reduced(4, 0));
-    inner.removeFromTop(12);
+    waveScope.setBounds(inner.removeFromTop(104).reduced(3, 0));
+    inner.removeFromTop(10);
 
-    // Two rows of 4 rotary knobs
-    const int rowH = inner.getHeight() / 2;
-    auto topKnobRow = inner.removeFromTop(rowH);
-    auto botKnobRow = inner;
+    // 3 rows x 6 rotary knobs
+    const int rowH = inner.getHeight() / 3;
+    auto row1 = inner.removeFromTop(rowH);
+    auto row2 = inner.removeFromTop(rowH);
+    auto row3 = inner;
 
     auto placeKnob = [](juce::Rectangle<int> row, juce::Slider& s, juce::Label& l, int idx) {
-        const int colW = row.getWidth() / 4;
-        auto col = row.withX(row.getX() + idx * colW).withWidth(colW).reduced(10, 4);
-        l.setBounds(col.removeFromTop(18));
-        s.setBounds(col.reduced(12, 2));
+        const int colW = row.getWidth() / 6;
+        auto col = row.withX(row.getX() + idx * colW).withWidth(colW).reduced(6, 3);
+        l.setBounds(col.removeFromTop(16));
+        s.setBounds(col.reduced(8, 1));
     };
 
-    placeKnob(topKnobRow, wavePosSlider,      wavePosLabel,      0);
-    placeKnob(topKnobRow, unisonDetuneSlider, unisonDetuneLabel, 1);
-    placeKnob(topKnobRow, osc2MixSlider,      osc2MixLabel,      2);
-    placeKnob(topKnobRow, osc2SemiSlider,     osc2SemiLabel,     3);
+    placeKnob(row1, wavePosSlider,      wavePosLabel,      0);
+    placeKnob(row1, unisonDetuneSlider, unisonDetuneLabel, 1);
+    placeKnob(row1, osc2MixSlider,      osc2MixLabel,      2);
+    placeKnob(row1, osc2SemiSlider,     osc2SemiLabel,     3);
+    placeKnob(row1, osc3MixSlider,      osc3MixLabel,      4);
+    placeKnob(row1, subMixSlider,       subMixLabel,       5);
 
-    placeKnob(botKnobRow, chorusMixSlider,    chorusMixLabel,    0);
-    placeKnob(botKnobRow, chorusRateSlider,   chorusRateLabel,   1);
-    placeKnob(botKnobRow, delayMixSlider,     delayMixLabel,     2);
-    placeKnob(botKnobRow, masterGainSlider,   masterGainLabel,   3);
+    placeKnob(row2, f1CutoffSlider,     f1CutoffLabel,     0);
+    placeKnob(row2, f1ResSlider,        f1ResLabel,        1);
+    placeKnob(row2, f1EnvAmtSlider,     f1EnvAmtLabel,     2);
+    placeKnob(row2, f1DriveSlider,      f1DriveLabel,      3);
+    placeKnob(row2, semMorphSlider,     semMorphLabel,     4);
+    placeKnob(row2, f2CutoffSlider,     f2CutoffLabel,     5);
+
+    placeKnob(row3, f2ResSlider,        f2ResLabel,        0);
+    placeKnob(row3, vintageSlider,      vintageLabel,      1);
+    placeKnob(row3, spreadSlider,       spreadLabel,       2);
+    placeKnob(row3, chorusMixSlider,    chorusMixLabel,    3);
+    placeKnob(row3, delayMixSlider,     delayMixLabel,     4);
+    placeKnob(row3, masterGainSlider,   masterGainLabel,   5);
 }

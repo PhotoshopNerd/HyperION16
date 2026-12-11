@@ -5,6 +5,8 @@
 #include "Synth/WavetableBank.h"
 #include "Synth/WavetableOscillator.h"
 #include "Synth/RawWavLoader.h"
+#include "Synth/ZDFFilter.h"
+#include "Synth/AnalogDriftEngine.h"
 
 class HyperION16AudioProcessor : public juce::AudioProcessor {
 public:
@@ -45,6 +47,7 @@ public:
 
 private:
     Redtails::Synth::WavetableBank wavetableBank;
+    Redtails::Synth::AnalogDriftEngine driftEngine;
     juce::Synthesiser synth;
     SingleSuite::FX::ChorusEngine chorusEngine;
     SingleSuite::FX::DelayEngine delayEngine;
