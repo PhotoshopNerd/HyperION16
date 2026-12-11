@@ -19,7 +19,9 @@ private:
     void timerCallback() override;
     void setMatrixOverlayVisible(bool showMatrix);
     void setSelectedLfoTab(int lfoIndex);
-    void configureKnob(juce::Slider& slider, juce::Label& label, const juce::String& text, bool secondaryAccent = false);
+    void configureKnob(juce::Slider& slider, juce::Label& label, const juce::String& text,
+                       bool secondaryAccent = false, int textBoxWidth = 52, int textBoxHeight = 13,
+                       float labelFontSize = 8.8f);
     void refreshWaveformMenu();
     void openWavFileChooser();
 
@@ -33,8 +35,10 @@ private:
     Redtails::UI::EnvLfoVisualizer      envLfoScope;
     Redtails::UI::StereoLevelMeter      stereoMeter;
 
-    bool showingMatrixOverlay = false;
-    int  selectedLfoTab = 0;
+    bool  showingMatrixOverlay    = false;
+    int   selectedLfoTab          = 0;
+    float currentGainReductionDb  = 0.0f;
+    juce::Rectangle<int> grMeterBounds;
 
     // =====================================================================
     // TOP HEADER BAR (View Toggle, Theme Selector, Animate 1/2 Macros)
@@ -100,16 +104,25 @@ private:
     std::array<juce::Label, 3>        lfoRateLabels;
 
     // =====================================================================
-    // COLUMN 04: AMP, ANALOG DRIFT & MASTER FX
+    // COLUMN 04: AMP, ANALOG DRIFT & EXPANDED MASTER FX RACK
     // =====================================================================
+    juce::Slider phaserMixSlider, phaserRateSlider, phaserDepthSlider, phaserFeedbackSlider;
+    juce::Label  phaserMixLabel,  phaserRateLabel,  phaserDepthLabel,  phaserFeedbackLabel;
+
     juce::Slider chorusMixSlider, chorusRateSlider, chorusDepthSlider;
     juce::Label  chorusMixLabel,  chorusRateLabel,  chorusDepthLabel;
 
     juce::Slider delayMixSlider, delayTimeSlider, delayFeedbackSlider;
     juce::Label  delayMixLabel,  delayTimeLabel,  delayFeedbackLabel;
 
+    juce::Slider reverbMixSlider, reverbDecaySlider, reverbSizeSlider, reverbDampSlider;
+    juce::Label  reverbMixLabel,  reverbDecayLabel,  reverbSizeLabel,  reverbDampLabel;
+
     juce::Slider vintageSlider, spreadSlider, masterGainSlider;
     juce::Label  vintageLabel,  spreadLabel,  masterGainLabel;
+
+    juce::Slider glueThreshSlider, glueRatioSlider, glueMakeupSlider, limiterCeilingSlider;
+    juce::Label  glueThreshLabel,  glueRatioLabel,  glueMakeupLabel,  limiterCeilingLabel;
 
     // =====================================================================
     // MODULATION MATRIX OVERLAY (16 SLOTS)
@@ -145,9 +158,12 @@ private:
     std::array<std::unique_ptr<ButtonAtt>, 3>  lfoSyncAtts, lfoRetrigAtts;
     std::array<std::unique_ptr<SliderAtt>, 3>  lfoRateAtts;
 
+    std::unique_ptr<SliderAtt> phaserMixAtt, phaserRateAtt, phaserDepthAtt, phaserFeedbackAtt;
     std::unique_ptr<SliderAtt> chorusMixAtt, chorusRateAtt, chorusDepthAtt;
     std::unique_ptr<SliderAtt> delayMixAtt, delayTimeAtt, delayFeedbackAtt;
+    std::unique_ptr<SliderAtt> reverbMixAtt, reverbDecayAtt, reverbSizeAtt, reverbDampAtt;
     std::unique_ptr<SliderAtt> vintageAtt, spreadAtt, masterGainAtt;
+    std::unique_ptr<SliderAtt> glueThreshAtt, glueRatioAtt, glueMakeupAtt, limiterCeilingAtt;
 
     std::array<std::unique_ptr<ComboAtt>, 16>  modSrcAtts, modDstAtts;
     std::array<std::unique_ptr<SliderAtt>, 16> modAmtAtts;

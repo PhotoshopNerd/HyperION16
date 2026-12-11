@@ -236,31 +236,70 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
     }
 
     // =====================================================================
-    // COLUMN 04: AMP, ANALOG DRIFT, MASTER FX & STEREO METER
+    // COLUMN 04: EXPANDED FX RACK, ANALOG DRIFT, MASTER DYNAMICS & METERS
     // =====================================================================
-    configureKnob(chorusMixSlider,   chorusMixLabel,   "CHORUS MIX",  false);
-    configureKnob(chorusRateSlider,  chorusRateLabel,  "CHORUS RATE", false);
-    configureKnob(chorusDepthSlider, chorusDepthLabel, "DEPTH",       false);
+    auto configureMasterKnob = [this](juce::Slider& s, juce::Label& l, const juce::String& text, bool secondary) {
+        configureKnob(s, l, text, secondary, 44, 11, 8.0f);
+    };
 
-    configureKnob(delayMixSlider,      delayMixLabel,      "DELAY MIX", false);
-    configureKnob(delayTimeSlider,     delayTimeLabel,     "TIME (MS)", false);
-    configureKnob(delayFeedbackSlider, delayFeedbackLabel, "FEEDBACK",  false);
+    // Sub-card 1: Phaser (secondaryAccent = false)
+    configureMasterKnob(phaserMixSlider,      phaserMixLabel,      "PHASER MIX", false);
+    configureMasterKnob(phaserRateSlider,     phaserRateLabel,     "RATE",       false);
+    configureMasterKnob(phaserDepthSlider,    phaserDepthLabel,    "SWEEP",      false);
+    configureMasterKnob(phaserFeedbackSlider, phaserFeedbackLabel, "FEEDBACK",   false);
 
-    configureKnob(vintageSlider,    vintageLabel,    "VINTAGE DRIFT", true);
-    configureKnob(spreadSlider,     spreadLabel,     "VOICE SPREAD",  true);
-    configureKnob(masterGainSlider, masterGainLabel, "MASTER GAIN",   false);
+    // Sub-card 2: Chorus
+    configureMasterKnob(chorusMixSlider,   chorusMixLabel,   "CHORUS MIX",  false);
+    configureMasterKnob(chorusRateSlider,  chorusRateLabel,  "CHORUS RATE", false);
+    configureMasterKnob(chorusDepthSlider, chorusDepthLabel, "DEPTH",       false);
 
-    chorusMixAtt     = std::make_unique<SliderAtt>(audioProcessor.apvts, "chorusMix",     chorusMixSlider);
-    chorusRateAtt    = std::make_unique<SliderAtt>(audioProcessor.apvts, "chorusRate",    chorusRateSlider);
-    chorusDepthAtt   = std::make_unique<SliderAtt>(audioProcessor.apvts, "chorusDepth",   chorusDepthSlider);
+    // Sub-card 3: Delay
+    configureMasterKnob(delayMixSlider,      delayMixLabel,      "DELAY MIX", false);
+    configureMasterKnob(delayTimeSlider,     delayTimeLabel,     "TIME (MS)", false);
+    configureMasterKnob(delayFeedbackSlider, delayFeedbackLabel, "FEEDBACK",  false);
 
-    delayMixAtt      = std::make_unique<SliderAtt>(audioProcessor.apvts, "delayMix",      delayMixSlider);
-    delayTimeAtt     = std::make_unique<SliderAtt>(audioProcessor.apvts, "delayTime",     delayTimeSlider);
-    delayFeedbackAtt = std::make_unique<SliderAtt>(audioProcessor.apvts, "delayFeedback", delayFeedbackSlider);
+    // Sub-card 4: Reverb (secondaryAccent = true)
+    configureMasterKnob(reverbMixSlider,   reverbMixLabel,   "REVERB MIX", true);
+    configureMasterKnob(reverbDecaySlider, reverbDecayLabel, "DECAY",      true);
+    configureMasterKnob(reverbSizeSlider,  reverbSizeLabel,  "SIZE",       true);
+    configureMasterKnob(reverbDampSlider,  reverbDampLabel,  "DAMPING",    true);
 
-    vintageAtt       = std::make_unique<SliderAtt>(audioProcessor.apvts, "vintageDrift",  vintageSlider);
-    spreadAtt        = std::make_unique<SliderAtt>(audioProcessor.apvts, "voiceSpread",   spreadSlider);
-    masterGainAtt    = std::make_unique<SliderAtt>(audioProcessor.apvts, "masterGain",    masterGainSlider);
+    // Sub-card 5: Analog & Master (2-row grid)
+    configureMasterKnob(vintageSlider,    vintageLabel,    "VINTAGE DRIFT", true);
+    configureMasterKnob(spreadSlider,     spreadLabel,     "VOICE SPREAD",  true);
+    configureMasterKnob(masterGainSlider, masterGainLabel, "MASTER GAIN",   false);
+
+    configureMasterKnob(glueThreshSlider,     glueThreshLabel,     "GLUE THR", false);
+    configureMasterKnob(glueRatioSlider,      glueRatioLabel,      "RATIO",    false);
+    configureMasterKnob(glueMakeupSlider,     glueMakeupLabel,     "MAKEUP",   false);
+    configureMasterKnob(limiterCeilingSlider, limiterCeilingLabel, "CEILING",  false);
+
+    phaserMixAtt      = std::make_unique<SliderAtt>(audioProcessor.apvts, "phaserMix",      phaserMixSlider);
+    phaserRateAtt     = std::make_unique<SliderAtt>(audioProcessor.apvts, "phaserRate",     phaserRateSlider);
+    phaserDepthAtt    = std::make_unique<SliderAtt>(audioProcessor.apvts, "phaserDepth",    phaserDepthSlider);
+    phaserFeedbackAtt = std::make_unique<SliderAtt>(audioProcessor.apvts, "phaserFeedback", phaserFeedbackSlider);
+
+    chorusMixAtt      = std::make_unique<SliderAtt>(audioProcessor.apvts, "chorusMix",      chorusMixSlider);
+    chorusRateAtt     = std::make_unique<SliderAtt>(audioProcessor.apvts, "chorusRate",     chorusRateSlider);
+    chorusDepthAtt    = std::make_unique<SliderAtt>(audioProcessor.apvts, "chorusDepth",    chorusDepthSlider);
+
+    delayMixAtt       = std::make_unique<SliderAtt>(audioProcessor.apvts, "delayMix",       delayMixSlider);
+    delayTimeAtt      = std::make_unique<SliderAtt>(audioProcessor.apvts, "delayTime",      delayTimeSlider);
+    delayFeedbackAtt  = std::make_unique<SliderAtt>(audioProcessor.apvts, "delayFeedback",  delayFeedbackSlider);
+
+    reverbMixAtt      = std::make_unique<SliderAtt>(audioProcessor.apvts, "reverbMix",      reverbMixSlider);
+    reverbDecayAtt    = std::make_unique<SliderAtt>(audioProcessor.apvts, "reverbDecay",    reverbDecaySlider);
+    reverbSizeAtt     = std::make_unique<SliderAtt>(audioProcessor.apvts, "reverbSize",     reverbSizeSlider);
+    reverbDampAtt     = std::make_unique<SliderAtt>(audioProcessor.apvts, "reverbDamp",     reverbDampSlider);
+
+    vintageAtt        = std::make_unique<SliderAtt>(audioProcessor.apvts, "vintageDrift",   vintageSlider);
+    spreadAtt         = std::make_unique<SliderAtt>(audioProcessor.apvts, "voiceSpread",    spreadSlider);
+    masterGainAtt     = std::make_unique<SliderAtt>(audioProcessor.apvts, "masterGain",     masterGainSlider);
+
+    glueThreshAtt     = std::make_unique<SliderAtt>(audioProcessor.apvts, "glueThresh",     glueThreshSlider);
+    glueRatioAtt      = std::make_unique<SliderAtt>(audioProcessor.apvts, "glueRatio",      glueRatioSlider);
+    glueMakeupAtt     = std::make_unique<SliderAtt>(audioProcessor.apvts, "glueMakeup",     glueMakeupSlider);
+    limiterCeilingAtt = std::make_unique<SliderAtt>(audioProcessor.apvts, "limiterCeiling", limiterCeilingSlider);
 
     addAndMakeVisible(stereoMeter);
 
@@ -336,8 +375,11 @@ void HyperION16AudioProcessorEditor::timerCallback() {
     routeParallelBtn.setToggleState(routing == 1, juce::dontSendNotification);
     routeSplitBtn.setToggleState(routing == 2, juce::dontSendNotification);
 
-    // Update stereo peak meter
+    // Update stereo peak meter & master gain reduction meter
     stereoMeter.setLevels(audioProcessor.getOutputPeakLeft(), audioProcessor.getOutputPeakRight());
+
+    const float rawGrDb = std::max(0.0f, audioProcessor.getGainReductionDb());
+    currentGainReductionDb = std::max(rawGrDb, currentGainReductionDb * 0.84f);
 
     repaint();
 }
@@ -410,16 +452,34 @@ void HyperION16AudioProcessorEditor::setMatrixOverlayVisible(bool showMatrix) {
         lfoRateLabels[idx].setVisible(isLfoVisible);
     }
 
-    // Column 04
-    chorusMixSlider.setVisible(showMain);     chorusMixLabel.setVisible(showMain);
-    chorusRateSlider.setVisible(showMain);    chorusRateLabel.setVisible(showMain);
-    chorusDepthSlider.setVisible(showMain);   chorusDepthLabel.setVisible(showMain);
-    delayMixSlider.setVisible(showMain);      delayMixLabel.setVisible(showMain);
-    delayTimeSlider.setVisible(showMain);     delayTimeLabel.setVisible(showMain);
-    delayFeedbackSlider.setVisible(showMain); delayFeedbackLabel.setVisible(showMain);
-    vintageSlider.setVisible(showMain);       vintageLabel.setVisible(showMain);
-    spreadSlider.setVisible(showMain);        spreadLabel.setVisible(showMain);
-    masterGainSlider.setVisible(showMain);    masterGainLabel.setVisible(showMain);
+    // Column 04 (Expanded Master FX Rack & Dynamics)
+    phaserMixSlider.setVisible(showMain);      phaserMixLabel.setVisible(showMain);
+    phaserRateSlider.setVisible(showMain);     phaserRateLabel.setVisible(showMain);
+    phaserDepthSlider.setVisible(showMain);    phaserDepthLabel.setVisible(showMain);
+    phaserFeedbackSlider.setVisible(showMain); phaserFeedbackLabel.setVisible(showMain);
+
+    chorusMixSlider.setVisible(showMain);      chorusMixLabel.setVisible(showMain);
+    chorusRateSlider.setVisible(showMain);     chorusRateLabel.setVisible(showMain);
+    chorusDepthSlider.setVisible(showMain);    chorusDepthLabel.setVisible(showMain);
+
+    delayMixSlider.setVisible(showMain);       delayMixLabel.setVisible(showMain);
+    delayTimeSlider.setVisible(showMain);      delayTimeLabel.setVisible(showMain);
+    delayFeedbackSlider.setVisible(showMain);  delayFeedbackLabel.setVisible(showMain);
+
+    reverbMixSlider.setVisible(showMain);      reverbMixLabel.setVisible(showMain);
+    reverbDecaySlider.setVisible(showMain);    reverbDecayLabel.setVisible(showMain);
+    reverbSizeSlider.setVisible(showMain);     reverbSizeLabel.setVisible(showMain);
+    reverbDampSlider.setVisible(showMain);     reverbDampLabel.setVisible(showMain);
+
+    vintageSlider.setVisible(showMain);        vintageLabel.setVisible(showMain);
+    spreadSlider.setVisible(showMain);         spreadLabel.setVisible(showMain);
+    masterGainSlider.setVisible(showMain);     masterGainLabel.setVisible(showMain);
+
+    glueThreshSlider.setVisible(showMain);     glueThreshLabel.setVisible(showMain);
+    glueRatioSlider.setVisible(showMain);      glueRatioLabel.setVisible(showMain);
+    glueMakeupSlider.setVisible(showMain);     glueMakeupLabel.setVisible(showMain);
+    limiterCeilingSlider.setVisible(showMain); limiterCeilingLabel.setVisible(showMain);
+
     stereoMeter.setVisible(showMain);
 
     // Matrix Overlay
@@ -452,16 +512,18 @@ void HyperION16AudioProcessorEditor::setSelectedLfoTab(int lfoIndex) {
 }
 
 void HyperION16AudioProcessorEditor::configureKnob(juce::Slider& slider, juce::Label& label,
-                                                   const juce::String& text, bool secondaryAccent)
+                                                   const juce::String& text, bool secondaryAccent,
+                                                   int textBoxWidth, int textBoxHeight,
+                                                   float labelFontSize)
 {
     slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-    slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 52, 13);
+    slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, textBoxWidth, textBoxHeight);
     slider.getProperties().set("secondaryAccent", secondaryAccent);
     addAndMakeVisible(slider);
 
     label.setText(text, juce::dontSendNotification);
     label.setJustificationType(juce::Justification::centred);
-    label.setFont(juce::FontOptions(8.8f, juce::Font::bold));
+    label.setFont(juce::FontOptions(labelFontSize, juce::Font::bold));
     addAndMakeVisible(label);
 }
 
@@ -657,18 +719,43 @@ void HyperION16AudioProcessorEditor::paint(juce::Graphics& g) {
             g.setColour(pal.subCardBg.withAlpha(0.75f));
             g.fillRoundedRectangle(innerCol, 4.0f);
         } else if (c == 3) {
-            // Left sub-column cards inside Column 4 (next to stereo meter)
-            auto leftSub = innerCol.withTrimmedRight(30.0f);
-            const char* fxTitles[4] = { "CHORUS", "DELAY", "ANALOG DRIFT", "MASTER OUTPUT" };
-            const float cardH = (leftSub.getHeight() - 18.0f) / 4.0f;
-            for (int k = 0; k < 4; ++k) {
-                auto card = leftSub.removeFromTop(cardH);
+            // 5 compact stacked sub-cards next to the 6 px GR bar + 22 px stereo meter
+            auto leftSub = innerCol.withTrimmedRight(32.0f);
+            const char* fxTitles[5] = { "PHASER", "CHORUS", "DELAY", "REVERB", "ANALOG & MASTER" };
+            constexpr float cardGap = 4.0f;
+            const float unitH = (leftSub.getHeight() - cardGap * 4.0f) / 6.0f;
+
+            for (int k = 0; k < 5; ++k) {
+                const float h = (k == 4) ? (unitH * 2.0f) : unitH;
+                auto card = (k == 4) ? leftSub : leftSub.removeFromTop(h);
                 g.setColour(pal.subCardBg.withAlpha(0.75f));
                 g.fillRoundedRectangle(card, 4.0f);
-                g.setColour((k == 2) ? pal.accentSecondary : pal.accentPrimary);
-                g.setFont(juce::FontOptions(9.0f, juce::Font::bold));
-                g.drawText(fxTitles[k], card.reduced(6.0f, 3.0f).removeFromTop(13.0f), juce::Justification::centredLeft);
-                leftSub.removeFromTop(6.0f);
+                g.setColour((k == 3) ? pal.accentSecondary : pal.accentPrimary);
+                g.setFont(juce::FontOptions(8.2f, juce::Font::bold));
+                g.drawText(fxTitles[k], card.reduced(5.0f, 1.0f).removeFromTop(12.0f), juce::Justification::centredLeft);
+                if (k < 4)
+                    leftSub.removeFromTop(cardGap);
+            }
+
+            // Slim 6 px Gain Reduction bar next to Stereo Level Meter
+            if (!grMeterBounds.isEmpty()) {
+                const auto grRect = grMeterBounds.toFloat().reduced(0.5f, 1.0f);
+                g.setColour(pal.scopeBg);
+                g.fillRoundedRectangle(grRect, 2.5f);
+
+                const auto grInner = grRect.reduced(1.2f, 3.0f);
+                const float grNorm = std::clamp(currentGainReductionDb / 18.0f, 0.0f, 1.0f);
+                if (grNorm > 0.002f) {
+                    const float fillH = grInner.getHeight() * grNorm;
+                    auto fillRect = grInner.withHeight(fillH);
+                    g.setColour(pal.accentSecondary.withAlpha(0.30f));
+                    g.fillRoundedRectangle(fillRect.expanded(0.5f, 0.0f), 1.5f);
+                    g.setColour(pal.accentSecondary);
+                    g.fillRoundedRectangle(fillRect, 1.5f);
+                }
+
+                g.setColour(pal.borderSubtle);
+                g.drawRoundedRectangle(grRect, 2.5f, 0.8f);
             }
         }
 
@@ -743,9 +830,9 @@ void HyperION16AudioProcessorEditor::resized() {
     bounds.removeFromLeft(gap);
     auto col4 = bounds;
 
-    auto placeKnob = [](juce::Rectangle<int> cell, juce::Slider& s, juce::Label& l) {
-        l.setBounds(cell.removeFromTop(12));
-        s.setBounds(cell.reduced(2, 0));
+    auto placeKnob = [](juce::Rectangle<int> cell, juce::Slider& s, juce::Label& l, int labelH = 12) {
+        l.setBounds(cell.removeFromTop(labelH));
+        s.setBounds(cell.reduced(1, 0));
     };
 
     // =====================================================================
@@ -911,40 +998,67 @@ void HyperION16AudioProcessorEditor::resized() {
     }
 
     // =====================================================================
-    // COLUMN 04 LAYOUT: AMP, ANALOG DRIFT, MASTER FX & STEREO METER
+    // COLUMN 04 LAYOUT: 5 STACKED MASTER FX SUB-CARDS + GR & STEREO METERS
     // =====================================================================
     {
         auto inner = col4.withTrimmedTop(24).reduced(6, 6);
-        auto meterSlot = inner.removeFromRight(26);
-        stereoMeter.setBounds(meterSlot);
-        inner.removeFromRight(4);
 
-        const int cardH = (inner.getHeight() - 18) / 4;
+        // Right strip: 22 px stereoMeter + 2 px gap + 6 px Gain Reduction bar
+        stereoMeter.setBounds(inner.removeFromRight(22));
+        inner.removeFromRight(2);
+        grMeterBounds = inner.removeFromRight(6);
+        inner.removeFromRight(2);
 
-        // Card 1: Chorus
-        auto c1 = inner.removeFromTop(cardH).withTrimmedTop(15).reduced(2, 2);
-        const int w3 = c1.getWidth() / 3;
-        placeKnob(c1.removeFromLeft(w3), chorusMixSlider,   chorusMixLabel);
-        placeKnob(c1.removeFromLeft(w3), chorusRateSlider,  chorusRateLabel);
-        placeKnob(c1,                    chorusDepthSlider, chorusDepthLabel);
-        inner.removeFromTop(6);
+        constexpr int cardGap = 4;
+        const int unitH = (inner.getHeight() - cardGap * 4) / 6;
 
-        // Card 2: Delay
-        auto c2 = inner.removeFromTop(cardH).withTrimmedTop(15).reduced(2, 2);
-        placeKnob(c2.removeFromLeft(w3), delayMixSlider,      delayMixLabel);
-        placeKnob(c2.removeFromLeft(w3), delayTimeSlider,     delayTimeLabel);
-        placeKnob(c2,                    delayFeedbackSlider, delayFeedbackLabel);
-        inner.removeFromTop(6);
+        // Card 1: Phaser (4 knobs)
+        auto c1 = inner.removeFromTop(unitH).withTrimmedTop(12).reduced(1, 1);
+        const int w4 = c1.getWidth() / 4;
+        placeKnob(c1.removeFromLeft(w4), phaserMixSlider,      phaserMixLabel,      10);
+        placeKnob(c1.removeFromLeft(w4), phaserRateSlider,     phaserRateLabel,     10);
+        placeKnob(c1.removeFromLeft(w4), phaserDepthSlider,    phaserDepthLabel,    10);
+        placeKnob(c1,                    phaserFeedbackSlider, phaserFeedbackLabel, 10);
+        inner.removeFromTop(cardGap);
 
-        // Card 3: Analog Drift
-        auto c3 = inner.removeFromTop(cardH).withTrimmedTop(15).reduced(2, 2);
-        const int w2 = c3.getWidth() / 2;
-        placeKnob(c3.removeFromLeft(w2), vintageSlider, vintageLabel);
-        placeKnob(c3,                    spreadSlider,  spreadLabel);
-        inner.removeFromTop(6);
+        // Card 2: Chorus (3 knobs)
+        auto c2 = inner.removeFromTop(unitH).withTrimmedTop(12).reduced(1, 1);
+        const int w3 = c2.getWidth() / 3;
+        placeKnob(c2.removeFromLeft(w3), chorusMixSlider,   chorusMixLabel,   10);
+        placeKnob(c2.removeFromLeft(w3), chorusRateSlider,  chorusRateLabel,  10);
+        placeKnob(c2,                    chorusDepthSlider, chorusDepthLabel, 10);
+        inner.removeFromTop(cardGap);
 
-        // Card 4: Master Output
-        auto c4 = inner.withTrimmedTop(15).reduced(2, 2);
-        placeKnob(c4, masterGainSlider, masterGainLabel);
+        // Card 3: Delay (3 knobs)
+        auto c3 = inner.removeFromTop(unitH).withTrimmedTop(12).reduced(1, 1);
+        placeKnob(c3.removeFromLeft(w3), delayMixSlider,      delayMixLabel,      10);
+        placeKnob(c3.removeFromLeft(w3), delayTimeSlider,     delayTimeLabel,     10);
+        placeKnob(c3,                    delayFeedbackSlider, delayFeedbackLabel, 10);
+        inner.removeFromTop(cardGap);
+
+        // Card 4: Reverb (4 knobs)
+        auto c4 = inner.removeFromTop(unitH).withTrimmedTop(12).reduced(1, 1);
+        placeKnob(c4.removeFromLeft(w4), reverbMixSlider,   reverbMixLabel,   10);
+        placeKnob(c4.removeFromLeft(w4), reverbDecaySlider, reverbDecayLabel, 10);
+        placeKnob(c4.removeFromLeft(w4), reverbSizeSlider,  reverbSizeLabel,  10);
+        placeKnob(c4,                    reverbDampSlider,  reverbDampLabel,  10);
+        inner.removeFromTop(cardGap);
+
+        // Card 5: Analog & Master (2-row grid: Vintage Drift, Voice Spread, Master Gain / Glue Thr, Ratio, Makeup, Ceiling)
+        auto c5 = inner.withTrimmedTop(12).reduced(1, 1);
+        const int halfC5H = c5.getHeight() / 2;
+
+        auto c5Row1 = c5.removeFromTop(halfC5H);
+        const int r1W = c5Row1.getWidth() / 3;
+        placeKnob(c5Row1.removeFromLeft(r1W), vintageSlider,    vintageLabel,    10);
+        placeKnob(c5Row1.removeFromLeft(r1W), spreadSlider,     spreadLabel,     10);
+        placeKnob(c5Row1,                     masterGainSlider, masterGainLabel, 10);
+
+        auto c5Row2 = c5;
+        const int r2W = c5Row2.getWidth() / 4;
+        placeKnob(c5Row2.removeFromLeft(r2W), glueThreshSlider,     glueThreshLabel,     10);
+        placeKnob(c5Row2.removeFromLeft(r2W), glueRatioSlider,      glueRatioLabel,      10);
+        placeKnob(c5Row2.removeFromLeft(r2W), glueMakeupSlider,     glueMakeupLabel,     10);
+        placeKnob(c5Row2,                     limiterCeilingSlider, limiterCeilingLabel, 10);
     }
 }
