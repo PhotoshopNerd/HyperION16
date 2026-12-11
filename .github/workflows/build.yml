@@ -1,0 +1,62 @@
+name: Build HyperION16
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+    inputs:
+      build_target:
+        description: 'Target to build (HyperION16_All or HyperION16_VST3)'
+        required: false
+        default: 'HyperION16_All'
+        type: choice
+        options:
+          - HyperION16_All
+          - HyperION16_VST3
+
+jobs:
+  build:
+    name: Build HyperION16 (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: Windows
+            cmake_args: -A x64
+            upload_paths: |
+              build/HyperION16_artefacts/Release/VST3
+          - os: macos-latest
+            platform: macOS
+            cmake_args: -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+            upload_paths: |
+              build/HyperION16_artefacts/Release/VST3
+              build/HyperION16_artefacts/Release/AU
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.cmake_args }}
+
+      - name: Build HyperION16
+        shell: bash
+        run: |
+          TARGET="${{ github.event.inputs.build_target }}"
+          if [ -z "$TARGET" ]; then
+            TARGET="HyperION16_All"
+          fi
+          JOBS=$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)
+          cmake --build build --config Release --parallel "$JOBS" --target "$TARGET"
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: HyperION16-${{ matrix.platform }}
+          path: ${{ matrix.upload_paths }}
+          if-no-files-found: error
