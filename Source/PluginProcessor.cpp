@@ -663,6 +663,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
 
     // Master FX & Output
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        "phaserMix", "Phaser Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.0f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        "phaserRate", "Phaser Rate", juce::NormalisableRange<float>(0.05f, 6.0f, 0.01f, 0.45f), 0.45f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        "phaserDepth", "Phaser Depth", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.65f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        "phaserFeedback", "Phaser Feedback", juce::NormalisableRange<float>(0.0f, 0.88f, 0.001f), 0.40f));
+
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "chorusMix", "Chorus Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.35f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "chorusRate", "Chorus Rate", juce::NormalisableRange<float>(0.05f, 5.0f, 0.01f, 0.45f), 0.65f));
@@ -677,7 +686,25 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
         "delayFeedback", "Delay Feedback", juce::NormalisableRange<float>(0.0f, 0.90f, 0.001f), 0.38f));
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        "reverbMix", "Reverb Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.22f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        "reverbDecay", "Reverb Decay", juce::NormalisableRange<float>(0.3f, 12.0f, 0.01f, 0.45f), 2.4f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        "reverbSize", "Reverb Size", juce::NormalisableRange<float>(0.4f, 1.6f, 0.001f), 1.0f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        "reverbDamp", "Reverb Damping", juce::NormalisableRange<float>(1000.0f, 16000.0f, 1.0f, 0.45f), 6500.0f));
+
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "masterGain", "Master Gain", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.80f));
+
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        "glueThresh", "Glue Threshold", juce::NormalisableRange<float>(-30.0f, 0.0f, 0.1f), -10.0f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        "glueRatio", "Glue Ratio", juce::NormalisableRange<float>(1.5f, 10.0f, 0.1f), 3.0f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        "glueMakeup", "Glue Makeup", juce::NormalisableRange<float>(0.0f, 12.0f, 0.1f), 1.5f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        "limiterCeiling", "Limiter Ceiling", juce::NormalisableRange<float>(-6.0f, -0.1f, 0.05f), -0.3f));
 
     return { params.begin(), params.end() };
 }
@@ -686,9 +713,18 @@ bool HyperION16AudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts
     return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
 }
 
-void HyperION16AudioProcessor::prepareToPlay(double sampleRate, int) {
+void HyperION16AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     synth.setCurrentPlaybackSampleRate(sampleRate);
     driftEngine.prepare(sampleRate);
+
+    SingleSuite::FX::PhaserEngine::Parameters pInit;
+    pInit.mix = apvts.getRawParameterValue("phaserMix")->load();
+    pInit.rateHz = apvts.getRawParameterValue("phaserRate")->load();
+    pInit.sweep = apvts.getRawParameterValue("phaserDepth")->load();
+    pInit.feedback = apvts.getRawParameterValue("phaserFeedback")->load();
+    phaserEngine.setParameters(pInit);
+    phaserEngine.prepare(sampleRate);
+
     chorusEngine.prepare(sampleRate);
 
     SingleSuite::FX::DelayEngine::Parameters dInit;
@@ -698,13 +734,23 @@ void HyperION16AudioProcessor::prepareToPlay(double sampleRate, int) {
     dInit.pingPong = true;
     delayEngine.setParameters(dInit);
     delayEngine.prepare(sampleRate);
+
+    reverbEngine.prepare(sampleRate);
+    ReverbParams rInit;
+    rInit.decay = apvts.getRawParameterValue("reverbDecay")->load();
+    rInit.size = apvts.getRawParameterValue("reverbSize")->load();
+    rInit.damping = apvts.getRawParameterValue("reverbDamp")->load();
+    reverbEngine.updateBlock(rInit);
+
+    masterDynamics.prepare(sampleRate, samplesPerBlock);
 }
 
 void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) {
     juce::ScopedNoDenormals noDenormals;
     buffer.clear();
 
-    if (buffer.getNumChannels() < 2 || buffer.getNumSamples() == 0)
+    const int numSamples = buffer.getNumSamples();
+    if (buffer.getNumChannels() < 2 || numSamples == 0)
         return;
 
     if (auto* activePlayHead = getPlayHead()) {
@@ -727,7 +773,8 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         }
     }
 
-    synth.renderNextBlock(buffer, midiMessages, 0, buffer.getNumSamples());
+    // 1. 16-Voice Polyphonic Synth Render
+    synth.renderNextBlock(buffer, midiMessages, 0, numSamples);
 
     float chorusModOffset = 0.0f;
     float delayModOffset  = 0.0f;
@@ -755,27 +802,69 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         if (dst == 19) delayModOffset  += srcVal * amt;
     }
 
+    // 2. Stereo Phaser
+    SingleSuite::FX::PhaserEngine::Parameters phaserParams;
+    phaserParams.mix      = std::clamp(apvts.getRawParameterValue("phaserMix")->load(), 0.0f, 1.0f);
+    phaserParams.rateHz   = apvts.getRawParameterValue("phaserRate")->load();
+    phaserParams.sweep    = apvts.getRawParameterValue("phaserDepth")->load();
+    phaserParams.feedback = apvts.getRawParameterValue("phaserFeedback")->load();
+    phaserEngine.setParameters(phaserParams);
+    phaserEngine.process(buffer, 2);
+
+    // 3. Stereo Chorus
     SingleSuite::FX::ChorusEngine::Parameters chorusParams;
-    chorusParams.mix = std::clamp(apvts.getRawParameterValue("chorusMix")->load() + chorusModOffset, 0.0f, 1.0f);
-    chorusParams.rateHz = apvts.getRawParameterValue("chorusRate")->load();
-    chorusParams.depth = apvts.getRawParameterValue("chorusDepth")->load();
+    chorusParams.mix        = std::clamp(apvts.getRawParameterValue("chorusMix")->load() + chorusModOffset, 0.0f, 1.0f);
+    chorusParams.rateHz     = apvts.getRawParameterValue("chorusRate")->load();
+    chorusParams.depth      = apvts.getRawParameterValue("chorusDepth")->load();
     chorusParams.fourVoices = true;
     chorusEngine.setParameters(chorusParams);
     chorusEngine.process(buffer, 2);
 
+    // 4. Stereo Ping-Pong Delay
     SingleSuite::FX::DelayEngine::Parameters delayParams;
-    delayParams.timeMs = apvts.getRawParameterValue("delayTime")->load();
+    delayParams.timeMs   = apvts.getRawParameterValue("delayTime")->load();
     delayParams.feedback = apvts.getRawParameterValue("delayFeedback")->load();
-    delayParams.mix = std::clamp(apvts.getRawParameterValue("delayMix")->load() + delayModOffset, 0.0f, 1.0f);
+    delayParams.mix      = std::clamp(apvts.getRawParameterValue("delayMix")->load() + delayModOffset, 0.0f, 1.0f);
     delayParams.pingPong = true;
     delayEngine.setParameters(delayParams);
     delayEngine.process(buffer, 2);
 
+    // 5. FDN8 Stereo Reverb (dry/wet blend)
+    const float revMix = std::clamp(apvts.getRawParameterValue("reverbMix")->load(), 0.0f, 1.0f);
+    ReverbParams revParams;
+    revParams.decay   = apvts.getRawParameterValue("reverbDecay")->load();
+    revParams.size    = apvts.getRawParameterValue("reverbSize")->load();
+    revParams.damping = apvts.getRawParameterValue("reverbDamp")->load();
+    reverbEngine.updateBlock(revParams);
+
+    float* chL = buffer.getWritePointer(0);
+    float* chR = buffer.getWritePointer(1);
+    for (int i = 0; i < numSamples; ++i) {
+        const float dryL = chL[i];
+        const float dryR = chR[i];
+        float wetL = 0.0f;
+        float wetR = 0.0f;
+        reverbEngine.processSample(dryL, dryR, wetL, wetR);
+        chL[i] = dryL + (wetL - dryL) * revMix;
+        chR[i] = dryR + (wetR - dryR) * revMix;
+    }
+
+    // 6. Master Gain
     buffer.applyGain(apvts.getRawParameterValue("masterGain")->load());
 
-    // Publish stereo block peak telemetry to UI output meter
-    peakLeft.store(buffer.getMagnitude(0, 0, buffer.getNumSamples()), std::memory_order_relaxed);
-    peakRight.store(buffer.getMagnitude(1, 0, buffer.getNumSamples()), std::memory_order_relaxed);
+    // 7. Mastering Output Glue Compressor + 4x True-Peak Brickwall Limiter
+    Redtails::Synth::MasterDynamicsStage::Parameters dynParams;
+    dynParams.glueThresholdDb  = apvts.getRawParameterValue("glueThresh")->load();
+    dynParams.glueRatio        = apvts.getRawParameterValue("glueRatio")->load();
+    dynParams.glueMakeupDb     = apvts.getRawParameterValue("glueMakeup")->load();
+    dynParams.limiterCeilingDb = apvts.getRawParameterValue("limiterCeiling")->load();
+    masterDynamics.setParameters(dynParams);
+    masterDynamics.process(buffer);
+
+    // 8. Publish stereo peak & gain-reduction telemetry to UI meters
+    peakLeft.store(buffer.getMagnitude(0, 0, numSamples), std::memory_order_relaxed);
+    peakRight.store(buffer.getMagnitude(1, 0, numSamples), std::memory_order_relaxed);
+    gainReductionDb.store(masterDynamics.getLastGainReductionDb(), std::memory_order_relaxed);
 }
 
 Redtails::Synth::RawWavLoader::LoadResult HyperION16AudioProcessor::loadCustomWavFile(const juce::File& file) {

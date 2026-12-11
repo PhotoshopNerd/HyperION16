@@ -1,8 +1,10 @@
 #pragma once
 #include <JuceHeader.h>
 #include <atomic>
+#include "DSP/FX/PhaserEngine.h"
 #include "DSP/FX/ChorusEngine.h"
 #include "DSP/FX/DelayEngine.h"
+#include "DSP/FX/ReverbEngines.h"
 #include "Synth/WavetableBank.h"
 #include "Synth/WavetableOscillator.h"
 #include "Synth/RawWavLoader.h"
@@ -11,6 +13,7 @@
 #include "Synth/ModEnvelope.h"
 #include "Synth/TempoSyncLFO.h"
 #include "Synth/PolyModMatrix.h"
+#include "Synth/MasterDynamicsStage.h"
 
 class HyperION16AudioProcessor : public juce::AudioProcessor {
 public:
@@ -47,11 +50,12 @@ public:
     juce::String getLastLoadedWavPath() const { return lastCustomWavPath; }
 
     // Real-time host, MIDI & output metering telemetry
-    double getCurrentHostBpm() const noexcept { return hostBpm.load(std::memory_order_relaxed); }
-    float  getModWheelValue()  const noexcept { return modWheelValue.load(std::memory_order_relaxed); }
-    float  getAftertouchValue() const noexcept { return aftertouchValue.load(std::memory_order_relaxed); }
-    float  getOutputPeakLeft()  const noexcept { return peakLeft.load(std::memory_order_relaxed); }
-    float  getOutputPeakRight() const noexcept { return peakRight.load(std::memory_order_relaxed); }
+    double getCurrentHostBpm()   const noexcept { return hostBpm.load(std::memory_order_relaxed); }
+    float  getModWheelValue()    const noexcept { return modWheelValue.load(std::memory_order_relaxed); }
+    float  getAftertouchValue()  const noexcept { return aftertouchValue.load(std::memory_order_relaxed); }
+    float  getOutputPeakLeft()   const noexcept { return peakLeft.load(std::memory_order_relaxed); }
+    float  getOutputPeakRight()  const noexcept { return peakRight.load(std::memory_order_relaxed); }
+    float  getGainReductionDb()  const noexcept { return gainReductionDb.load(std::memory_order_relaxed); }
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     juce::AudioProcessorValueTreeState apvts;
@@ -60,15 +64,21 @@ private:
     Redtails::Synth::WavetableBank wavetableBank;
     Redtails::Synth::AnalogDriftEngine driftEngine;
     juce::Synthesiser synth;
+
+    SingleSuite::FX::PhaserEngine phaserEngine;
     SingleSuite::FX::ChorusEngine chorusEngine;
-    SingleSuite::FX::DelayEngine delayEngine;
+    SingleSuite::FX::DelayEngine  delayEngine;
+    FDN8Engine                    reverbEngine;
+    Redtails::Synth::MasterDynamicsStage masterDynamics;
+
     juce::String lastCustomWavPath;
 
-    std::atomic<double> hostBpm { 120.0 };
-    std::atomic<float>  modWheelValue { 0.0f };
+    std::atomic<double> hostBpm         { 120.0 };
+    std::atomic<float>  modWheelValue   { 0.0f };
     std::atomic<float>  aftertouchValue { 0.0f };
-    std::atomic<float>  peakLeft { 0.0f };
-    std::atomic<float>  peakRight { 0.0f };
+    std::atomic<float>  peakLeft        { 0.0f };
+    std::atomic<float>  peakRight       { 0.0f };
+    std::atomic<float>  gainReductionDb { 0.0f };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HyperION16AudioProcessor)
 };
