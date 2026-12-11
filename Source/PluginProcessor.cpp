@@ -707,8 +707,8 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
     if (buffer.getNumChannels() < 2 || buffer.getNumSamples() == 0)
         return;
 
-    if (auto* playHead = getPlayHead()) {
-        if (const auto pos = playHead->getPosition()) {
+    if (auto* activePlayHead = getPlayHead()) {
+        if (const auto pos = activePlayHead->getPosition()) {
             if (const auto bpm = pos->getBpm()) {
                 if (*bpm > 10.0)
                     hostBpm.store(*bpm, std::memory_order_relaxed);

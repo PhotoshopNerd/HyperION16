@@ -143,8 +143,8 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
     addAndMakeVisible(dualFilterScope);
 
     auto setFilterRouting = [this](int routeIdx) {
-        if (auto* p = audioProcessor.apvts.getParameter("filterRouting"))
-            p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(routeIdx)));
+        if (auto* routeParam = audioProcessor.apvts.getParameter("filterRouting"))
+            routeParam->setValueNotifyingHost(routeParam->convertTo0to1(static_cast<float>(routeIdx)));
     };
     routeSerialBtn.onClick   = [setFilterRouting] { setFilterRouting(0); };
     routeParallelBtn.onClick = [setFilterRouting] { setFilterRouting(1); };
@@ -485,8 +485,8 @@ void HyperION16AudioProcessorEditor::openWavFileChooser() {
         juce::File{},
         "*.wav;*.aif;*.aiff");
 
-    constexpr int flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
-    fileChooser->launchAsync(flags, [this](const juce::FileChooser& chooser) {
+    constexpr int chooserFlags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
+    fileChooser->launchAsync(chooserFlags, [this](const juce::FileChooser& chooser) {
         const auto file = chooser.getResult();
         if (file.existsAsFile()) {
             const auto res = audioProcessor.loadCustomWavFile(file);
@@ -643,10 +643,7 @@ void HyperION16AudioProcessorEditor::paint(juce::Graphics& g) {
         } else if (c == 2) {
             innerCol.removeFromTop(128.0f); // Env + LFO scope
             const float eH = 84.0f;
-            const char* eTags[3] = { "ENV 1
-(AMP)", "ENV 2
-(FLT)", "ENV 3
-(MOD)" };
+            const char* eTags[3] = { "ENV 1\n(AMP)", "ENV 2\n(FLT)", "ENV 3\n(MOD)" };
             for (int e = 0; e < 3; ++e) {
                 auto eCard = innerCol.removeFromTop(eH);
                 g.setColour(pal.subCardBg.withAlpha(0.75f));
