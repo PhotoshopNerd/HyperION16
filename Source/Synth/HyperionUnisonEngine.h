@@ -13,9 +13,6 @@ enum class UnisonMode {
     SzaboSuperSaw = 1
 };
 
-// Adam Szabo (2010), "How to Emulate the Super Saw", Section 3.1:
-// 11th-order polynomial curve fit mapping normalized detune control x in [0, 1]
-// to detune amount y.
 inline double evalSzaboDetunePolynomial(double x) noexcept {
     x = std::clamp(x, 0.0, 1.0);
     const double x2  = x * x;
@@ -43,8 +40,6 @@ inline double evalSzaboDetunePolynomial(double x) noexcept {
           + 0.0030115596;
 }
 
-// First-order pitch-tracked high-pass filter (Szabo Section 3.3:
-// tracks fundamental frequency f0 to remove low-end rumble and folded-back aliasing).
 class PitchTrackedHighPass {
 public:
     void prepare(double sampleRate) noexcept {
@@ -82,27 +77,19 @@ private:
 };
 
 struct VoiceWeights {
-    double detuneRatio = 1.0; // frequency multiplier around base pitch
+    double detuneRatio = 1.0;
     double gainL = 1.0;
     double gainR = 1.0;
-    double startPhase = 0.0; // [0.0, 1.0)
+    double startPhase = 0.0;
 };
 
-// Computes generalized voice parameters for ANY voice count >= 1 and ANY waveform.
-// - mode == SzaboSuperSaw:
-//     * Uses Szabo's 11th-order polynomial curve for non-linear detune spread
-//     * Linearly attenuates center voice while raising outer/side voices parabolically
-//       as mixAmount moves from 0..1 (Szabo Section 3.2)
-//     * Assigns free-running/random start phase per voice per note trigger (Szabo Section 3.4)
-// - mode == ClassicLinear:
-//     * Preserves linear spread and equal-energy gain scaling across all voices
 inline void computeGeneralizedUnisonVoices(
     int numVoices,
     int maxVoices,
     UnisonMode mode,
-    double detuneAmount,     // [0.0, 1.0]
-    double mixAmount,        // [0.0, 1.0] (0 = center dominant, 1 = side voices emphasized)
-    double stereoWidth,      // [0.0, 1.0]
+    double detuneAmount,
+    double mixAmount,
+    double stereoWidth,
     bool randomizePhaseOnNote,
     uint32_t& rngState,
     VoiceWeights* outVoices) noexcept
@@ -121,7 +108,6 @@ inline void computeGeneralizedUnisonVoices(
     const int centerIdx = hasCenter ? (numVoices / 2) : -1;
     const double halfSpan = (numVoices > 1) ? 0.5 * static_cast<double>(numVoices - 1) : 1.0;
 
-    // Szabo Section 3.2: center decreases linearly, side voices follow a parabolic curve.
     const double centerMixGain = std::clamp(1.0 - mixAmount, 0.0, 1.0);
     const double sideMixGain   = std::clamp(mixAmount * mixAmount, 0.0, 1.0);
 
@@ -180,18 +166,20 @@ inline void computeGeneralizedUnisonVoices(
             phase = std::fmod(0.5 + 0.6180339887498949 * static_cast<double>(v), 1.0);
         }
 
-        outVoices[v].detuneRatio = ratio;
-        outVoices[v].startPhase = phase;
-        outVoices[v].gainL = gain * gL;
-        outVoices[v].gainR = gain * gR;
+        const std::size_t idx = static_cast<std::size_t>(v);
+        outVoices[idx].detuneRatio = ratio;
+        outVoices[idx].startPhase = phase;
+        outVoices[idx].gainL = gain * gL;
+        outVoices[idx].gainR = gain * gR;
 
         energySumSq += gain * gain;
     }
 
     const double normScale = (energySumSq > 1e-12) ? (1.0 / std::sqrt(energySumSq)) : 1.0;
     for (int v = 0; v < safeCount; ++v) {
-        outVoices[v].gainL *= normScale;
-        outVoices[v].gainR *= normScale;
+        const std::size_t idx = static_cast<std::size_t>(v);
+        outVoices[idx].gainL *= normScale;
+        outVoices[idx].gainR *= normScale;
     }
 }
 

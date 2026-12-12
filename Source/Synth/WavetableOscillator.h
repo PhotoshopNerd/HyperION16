@@ -6,16 +6,17 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 
 namespace hyperion16 {
 
 class WavetableOscillator {
 public:
-    static constexpr int kMaxUnisonVoices = 16;
-    static constexpr int kTableSize = 2048;
-    static constexpr int kNumFrames = 8;
-    static constexpr int kNumMipLevels = 10;
+    static constexpr std::size_t kMaxUnisonVoices = 16;
+    static constexpr std::size_t kTableSize = 2048;
+    static constexpr std::size_t kNumFrames = 8;
+    static constexpr std::size_t kNumMipLevels = 10;
 
     enum class WaveformType {
         Saw = 0,
@@ -30,7 +31,7 @@ public:
         sampleRate_ = std::max(1.0, sampleRate);
         preparedSampleRate_ = true;
         buildDefaultTables();
-        for (int v = 0; v < kMaxUnisonVoices; ++v) {
+        for (std::size_t v = 0; v < kMaxUnisonVoices; ++v) {
             hpfL_[v].prepare(sampleRate_);
             hpfR_[v].prepare(sampleRate_);
         }
@@ -59,7 +60,8 @@ public:
         bool enableFundamentalHpf = true,
         double hpfCutoffMultiplier = 1.0) noexcept
     {
-        numVoices_ = std::clamp(numVoices, 1, kMaxUnisonVoices);
+        const int clampedVoices = std::clamp(numVoices, 1, static_cast<int>(kMaxUnisonVoices));
+        numVoices_ = static_cast<std::size_t>(clampedVoices);
         mode_ = mode;
         detuneAmount_ = std::clamp(detuneAmount, 0.0, 1.0);
         mixAmount_ = std::clamp(mixAmount, 0.0, 1.0);
@@ -78,7 +80,7 @@ public:
             rngState_ = rngState_ * 1664525u + 1013904223u;
         }
         recomputeUnisonWeights(true);
-        for (int v = 0; v < kMaxUnisonVoices; ++v) {
+        for (std::size_t v = 0; v < kMaxUnisonVoices; ++v) {
             phases_[v] = voices_[v].startPhase;
             hpfL_[v].reset();
             hpfR_[v].reset();
@@ -90,7 +92,7 @@ public:
         double sumL = 0.0;
         double sumR = 0.0;
 
-        for (int v = 0; v < numVoices_; ++v) {
+        for (std::size_t v = 0; v < numVoices_; ++v) {
             const double voiceFreq = std::clamp(f0 * voices_[v].detuneRatio, 0.001, 0.48 * sampleRate_);
             const double phaseInc = voiceFreq / sampleRate_;
             const double sampleVal = evalVoiceWaveform(v, phases_[v], voiceFreq);
@@ -128,7 +130,7 @@ private:
     double framePos_ = 0.0;
     double pulseWidth_ = 0.5;
 
-    int numVoices_ = 7;
+    std::size_t numVoices_ = 7;
     unison::UnisonMode mode_ = unison::UnisonMode::SzaboSuperSaw;
     double detuneAmount_ = 0.5;
     double mixAmount_ = 0.65;
@@ -152,8 +154,8 @@ private:
 
         std::array<unison::VoiceWeights, kMaxUnisonVoices> updated{};
         unison::computeGeneralizedUnisonVoices(
-            numVoices_,
-            kMaxUnisonVoices,
+            static_cast<int>(numVoices_),
+            static_cast<int>(kMaxUnisonVoices),
             mode_,
             detuneAmount_,
             mixAmount_,
@@ -162,7 +164,7 @@ private:
             rngState_,
             updated.data());
 
-        for (int v = 0; v < kMaxUnisonVoices; ++v) {
+        for (std::size_t v = 0; v < kMaxUnisonVoices; ++v) {
             if (!refreshPhases && preparedSampleRate_) {
                 updated[v].startPhase = voices_[v].startPhase;
             }
@@ -170,7 +172,7 @@ private:
         }
     }
 
-    double evalVoiceWaveform(int voiceIdx, double phase, double freqHz) const noexcept {
+    double evalVoiceWaveform(std::size_t voiceIdx, double phase, double freqHz) const noexcept {
         (void)voiceIdx;
         const double p = phase - std::floor(phase);
         switch (waveform_) {
@@ -225,12 +227,12 @@ private:
     double sampleWavetableMip(double p, double freqHz) const noexcept {
         const double octavesAboveA0 = std::log2(std::max(1.0, freqHz / 27.5));
         const double mipPos = std::clamp(octavesAboveA0, 0.0, static_cast<double>(kNumMipLevels - 1));
-        const int m0 = static_cast<int>(std::floor(mipPos));
-        const int m1 = std::min(m0 + 1, kNumMipLevels - 1);
+        const std::size_t m0 = static_cast<std::size_t>(std::floor(mipPos));
+        const std::size_t m1 = std::min<std::size_t>(m0 + 1, kNumMipLevels - 1);
         const double mFrac = mipPos - static_cast<double>(m0);
 
-        const int f0 = static_cast<int>(std::floor(framePos_));
-        const int f1 = std::min(f0 + 1, kNumFrames - 1);
+        const std::size_t f0 = static_cast<std::size_t>(std::floor(framePos_));
+        const std::size_t f1 = std::min<std::size_t>(f0 + 1, kNumFrames - 1);
         const double fFrac = framePos_ - static_cast<double>(f0);
 
         const double s00 = readTableCubic(m0, f0, p);
@@ -243,14 +245,14 @@ private:
         return frameMix0 + mFrac * (frameMix1 - frameMix0);
     }
 
-    double readTableCubic(int mip, int frame, double phase) const noexcept {
+    double readTableCubic(std::size_t mip, std::size_t frame, double phase) const noexcept {
         const double pos = phase * static_cast<double>(kTableSize);
-        const int idx1 = static_cast<int>(std::floor(pos)) % kTableSize;
+        const std::size_t idx1 = static_cast<std::size_t>(std::floor(pos)) % kTableSize;
         const double frac = pos - std::floor(pos);
 
-        const int idx0 = (idx1 + kTableSize - 1) % kTableSize;
-        const int idx2 = (idx1 + 1) % kTableSize;
-        const int idx3 = (idx1 + 2) % kTableSize;
+        const std::size_t idx0 = (idx1 + kTableSize - 1) % kTableSize;
+        const std::size_t idx2 = (idx1 + 1) % kTableSize;
+        const std::size_t idx3 = (idx1 + 2) % kTableSize;
 
         const double y0 = mipTables_[mip][frame][idx0];
         const double y1 = mipTables_[mip][frame][idx1];
@@ -266,11 +268,11 @@ private:
 
     void buildDefaultTables() noexcept {
         constexpr double kPi = 3.14159265358979323846;
-        for (int m = 0; m < kNumMipLevels; ++m) {
-            const int maxHarmonic = std::max(1, 256 >> m);
-            for (int f = 0; f < kNumFrames; ++f) {
-                const double frameNorm = static_cast<double>(f) / static_cast<double>(std::max(1, kNumFrames - 1));
-                for (int i = 0; i < kTableSize; ++i) {
+        for (std::size_t m = 0; m < kNumMipLevels; ++m) {
+            const int maxHarmonic = std::max(1, 256 >> static_cast<int>(m));
+            for (std::size_t f = 0; f < kNumFrames; ++f) {
+                const double frameNorm = static_cast<double>(f) / static_cast<double>(std::max<std::size_t>(1, kNumFrames - 1));
+                for (std::size_t i = 0; i < kTableSize; ++i) {
                     const double t = static_cast<double>(i) / static_cast<double>(kTableSize);
                     double acc = 0.0;
                     for (int h = 1; h <= maxHarmonic; ++h) {

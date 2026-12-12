@@ -1,5 +1,5 @@
-#include "HyperionUnisonEngine.h"
-#include "WavetableOscillator.h"
+#include "Synth/HyperionUnisonEngine.h"
+#include "Synth/WavetableOscillator.h"
 
 #include <algorithm>
 #include <array>
@@ -10,8 +10,6 @@
 
 namespace hyperion16::plugin {
 
-// Voice count options and unison mode labels exposed to the host/UI.
-// Applies across all oscillator waveforms and supports 1, 3, 5, 7, ... voices.
 inline const std::vector<std::string>& getUnisonVoiceChoices() {
     static const std::vector<std::string> kChoices = {
         "1 Voice",
@@ -33,15 +31,15 @@ inline int voiceChoiceIndexToCount(int choiceIdx) noexcept {
 }
 
 struct SynthParams {
-    int voiceChoiceIndex = 3; // Default "7 SuperSaw"
+    int voiceChoiceIndex = 3;
     unison::UnisonMode unisonMode = unison::UnisonMode::SzaboSuperSaw;
     WavetableOscillator::WaveformType waveform = WavetableOscillator::WaveformType::Saw;
-    double detune = 0.5;               // [0.0, 1.0]
-    double mix = 0.65;                 // [0.0, 1.0] (center vs. side balance)
-    double stereoWidth = 0.85;         // [0.0, 1.0]
-    bool randomizePhaseOnNote = true;  // Szabo free-running/random phase per note trigger
-    bool enableFundamentalHpf = true;  // Pitch-tracked HPF at fundamental
-    double hpfCutoffMultiplier = 1.0;  // Cutoff ratio relative to fundamental f0
+    double detune = 0.5;
+    double mix = 0.65;
+    double stereoWidth = 0.85;
+    bool randomizePhaseOnNote = true;
+    bool enableFundamentalHpf = true;
+    double hpfCutoffMultiplier = 1.0;
 };
 
 class HyperionOscillatorProcessor {
@@ -67,10 +65,10 @@ public:
 
     void processBlock(double baseFreqHz, int numSamples, std::vector<double>& leftOut, std::vector<double>& rightOut) {
         if (static_cast<int>(leftOut.size()) < numSamples) {
-            leftOut.resize(static_cast<size_t>(numSamples), 0.0);
+            leftOut.resize(static_cast<std::size_t>(numSamples), 0.0);
         }
         if (static_cast<int>(rightOut.size()) < numSamples) {
-            rightOut.resize(static_cast<size_t>(numSamples), 0.0);
+            rightOut.resize(static_cast<std::size_t>(numSamples), 0.0);
         }
 
         for (int i = 0; i < numSamples; ++i) {
@@ -82,8 +80,8 @@ public:
             osc2_.processSample(baseFreqHz, 1.0, l2, r2);
             osc3_.processSample(baseFreqHz, 1.0, l3, r3);
 
-            leftOut[static_cast<size_t>(i)]  = 0.6 * l1 + 0.2 * l2 + 0.2 * l3;
-            rightOut[static_cast<size_t>(i)] = 0.6 * r1 + 0.2 * r2 + 0.2 * r3;
+            leftOut[static_cast<std::size_t>(i)]  = 0.6 * l1 + 0.2 * l2 + 0.2 * l3;
+            rightOut[static_cast<std::size_t>(i)] = 0.6 * r1 + 0.2 * r2 + 0.2 * r3;
         }
     }
 
@@ -110,8 +108,6 @@ private:
             p.enableFundamentalHpf,
             p.hpfCutoffMultiplier);
 
-        // Keep osc2 and osc3 available for multi-oscillator layering; apply unison to all
-        // so any waveform and voice count behaves consistently.
         osc2_.setUnisonParameters(
             voices,
             p.unisonMode,
