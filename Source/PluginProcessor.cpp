@@ -37,6 +37,7 @@ public:
             osc3.prepare(sr);
             filter1Ladder.prepare(sr);
             filter1SEM.prepare(sr);
+            filter2Ladder.prepare(sr);
             filter2SVF.prepare(sr);
             env1Amp.prepare(sr);
             env2Filter.prepare(sr);
@@ -50,6 +51,7 @@ public:
             osc3.resetPhases(0.0);
             filter1Ladder.reset();
             filter1SEM.reset();
+            filter2Ladder.reset();
             filter2SVF.reset();
         }
 
@@ -288,7 +290,7 @@ public:
                 const float f2Octaves = (e2 * f2EnvAmt * 5.0f) + (modDests.get(Redtails::Synth::ModDest::Filter2Cutoff) * 5.0f);
                 const float f2Cut = std::clamp(f2BaseScaled * std::pow(2.0f, f2Octaves), 20.0f, 19500.0f);
                 const float f2Res = std::clamp(f2ResBase + modDests.get(Redtails::Synth::ModDest::Filter2Res), 0.0f, 1.0f);
-                filter2SVF.setParameters(f2Cut, f2Res, 0.0f);
+                Redtails::Synth::configureFilter2Mode(f2Mode, f2Cut, f2Res, filter2Ladder, filter2SVF);
 
                 const float spreadMod = modDests.get(Redtails::Synth::ModDest::VoiceSpread);
                 if (std::abs(spreadMod) > 1.0e-5f) {
@@ -368,24 +370,28 @@ public:
                 Redtails::Synth::processFilter1ModelStereo(
                     filter1Model, inL, inR, semMorph, filter1Ladder, filter1SEM, oL, oR);
             };
+            auto runFilter2 = [&](float inL, float inR, float& oL, float& oR) noexcept {
+                Redtails::Synth::processFilter2ModeStereo(
+                    f2Mode, inL, inR, semMorph, filter2Ladder, filter2SVF, oL, oR);
+            };
 
             float filtL = 0.0f, filtR = 0.0f;
             if (filterRouting == Redtails::Synth::DualFilterRouting::Serial) {
                 float midL = 0.0f, midR = 0.0f;
                 runFilter1(busAL + busBL, busAR + busBR, midL, midR);
-                filter2SVF.processModeStereo(midL, midR, f2Mode, filtL, filtR);
+                runFilter2(midL, midR, filtL, filtR);
             } else if (filterRouting == Redtails::Synth::DualFilterRouting::Parallel) {
                 float f1L = 0.0f, f1R = 0.0f, f2L = 0.0f, f2R = 0.0f;
                 const float inL = busAL + busBL;
                 const float inR = busAR + busBR;
                 runFilter1(inL, inR, f1L, f1R);
-                filter2SVF.processModeStereo(inL, inR, f2Mode, f2L, f2R);
+                runFilter2(inL, inR, f2L, f2R);
                 filtL = 0.65f * (f1L + f2L);
                 filtR = 0.65f * (f1R + f2R);
             } else {
                 float f1L = 0.0f, f1R = 0.0f, f2L = 0.0f, f2R = 0.0f;
                 runFilter1(busAL, busAR, f1L, f1R);
-                filter2SVF.processModeStereo(busBL, busBR, f2Mode, f2L, f2R);
+                runFilter2(busBL, busBR, f2L, f2R);
                 filtL = f1L + f2L;
                 filtR = f1R + f2R;
             }
@@ -448,6 +454,7 @@ private:
 
     Redtails::Synth::ZDFCascadeLadderFilter filter1Ladder;
     Redtails::Synth::ZDFStateVariableFilter filter1SEM;
+    Redtails::Synth::ZDFCascadeLadderFilter filter2Ladder;
     Redtails::Synth::ZDFStateVariableFilter filter2SVF;
 
     Redtails::Synth::AnalogEnvelope env1Amp;
@@ -668,7 +675,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "noiseColor", "Noise Color", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.55f));
 
-    // Dual ZDF Filter Section - All 17 models across all 5 synths available for every synth bank
+    // Dual ZDF Filter Section - All 17 Filter 1 models & 12 Filter 2 modes available for every synth bank
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         "filter1Model", "Filter 1 Model",
         juce::StringArray{
@@ -711,7 +718,20 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
 
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         "filter2Mode", "Filter 2 Mode",
-        juce::StringArray{ "LP 12dB", "BP 12dB", "HP 12dB", "Notch" },
+        juce::StringArray{
+            "LP 12dB (Core)",
+            "BP 12dB (Core)",
+            "HP 12dB (Core)",
+            "Notch 12dB (Core)",
+            "Jupiter/Diva: LP 24dB",
+            "Peak/Virus: BP 24dB",
+            "HP 24dB Sculptor",
+            "Virus/OB: Band-Reject",
+            "Vowel / Formant Notch",
+            "Diva: Bite LP 24dB",
+            "Peak: Overdrive BP",
+            "Tilt Morph (LP <-> HP)"
+        },
         0));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "filter2Cutoff", "Filter 2 Cutoff",

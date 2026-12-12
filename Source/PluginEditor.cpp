@@ -255,13 +255,69 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
     addAndMakeVisible(routeParallelBtn);
     addAndMakeVisible(routeSplitBtn);
 
-    setupCombo(f1ModelBox, f1ModelLabel, "F1 MODEL");
-    f1ModelBox.addItemList({ "Jupiter LP 24dB", "Jupiter LP 12dB", "Oberheim SEM" }, 1);
-    f1ModelAtt = std::make_unique<ComboAtt>(audioProcessor.apvts, "filter1Model", f1ModelBox);
+    auto populateFilterMenusForBank = [this](int bankIdx) {
+        const auto prevF1ParamIdx = static_cast<int>(audioProcessor.apvts.getRawParameterValue("filter1Model")->load());
+        const auto prevF2ParamIdx = static_cast<int>(audioProcessor.apvts.getRawParameterValue("filter2Mode")->load());
 
+        // Detach ComboBoxParameterAttachments while rebuilding items so ComboBox item IDs
+        // map cleanly back to canonical APVTS indices.
+        f1ModelAtt.reset();
+        f2ModeAtt.reset();
+
+        f1ModelBox.clear(juce::dontSendNotification);
+        const auto f1Choices = Redtails::Synth::getFilter1ChoicesPrioritizedForBank(bankIdx);
+        int f1SelectedItemId = 1;
+        for (size_t i = 0; i < f1Choices.size(); ++i) {
+            const int itemId = static_cast<int>(i) + 1;
+            f1ModelBox.addItem(f1Choices[i].label, itemId);
+            if (f1Choices[i].canonicalIndex == prevF1ParamIdx)
+                f1SelectedItemId = itemId;
+        }
+        f1ModelBox.setSelectedId(f1SelectedItemId, juce::dontSendNotification);
+        f1ModelBox.onChange = [this, f1Choices] {
+            const int sel = f1ModelBox.getSelectedId() - 1;
+            if (sel >= 0 && sel < static_cast<int>(f1Choices.size())) {
+                if (auto* param = audioProcessor.apvts.getParameter("filter1Model")) {
+                    const int targetIdx = f1Choices[static_cast<size_t>(sel)].canonicalIndex;
+                    param->setValueNotifyingHost(param->convertTo0to1(static_cast<float>(targetIdx)));
+                }
+            }
+        };
+
+        f2ModeBox.clear(juce::dontSendNotification);
+        const auto f2Choices = Redtails::Synth::getFilter2ChoicesPrioritizedForBank(bankIdx);
+        int f2SelectedItemId = 1;
+        for (size_t i = 0; i < f2Choices.size(); ++i) {
+            const int itemId = static_cast<int>(i) + 1;
+            f2ModeBox.addItem(f2Choices[i].label, itemId);
+            if (f2Choices[i].canonicalIndex == prevF2ParamIdx)
+                f2SelectedItemId = itemId;
+        }
+        f2ModeBox.setSelectedId(f2SelectedItemId, juce::dontSendNotification);
+        f2ModeBox.onChange = [this, f2Choices] {
+            const int sel = f2ModeBox.getSelectedId() - 1;
+            if (sel >= 0 && sel < static_cast<int>(f2Choices.size())) {
+                if (auto* param = audioProcessor.apvts.getParameter("filter2Mode")) {
+                    const int targetIdx = f2Choices[static_cast<size_t>(sel)].canonicalIndex;
+                    param->setValueNotifyingHost(param->convertTo0to1(static_cast<float>(targetIdx)));
+                }
+            }
+        };
+    };
+
+    setupCombo(f1ModelBox, f1ModelLabel, "F1 MODEL");
     setupCombo(f2ModeBox, f2ModeLabel, "F2 MODE");
-    f2ModeBox.addItemList({ "LP 12dB", "BP 12dB", "HP 12dB", "Notch" }, 1);
-    f2ModeAtt = std::make_unique<ComboAtt>(audioProcessor.apvts, "filter2Mode", f2ModeBox);
+
+    const int initBankIdx = static_cast<int>(audioProcessor.apvts.getRawParameterValue("osc1Bank")->load());
+    populateFilterMenusForBank(initBankIdx);
+
+    const auto prevBankOnChange = bankBox.onChange;
+    bankBox.onChange = [this, populateFilterMenusForBank, prevBankOnChange] {
+        if (prevBankOnChange)
+            prevBankOnChange();
+        const int bankIdx = std::clamp(bankBox.getSelectedId() - 1, 0, 5);
+        populateFilterMenusForBank(bankIdx);
+    };
 
     configureKnob(f1CutoffSlider, f1CutoffLabel, "F1 CUTOFF",  false);
     configureKnob(f1ResSlider,    f1ResLabel,    "F1 RES",     false);

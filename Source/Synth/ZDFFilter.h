@@ -45,6 +45,24 @@ enum class Filter1Model : int {
     DivaMultimode = 16   // Multimode LP/BP/HP hybrid circuit
 };
 
+// Filter 2 Modes:
+// Indices 0..3 remain unchanged for backwards compatibility with existing presets.
+// Indices 4..11 add multi-synth 24dB, band-reject, vowel/formant-notch & bite modes.
+enum class Filter2Mode : int {
+    LP12          = 0,  // Classic 12 dB/oct Low-Pass
+    BP12          = 1,  // Classic 12 dB/oct Band-Pass
+    HP12          = 2,  // Classic 12 dB/oct High-Pass
+    Notch         = 3,  // Classic 12 dB/oct Notch
+    LP24Cascade   = 4,  // 24 dB/oct Steep Low-Pass (Jupiter / Diva / Sequential)
+    BP24Peak      = 5,  // 24 dB/oct Focused Band-Pass (Peak / Virus)
+    HP24Sculpt    = 6,  // 24 dB/oct Steep High-Pass Sculptor
+    BandRejectSVF = 7,  // Band-Reject / Dual Notch+BP Blend (Virus TI / OB)
+    VowelNotch    = 8,  // Formant / Dual-Peak Vocal Notch
+    DivaBiteLP    = 9,  // Edgy / Biting Saturated Low-Pass (Diva Bite)
+    PeakDriveBP   = 10, // Overdriven Band-Pass Sculptor (Novation Peak)
+    TiltMorph     = 11  // Tilt / Morphing Low-High Balance
+};
+
 enum class DualFilterRouting : int {
     Serial   = 0, // Osc 1+2+3+Sub -> Filter 1 -> Filter 2
     Parallel = 1, // Osc 1+2+3+Sub -> (Filter 1 + Filter 2)
@@ -146,7 +164,7 @@ public:
         outR = wLP * v2R + m * hpR;
     }
 
-    // Discrete mode helper (0 = LP, 1 = BP, 2 = HP, 3 = Notch, 4 = Band-Reject/Notch+BP)
+    // Discrete mode helper (0 = LP, 1 = BP, 2 = HP, 3 = Notch, 4 = Band-Reject/Notch+BP, 5 = VowelNotch)
     inline void processModeStereo(float inL, float inR, int mode, float& outL, float& outR) noexcept {
         const float dInL = (drive > 1.001f) ? (fastTanh(inL * drive) * invDrive) : inL;
         const float dInR = (drive > 1.001f) ? (fastTanh(inR * drive) * invDrive) : inR;
@@ -182,6 +200,10 @@ public:
             case 4: // Band-Reject / Dual-sculpted Notch + BP blend
                 outL = 0.75f * (v2L + hpL) + 0.35f * v1L;
                 outR = 0.75f * (v2R + hpR) + 0.35f * v1R;
+                break;
+            case 5: // Vowel / Formant Notch
+                outL = 0.65f * (v2L + hpL) - 0.45f * v1L;
+                outR = 0.65f * (v2R + hpR) - 0.45f * v1R;
                 break;
             case 0: // Low-Pass
             default:
@@ -457,13 +479,121 @@ inline void processFilter1ModelStereo(Filter1Model model,
     }
 }
 
+// Helper to configure & run Filter 2 across all 12 Filter2Mode entries
+inline void configureFilter2Mode(int modeInt,
+                               float cutoffHz,
+                               float resonance,
+                               ZDFCascadeLadderFilter& ladder2,
+                               ZDFStateVariableFilter& svf2) noexcept {
+    const auto mode = static_cast<Filter2Mode>(
+        std::clamp(modeInt, 0, static_cast<int>(Filter2Mode::TiltMorph)));
+
+    switch (mode) {
+        case Filter2Mode::LP24Cascade:
+            ladder2.setParameters(cutoffHz, resonance, 0.10f, true, 3.96f, 2.65f, 0.80f, 0.30f, 3.8f);
+            break;
+        case Filter2Mode::DivaBiteLP:
+            ladder2.setParameters(cutoffHz, resonance, 0.55f, true, 3.99f, 2.90f, 1.40f, 0.15f, 5.2f);
+            break;
+        case Filter2Mode::BP24Peak:
+            svf2.setParameters(cutoffHz, resonance, 0.12f, 2.05f, 0.025f, 3.8f);
+            break;
+        case Filter2Mode::HP24Sculpt:
+            svf2.setParameters(cutoffHz, resonance, 0.10f, 1.90f, 0.030f, 3.6f);
+            break;
+        case Filter2Mode::BandRejectSVF:
+            svf2.setParameters(cutoffHz, resonance, 0.22f, 1.95f, 0.030f, 4.2f);
+            break;
+        case Filter2Mode::VowelNotch:
+            svf2.setParameters(cutoffHz, resonance, 0.25f, 2.10f, 0.025f, 4.0f);
+            break;
+        case Filter2Mode::PeakDriveBP:
+            svf2.setParameters(cutoffHz, resonance, 0.50f, 2.00f, 0.025f, 5.0f);
+            break;
+        case Filter2Mode::TiltMorph:
+        case Filter2Mode::LP12:
+        case Filter2Mode::BP12:
+        case Filter2Mode::HP12:
+        case Filter2Mode::Notch:
+        default:
+            svf2.setParameters(cutoffHz, resonance, 0.0f, 1.85f, 0.035f, 3.5f);
+            break;
+    }
+}
+
+inline void processFilter2ModeStereo(int modeInt,
+                                     float inL,
+                                     float inR,
+                                     float morphPos,
+                                     ZDFCascadeLadderFilter& ladder2,
+                                     ZDFStateVariableFilter& svf2,
+                                     float& outL,
+                                     float& outR) noexcept {
+    const auto mode = static_cast<Filter2Mode>(
+        std::clamp(modeInt, 0, static_cast<int>(Filter2Mode::TiltMorph)));
+
+    switch (mode) {
+        case Filter2Mode::LP12:
+            svf2.processModeStereo(inL, inR, 0, outL, outR);
+            break;
+        case Filter2Mode::BP12:
+        case Filter2Mode::PeakDriveBP:
+            svf2.processModeStereo(inL, inR, 1, outL, outR);
+            break;
+        case Filter2Mode::HP12:
+            svf2.processModeStereo(inL, inR, 2, outL, outR);
+            break;
+        case Filter2Mode::Notch:
+            svf2.processModeStereo(inL, inR, 3, outL, outR);
+            break;
+        case Filter2Mode::BandRejectSVF:
+            svf2.processModeStereo(inL, inR, 4, outL, outR);
+            break;
+        case Filter2Mode::VowelNotch:
+            svf2.processModeStereo(inL, inR, 5, outL, outR);
+            break;
+        case Filter2Mode::LP24Cascade:
+        case Filter2Mode::DivaBiteLP:
+            ladder2.processStereo(inL, inR, outL, outR);
+            break;
+        case Filter2Mode::BP24Peak: {
+            float b1L = 0.0f, b1R = 0.0f, b2L = 0.0f, b2R = 0.0f;
+            svf2.processModeStereo(inL, inR, 1, b1L, b1R);
+            svf2.processModeStereo(b1L, b1R, 1, b2L, b2R);
+            outL = b2L;
+            outR = b2R;
+            break;
+        }
+        case Filter2Mode::HP24Sculpt: {
+            float h1L = 0.0f, h1R = 0.0f, h2L = 0.0f, h2R = 0.0f;
+            svf2.processModeStereo(inL, inR, 2, h1L, h1R);
+            svf2.processModeStereo(h1L, h1R, 2, h2L, h2R);
+            outL = h2L;
+            outR = h2R;
+            break;
+        }
+        case Filter2Mode::TiltMorph: {
+            float lpL = 0.0f, lpR = 0.0f, hpL = 0.0f, hpR = 0.0f;
+            svf2.processModeStereo(inL, inR, 0, lpL, lpR);
+            svf2.processModeStereo(inL, inR, 2, hpL, hpR);
+            const float t = std::clamp(morphPos, 0.0f, 1.0f);
+            outL = (1.0f - t) * lpL + t * hpL;
+            outR = (1.0f - t) * lpR + t * hpR;
+            break;
+        }
+        default:
+            svf2.processModeStereo(inL, inR, 0, outL, outR);
+            break;
+    }
+}
+
 // Helper for UI ComboBoxes: keeps ALL filter choices available while placing the
 // selected synth bank's filters at the top of the displayed list, mapped back to
 // their canonical APVTS parameter indices.
 struct FilterChoiceEntry {
     int canonicalIndex = 0;
     const char* label = "";
-    int synthBankId = 0; // 0=Virus TI, 1=Jupiter-8, 2=Sequential/OB, 3=Novation Peak, 4=Diva Circuit, -1=Universal
+    int synthBankId = 0; // 0=Virus TI, 1=Jupiter-8, 2=Sequential/OB, 3=Novation Peak, 4=Diva Circuit
 };
 
 inline std::array<FilterChoiceEntry, 17> getAllFilter1Choices() noexcept {
@@ -490,6 +620,31 @@ inline std::array<FilterChoiceEntry, 17> getAllFilter1Choices() noexcept {
 
 inline std::array<FilterChoiceEntry, 17> getFilter1ChoicesPrioritizedForBank(int selectedBankId) noexcept {
     auto all = getAllFilter1Choices();
+    std::stable_partition(all.begin(), all.end(), [selectedBankId](const FilterChoiceEntry& e) {
+        return e.synthBankId == selectedBankId;
+    });
+    return all;
+}
+
+inline std::array<FilterChoiceEntry, 12> getAllFilter2Choices() noexcept {
+    return {{
+        { 0,  "LP 12dB (Core)",               1 },
+        { 1,  "BP 12dB (Core)",               3 },
+        { 2,  "HP 12dB (Core)",               2 },
+        { 3,  "Notch 12dB (Core)",            2 },
+        { 4,  "Jupiter/Diva: LP 24dB",        1 },
+        { 5,  "Peak/Virus: BP 24dB",          3 },
+        { 6,  "HP 24dB Sculptor",             4 },
+        { 7,  "Virus/OB: Band-Reject",        0 },
+        { 8,  "Vowel / Formant Notch",        0 },
+        { 9,  "Diva: Bite LP 24dB",           4 },
+        { 10, "Peak: Overdrive BP",           3 },
+        { 11, "Tilt Morph (LP <-> HP)",       2 }
+    }};
+}
+
+inline std::array<FilterChoiceEntry, 12> getFilter2ChoicesPrioritizedForBank(int selectedBankId) noexcept {
+    auto all = getAllFilter2Choices();
     std::stable_partition(all.begin(), all.end(), [selectedBankId](const FilterChoiceEntry& e) {
         return e.synthBankId == selectedBankId;
     });
