@@ -23,8 +23,11 @@ public:
     // Standard Virus TI2 / Workstation DAW bus layout:
     // - 16 Stereo Outputs: Out 1/2 (default active) + Out 3/4 .. Out 31/32 (optional aux)
     // - 1 Stereo Sidechain Input (optional, for Vocoder & Atomizer)
-    static juce::AudioProcessor::BusesProperties createMultiOutBusesProperties() {
-        auto props = juce::AudioProcessor::BusesProperties()
+    // Pass BusesProperties() from inside your juce::AudioProcessor subclass
+    // (BusesProperties is a protected type on juce::AudioProcessor).
+    template <typename BusesProps>
+    static BusesProps populateMultiOutBuses(BusesProps props) {
+        props = props
             .withOutput("Out 1/2 (Main)", juce::AudioChannelSet::stereo(), true)
             .withInput("Sidechain", juce::AudioChannelSet::stereo(), false);
 

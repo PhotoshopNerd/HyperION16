@@ -715,11 +715,11 @@ void HyperION16AudioProcessorEditor::setActiveView(ActiveView newView) {
 
     multiMixerView.setVisible(showMulti);
     if (showMulti)
-        multiMixerView.syncFromEngine();
+        multiMixerView.refreshFromEngine();
 
     arpGridView.setVisible(showArp);
     if (showArp)
-        arpGridView.syncFromEngine();
+        arpGridView.refreshFromEngine();
 
     // Column 01
     wave3DScope.setVisible(showMain);

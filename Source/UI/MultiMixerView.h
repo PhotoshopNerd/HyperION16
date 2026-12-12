@@ -355,6 +355,7 @@ private:
     static constexpr int kKeyMapHeight = 46;
 
     struct PartStrip {
+        PartStrip() = default;
         juce::TextButton selectBtn, enableBtn, muteBtn, soloBtn;
         juce::ComboBox midiChBox, outBusBox;
         juce::Slider volSlider, panSlider, revSendSlider;
@@ -368,7 +369,7 @@ private:
 
     juce::TextButton mixerPageBtn, zonesPageBtn;
     juce::Label activePartLabel;
-    std::array<PartStrip, 16> strips {};
+    std::array<PartStrip, 16> strips;
 };
 
 } // namespace Redtails::UI
