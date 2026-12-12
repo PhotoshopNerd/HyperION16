@@ -62,7 +62,7 @@ PatchTranslator::TranslationResult PatchTranslator::importFromFile(
 
 bool PatchTranslator::exportNativeH16(const juce::File& file,
                                       const juce::String& presetName,
-                                      const juce::AudioProcessorValueTreeState& apvts)
+                                      juce::AudioProcessorValueTreeState& apvts)
 {
     auto root = std::make_unique<juce::XmlElement>("HyperION16Patch");
     root->setAttribute("name", presetName.isNotEmpty() ? presetName : file.getFileNameWithoutExtension());

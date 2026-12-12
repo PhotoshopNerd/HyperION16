@@ -1119,10 +1119,9 @@ void HyperION16AudioProcessorEditor::resized() {
     // 4 Left-to-Right Signal-Flow Columns
     constexpr int gap = 8;
     const int totalW = bounds.getWidth() - gap * 3;
-    const int wCol1 = static_cast<int>(totalW * 0.30f);
-    const int wCol2 = static_cast<int>(totalW * 0.25f);
-    const int wCol3 = static_cast<int>(totalW * 0.27f);
-    const int wCol4 = totalW - wCol1 - wCol2 - wCol3;
+    const int wCol1 = static_cast<int>(static_cast<float>(totalW) * 0.30f);
+    const int wCol2 = static_cast<int>(static_cast<float>(totalW) * 0.25f);
+    const int wCol3 = static_cast<int>(static_cast<float>(totalW) * 0.27f);
 
     auto col1 = bounds.removeFromLeft(wCol1);
     bounds.removeFromLeft(gap);
@@ -1219,7 +1218,7 @@ void HyperION16AudioProcessorEditor::resized() {
         routeSplitBtn   .setBounds(routeBar.reduced(2, 0));
 
         inner.removeFromTop(6);
-        const int f1H = static_cast<int>(inner.getHeight() * 0.56f);
+        const int f1H = static_cast<int>(static_cast<float>(inner.getHeight()) * 0.56f);
         auto f1Area = inner.removeFromTop(f1H).reduced(4, 3);
 
         // Filter 1 Header + Model Selector
@@ -1311,9 +1310,9 @@ void HyperION16AudioProcessorEditor::resized() {
 
         constexpr int cardGap = 5;
         const int availH = inner.getHeight() - cardGap * 3;
-        const int card1H = static_cast<int>(availH * 0.24f);
-        const int card2H = static_cast<int>(availH * 0.24f);
-        const int card3H = static_cast<int>(availH * 0.29f);
+        const int card1H = static_cast<int>(static_cast<float>(availH) * 0.24f);
+        const int card2H = static_cast<int>(static_cast<float>(availH) * 0.24f);
+        const int card3H = static_cast<int>(static_cast<float>(availH) * 0.29f);
 
         // Sub-Card 1: CHORUS / PHASER
         auto c1 = inner.removeFromTop(card1H).reduced(4, 4);

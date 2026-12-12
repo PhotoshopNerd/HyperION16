@@ -26,7 +26,7 @@ public:
     // Exports current APVTS state to HyperION16 native .h16 XML preset format
     static bool exportNativeH16(const juce::File& file,
                                 const juce::String& presetName,
-                                const juce::AudioProcessorValueTreeState& apvts);
+                                juce::AudioProcessorValueTreeState& apvts);
 
     // Batch-converts an array of external patch files into .h16 presets inside outputDir
     static BatchResult batchConvertToH16(const juce::Array<juce::File>& files,
