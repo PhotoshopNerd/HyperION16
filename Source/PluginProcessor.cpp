@@ -1246,6 +1246,7 @@ void HyperION16AudioProcessor::setStateInformation(const void* data, int sizeInB
     std::unique_ptr<juce::XmlElement> xml(getXmlFromBinary(data, sizeInBytes));
     if (xml != nullptr && xml->hasTagName(apvts.state.getType())) {
         auto tree = juce::ValueTree::fromXml(*xml);
+        Redtails::Synth::PatchTranslator::migrateStateTree(tree);
         const auto savedPath = tree.getProperty("customWavPath").toString();
         if (savedPath.isNotEmpty()) {
             const juce::File f(savedPath);

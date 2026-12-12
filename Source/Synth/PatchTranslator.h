@@ -69,6 +69,7 @@ public:
 
     static juce::String sanitizeFileName(const juce::String& rawName);
     static juce::String inferCategoryFromName(const juce::String& patchName);
+    static void migrateStateTree(juce::ValueTree& stateTree);
 
 private:
     static TranslationResult importNativeH16(const juce::File& file,

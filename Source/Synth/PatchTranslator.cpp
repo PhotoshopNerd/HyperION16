@@ -333,6 +333,40 @@ bool PatchTranslator::exportNativeH16(const juce::File& file,
     return exportNativeH16WithMetadata(file, meta, apvts.copyState());
 }
 
+void PatchTranslator::migrateStateTree(juce::ValueTree& stateTree)
+{
+    if (!stateTree.isValid())
+        return;
+
+    auto findParam = [&](const juce::String& id) -> juce::ValueTree {
+        for (int i = 0; i < stateTree.getNumChildren(); ++i) {
+            auto child = stateTree.getChild(i);
+            if (child.hasType("PARAM") && child.getProperty("id").toString() == id)
+                return child;
+        }
+        return {};
+    };
+
+    float osc1WaveVal = 0.0f;
+    if (auto p1 = findParam("osc1Wave"); p1.isValid())
+        osc1WaveVal = static_cast<float>(p1.getProperty("value", 0.0f));
+
+    auto ensureOscWave = [&](const juce::String& id, float fallbackWave) {
+        if (auto existing = findParam(id); existing.isValid()) {
+            const float clamped = std::clamp(static_cast<float>(existing.getProperty("value", fallbackWave)), 0.0f, 15.0f);
+            existing.setProperty("value", clamped, nullptr);
+        } else {
+            juce::ValueTree newParam("PARAM");
+            newParam.setProperty("id", id, nullptr);
+            newParam.setProperty("value", std::clamp(fallbackWave, 0.0f, 15.0f), nullptr);
+            stateTree.addChild(newParam, -1, nullptr);
+        }
+    };
+
+    ensureOscWave("osc2Wave", osc1WaveVal);
+    ensureOscWave("osc3Wave", osc1WaveVal);
+}
+
 bool PatchTranslator::exportNativeH16WithMetadata(const juce::File& file,
                                                   const PatchMetadata& metadata,
                                                   const juce::ValueTree& stateTree)
@@ -343,7 +377,7 @@ bool PatchTranslator::exportNativeH16WithMetadata(const juce::File& file,
         : file.getFileNameWithoutExtension();
 
     root->setAttribute("name", finalName);
-    root->setAttribute("formatVersion", "0.7.0");
+    root->setAttribute("formatVersion", "0.8.0");
     root->setAttribute("bank", metadata.bank.isNotEmpty() ? metadata.bank : "User");
     root->setAttribute("category", metadata.category.isNotEmpty() ? metadata.category : "Uncategorized");
     root->setAttribute("author", metadata.author.isNotEmpty() ? metadata.author : "User");
@@ -360,7 +394,9 @@ bool PatchTranslator::exportNativeH16WithMetadata(const juce::File& file,
     if (!cleanTags.isEmpty())
         root->setAttribute("tags", cleanTags.joinIntoString(","));
 
-    if (auto stateXml = stateTree.createXml())
+    juce::ValueTree cleanTree = stateTree.createCopy();
+    migrateStateTree(cleanTree);
+    if (auto stateXml = cleanTree.createXml())
         root->addChildElement(stateXml.release());
 
     juce::File target = file;
@@ -481,6 +517,7 @@ PatchTranslator::TranslationResult PatchTranslator::importNativeH16(
     if (auto* paramsXml = xml->getChildByName(apvts.state.getType().toString())) {
         auto tree = juce::ValueTree::fromXml(*paramsXml);
         if (tree.isValid()) {
+            migrateStateTree(tree);
             const float currentTheme = apvts.getRawParameterValue("uiTheme")->load();
             const float currentAuto  = apvts.getRawParameterValue("autoTheme")->load();
             apvts.replaceState(tree);
@@ -496,6 +533,7 @@ PatchTranslator::TranslationResult PatchTranslator::importNativeH16(
     if (xml->hasTagName(apvts.state.getType().toString())) {
         auto tree = juce::ValueTree::fromXml(*xml);
         if (tree.isValid()) {
+            migrateStateTree(tree);
             apvts.replaceState(tree);
             res.success = true;
             res.extractedCount = 1;
@@ -550,6 +588,15 @@ PatchTranslator::TranslationResult PatchTranslator::importUheH2P(
     juce::String detectedTag = "Diva";
     juce::String detectedAuthor = "u-he Import";
     int mappedCount = 0;
+    int osc1WaveIdx = 0;
+    int osc2WaveIdx = -1;
+    int osc3WaveIdx = -1;
+
+    auto mapWaveIndex = [](float raw, float norm) noexcept -> int {
+        if (raw >= 0.0f && raw <= 15.0f && std::abs(raw - std::round(raw)) < 0.01f)
+            return std::clamp(static_cast<int>(std::round(raw)), 0, 15);
+        return std::clamp(static_cast<int>(std::round(norm * 15.0f)), 0, 15);
+    };
 
     auto normFromUheVal = [](float v) noexcept -> float {
         if (v >= 0.0f && v <= 1.0f)
@@ -734,10 +781,22 @@ PatchTranslator::TranslationResult PatchTranslator::importUheH2P(
         } else if (key == "volume" || key == "master" || key == "mastergain" || key == "outvol") {
             setParamNormalized(apvts, "masterGain", normVal);
             ++mappedCount;
+        } else if (key == "osc1wave" || key == "osc1_wave" || key == "vco1wave" || key == "vco1_wave" || key == "wave1") {
+            osc1WaveIdx = mapWaveIndex(rawVal, normVal);
+            ++mappedCount;
+        } else if (key == "osc2wave" || key == "osc2_wave" || key == "vco2wave" || key == "vco2_wave" || key == "wave2") {
+            osc2WaveIdx = mapWaveIndex(rawVal, normVal);
+            ++mappedCount;
+        } else if (key == "osc3wave" || key == "osc3_wave" || key == "vco3wave" || key == "vco3_wave" || key == "wave3") {
+            osc3WaveIdx = mapWaveIndex(rawVal, normVal);
+            ++mappedCount;
         }
     }
 
     setParamPlain(apvts, "osc1Bank", static_cast<float>(detectedBank));
+    setParamPlain(apvts, "osc1Wave", static_cast<float>(osc1WaveIdx));
+    setParamPlain(apvts, "osc2Wave", static_cast<float>(osc2WaveIdx >= 0 ? osc2WaveIdx : osc1WaveIdx));
+    setParamPlain(apvts, "osc3Wave", static_cast<float>(osc3WaveIdx >= 0 ? osc3WaveIdx : osc1WaveIdx));
     setParamPlain(apvts, "filter1Model", static_cast<float>(detectedFilter));
 
     if (outMeta != nullptr) {
@@ -893,6 +952,13 @@ PatchTranslator::TranslationResult PatchTranslator::importSysExBytes(
 
         const float glueNorm = byteNorm(bodyOffset + 17, 0.35f);
         setParamPlain(apvts, "glueThresh", -4.0f - glueNorm * 16.0f);
+
+        const int w1 = static_cast<int>(std::round(byteNorm(bodyOffset + 18, 0.0f) * 15.0f));
+        const int w2 = static_cast<int>(std::round(byteNorm(bodyOffset + 19, static_cast<float>(w1) / 15.0f) * 15.0f));
+        const int w3 = static_cast<int>(std::round(byteNorm(bodyOffset + 20, static_cast<float>((w1 + 2) % 16) / 15.0f) * 15.0f));
+        setParamPlain(apvts, "osc1Wave", static_cast<float>(std::clamp(w1, 0, 15)));
+        setParamPlain(apvts, "osc2Wave", static_cast<float>(std::clamp(w2, 0, 15)));
+        setParamPlain(apvts, "osc3Wave", static_cast<float>(std::clamp(w3, 0, 15)));
     }
 
     if (outMeta != nullptr) {

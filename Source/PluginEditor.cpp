@@ -559,6 +559,8 @@ void HyperION16AudioProcessorEditor::timerCallback() {
     // Dirty-check each scope's parameters and repaint only the scope that changed
     const float waveHash = audioProcessor.apvts.getRawParameterValue("osc1Bank")->load() * 13.0f
                          + audioProcessor.apvts.getRawParameterValue("osc1Wave")->load() * 31.0f
+                         + audioProcessor.apvts.getRawParameterValue("osc2Wave")->load() * 43.0f
+                         + audioProcessor.apvts.getRawParameterValue("osc3Wave")->load() * 61.0f
                          + audioProcessor.apvts.getRawParameterValue("wavePos")->load() * 101.0f
                          + audioProcessor.apvts.getRawParameterValue("unisonVoices")->load() * 7.0f;
     if (std::abs(waveHash - lastWaveHash) > 1.0e-4f) {
