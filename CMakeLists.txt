@@ -62,3 +62,8 @@ target_link_libraries(HyperION16
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags
 )
+
+target_compile_options(HyperION16 PRIVATE
+    $<$<AND:$<CXX_COMPILER_ID:MSVC>,$<CONFIG:Release>>:/O2 /Oi /Ot /fp:fast>
+    $<$<AND:$<OR:$<CXX_COMPILER_ID:Clang>,$<CXX_COMPILER_ID:AppleClang>,$<CXX_COMPILER_ID:GNU>>,$<CONFIG:Release>>:-O3 -fno-math-errno -fno-trapping-math -fno-signed-zeros -freciprocal-math>
+)

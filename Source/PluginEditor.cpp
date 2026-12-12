@@ -75,6 +75,7 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
         const int idx = std::clamp(themeBox.getSelectedId() - 1, 0, 4);
         themeEngine.setTheme(static_cast<Redtails::UI::CyberThemeId>(idx));
         lookAndFeel.syncColours();
+        syncHeaderLabelColours();
         repaint();
     };
     addAndMakeVisible(themeBox);
@@ -443,6 +444,7 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
     const int initTheme = static_cast<int>(audioProcessor.apvts.getRawParameterValue("uiTheme")->load());
     themeEngine.setTheme(static_cast<Redtails::UI::CyberThemeId>(std::clamp(initTheme, 0, 4)));
     lookAndFeel.syncColours();
+    syncHeaderLabelColours();
 
     refreshWaveformMenu();
     setSelectedLfoTab(0);
@@ -460,11 +462,20 @@ HyperION16AudioProcessorEditor::~HyperION16AudioProcessorEditor() {
     setLookAndFeel(nullptr);
 }
 
+void HyperION16AudioProcessorEditor::syncHeaderLabelColours() {
+    const auto pal = themeEngine.getCurrentPalette();
+    themeLabel.setColour(juce::Label::textColourId, pal.accentPrimary);
+    animate1Label.setColour(juce::Label::textColourId, pal.accentPrimary);
+    animate2Label.setColour(juce::Label::textColourId, pal.accentSecondary);
+}
+
 void HyperION16AudioProcessorEditor::timerCallback() {
-    // Advance Chroma Flow slow hue cycle if active
-    if (themeEngine.getThemeId() == Redtails::UI::CyberThemeId::ChromaFlow) {
+    // Advance Chroma Flow slow hue cycle if active (requires full chassis repaint)
+    const bool isChromaFlow = (themeEngine.getThemeId() == Redtails::UI::CyberThemeId::ChromaFlow);
+    if (isChromaFlow) {
         themeEngine.advance(1.0 / 30.0);
         lookAndFeel.syncColours();
+        syncHeaderLabelColours();
     }
 
     // Sync active preset display if changed by host automation / state restore
@@ -478,24 +489,86 @@ void HyperION16AudioProcessorEditor::timerCallback() {
             presetBox.setText(activeName, juce::dontSendNotification);
     }
 
-    // Update dual filter routing button highlights
+    // Update dual filter routing button highlights only when changed
     const int routing = static_cast<int>(audioProcessor.apvts.getRawParameterValue("filterRouting")->load());
-    routeSerialBtn.setToggleState(routing == 0, juce::dontSendNotification);
-    routeParallelBtn.setToggleState(routing == 1, juce::dontSendNotification);
-    routeSplitBtn.setToggleState(routing == 2, juce::dontSendNotification);
+    if (routing != lastFilterRouting) {
+        lastFilterRouting = routing;
+        routeSerialBtn.setToggleState(routing == 0, juce::dontSendNotification);
+        routeParallelBtn.setToggleState(routing == 1, juce::dontSendNotification);
+        routeSplitBtn.setToggleState(routing == 2, juce::dontSendNotification);
+    }
 
-    // Update stereo peak meter & master gain reduction readout
-    stereoMeter.setLevels(audioProcessor.getOutputPeakLeft(), audioProcessor.getOutputPeakRight());
+    // Update stereo peak meter (only repaint meter strip while signal or decay tail is active)
+    const float peakL = audioProcessor.getOutputPeakLeft();
+    const float peakR = audioProcessor.getOutputPeakRight();
+    stereoMeter.setLevels(peakL, peakR);
+    if (peakL > 1.0e-4f || peakR > 1.0e-4f)
+        meterDecayTicks = 45;
 
+    // Update master gain reduction readout & 6 px GR bar only when value changes
     const float grDb = std::max(0.0f, audioProcessor.getGainReductionDb());
-    const auto pal = themeEngine.getCurrentPalette();
-    grReadoutLabel.setColour(juce::Label::textColourId, grDb > 0.25f ? pal.accentSecondary : pal.textMuted);
-    grReadoutLabel.setText(grDb > 0.05f
-        ? ("GR -" + juce::String(grDb, 1) + " dB")
-        : "GR 0.0 dB",
-        juce::dontSendNotification);
+    const bool grChanged = (std::abs(grDb - lastGrDb) > 0.05f) || isChromaFlow;
+    if (grChanged) {
+        lastGrDb = grDb;
+        const auto pal = themeEngine.getCurrentPalette();
+        grReadoutLabel.setColour(juce::Label::textColourId, grDb > 0.25f ? pal.accentSecondary : pal.textMuted);
+        grReadoutLabel.setText(grDb > 0.05f
+            ? ("GR -" + juce::String(grDb, 1) + " dB")
+            : "GR 0.0 dB",
+            juce::dontSendNotification);
+    }
 
-    repaint();
+    if (isChromaFlow) {
+        repaint();
+        return;
+    }
+
+    if (showingMatrixOverlay)
+        return;
+
+    if (meterDecayTicks > 0) {
+        --meterDecayTicks;
+        stereoMeter.repaint();
+    }
+
+    if (grChanged && !grBarBounds.isEmpty())
+        repaint(grBarBounds);
+
+    // Dirty-check each scope's parameters and repaint only the scope that changed
+    const float waveHash = audioProcessor.apvts.getRawParameterValue("osc1Bank")->load() * 13.0f
+                         + audioProcessor.apvts.getRawParameterValue("osc1Wave")->load() * 31.0f
+                         + audioProcessor.apvts.getRawParameterValue("wavePos")->load() * 101.0f
+                         + audioProcessor.apvts.getRawParameterValue("unisonVoices")->load() * 7.0f;
+    if (std::abs(waveHash - lastWaveHash) > 1.0e-4f) {
+        lastWaveHash = waveHash;
+        wave3DScope.repaint();
+    }
+
+    const float filterHash = audioProcessor.apvts.getRawParameterValue("filter1Model")->load() * 17.0f
+                           + audioProcessor.apvts.getRawParameterValue("filter1Cutoff")->load() * 0.01f
+                           + audioProcessor.apvts.getRawParameterValue("filter1Res")->load() * 53.0f
+                           + audioProcessor.apvts.getRawParameterValue("semMorph")->load() * 71.0f
+                           + audioProcessor.apvts.getRawParameterValue("filter2Mode")->load() * 23.0f
+                           + audioProcessor.apvts.getRawParameterValue("filter2Cutoff")->load() * 0.013f
+                           + audioProcessor.apvts.getRawParameterValue("filter2Res")->load() * 59.0f;
+    if (std::abs(filterHash - lastFilterHash) > 1.0e-4f) {
+        lastFilterHash = filterHash;
+        dualFilterScope.repaint();
+    }
+
+    float envLfoHash = 0.0f;
+    static constexpr const char* kEnvLfoKeys[15] = {
+        "env1A", "env1D", "env1S", "env1R",
+        "env2A", "env2D", "env2S", "env2R",
+        "env3A", "env3D", "env3S", "env3R",
+        "lfo1Wave", "lfo2Wave", "lfo3Wave"
+    };
+    for (int i = 0; i < 15; ++i)
+        envLfoHash += audioProcessor.apvts.getRawParameterValue(kEnvLfoKeys[i])->load() * static_cast<float>(i + 3);
+    if (std::abs(envLfoHash - lastEnvLfoHash) > 1.0e-4f) {
+        lastEnvLfoHash = envLfoHash;
+        envLfoScope.repaint();
+    }
 }
 
 void HyperION16AudioProcessorEditor::setMatrixOverlayVisible(bool showMatrix) {
@@ -878,10 +951,6 @@ void HyperION16AudioProcessorEditor::paint(juce::Graphics& g) {
     g.setFont(juce::FontOptions(8.2f, juce::Font::bold));
     g.drawText("MODE: " + pal.tag + " [16V]", pill, juce::Justification::centred);
 
-    // Sync label text colours dynamically to current theme
-    themeLabel.setColour(juce::Label::textColourId, pal.accentPrimary);
-    animate1Label.setColour(juce::Label::textColourId, pal.accentPrimary);
-    animate2Label.setColour(juce::Label::textColourId, pal.accentSecondary);
 
     auto body = bounds.reduced(12.0f, 10.0f).withTrimmedTop(62.0f);
 
@@ -1306,7 +1375,7 @@ void HyperION16AudioProcessorEditor::resized() {
 
         // Right strip: 22 px stereoMeter + 10 px reserved for 6 px GR bar & gap
         stereoMeter.setBounds(inner.removeFromRight(22));
-        inner.removeFromRight(10);
+        grBarBounds = inner.removeFromRight(10).expanded(2, 2);
 
         constexpr int cardGap = 5;
         const int availH = inner.getHeight() - cardGap * 3;

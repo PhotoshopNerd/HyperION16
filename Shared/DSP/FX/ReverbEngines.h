@@ -280,6 +280,9 @@ public:
             lpState[ui] = 0.0f;
             bassState[ui] = 0.0f;
         }
+        rotCounter = 0;
+        rotC.fill(1.0f);
+        rotS.fill(0.0f);
     }
 
     void updateBlock(const ReverbParams& p) noexcept {
@@ -346,7 +349,7 @@ public:
         static constexpr float rotRatios[4] = { 0.41f, 0.67f, 0.89f, 1.13f };
         for (int k = 0; k < 4; ++k) {
             const auto uk = static_cast<size_t>(k);
-            const float rInc = baseInc * rotRatios[k];
+            const float rInc = baseInc * rotRatios[k] * static_cast<float>(kRotUpdateInterval);
             rotCosInc[uk] = std::cos(rInc);
             rotSinInc[uk] = std::sin(rInc);
 
@@ -434,16 +437,25 @@ public:
         static constexpr int pairB[4] = { 5, 6, 7, 4 };
         static constexpr float baseAngles[4] = { 0.42f, -0.57f, 0.31f, -0.49f };
 
+        if (rotCounter == 0) {
+            for (int k = 0; k < 4; ++k) {
+                const auto uk = static_cast<size_t>(k);
+                const float rSin = rotLfoSin[uk] * rotCosInc[uk] + rotLfoCos[uk] * rotSinInc[uk];
+                const float rCos = rotLfoCos[uk] * rotCosInc[uk] - rotLfoSin[uk] * rotSinInc[uk];
+                rotLfoSin[uk] = rSin;
+                rotLfoCos[uk] = rCos;
+
+                const float theta = baseAngles[k] * rotDiffScale + rSin * rotModDepth;
+                rotC[uk] = std::cos(theta);
+                rotS[uk] = std::sin(theta);
+            }
+        }
+        rotCounter = (rotCounter + 1) & (kRotUpdateInterval - 1);
+
         for (int k = 0; k < 4; ++k) {
             const auto uk = static_cast<size_t>(k);
-            const float rSin = rotLfoSin[uk] * rotCosInc[uk] + rotLfoCos[uk] * rotSinInc[uk];
-            const float rCos = rotLfoCos[uk] * rotCosInc[uk] - rotLfoSin[uk] * rotSinInc[uk];
-            rotLfoSin[uk] = rSin;
-            rotLfoCos[uk] = rCos;
-
-            const float theta = baseAngles[k] * rotDiffScale + rSin * rotModDepth;
-            const float c = std::cos(theta);
-            const float s = std::sin(theta);
+            const float c = rotC[uk];
+            const float s = rotS[uk];
 
             const int ia = pairA[k];
             const int ib = pairB[k];
@@ -494,10 +506,14 @@ private:
     std::array<float, 8> lfoSinInc{};
     std::array<float, 8> lfoCosInc{};
 
+    static constexpr int kRotUpdateInterval = 16;
+    int rotCounter = 0;
     std::array<float, 4> rotLfoSin{};
     std::array<float, 4> rotLfoCos{};
     std::array<float, 4> rotSinInc{};
     std::array<float, 4> rotCosInc{};
+    std::array<float, 4> rotC { 1.0f, 1.0f, 1.0f, 1.0f };
+    std::array<float, 4> rotS { 0.0f, 0.0f, 0.0f, 0.0f };
 
     float targetScale = 0.85f;
     float dampCoeff = 0.5f, oneMinusDamp = 0.5f;

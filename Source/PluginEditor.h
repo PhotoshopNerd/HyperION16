@@ -29,6 +29,7 @@ private:
     void openSavePresetChooser();
     void openBatchConvertChooser();
     void syncThemeToSelectedBank(int bankIdx);
+    void syncHeaderLabelColours();
 
     HyperION16AudioProcessor& audioProcessor;
     Redtails::UI::CyberThemeEngine themeEngine;
@@ -45,6 +46,15 @@ private:
     int  modFxTab = 0;  // 0 = CHORUS, 1 = PHASER
     int  timeFxTab = 0; // 0 = DELAY,  1 = REVERB
     int  dynFxTab = 0;  // 0 = DRIFT,  1 = MASTER DYNAMICS
+
+    // Targeted repaint state (avoids 30 Hz full-window redraws)
+    juce::Rectangle<int> grBarBounds;
+    int   lastFilterRouting = -1;
+    float lastGrDb = -1.0f;
+    int   meterDecayTicks = 0;
+    float lastWaveHash   = -1.0f;
+    float lastFilterHash = -1.0f;
+    float lastEnvLfoHash = -1.0f;
 
     // =====================================================================
     // TOP HEADER BAR (View Toggle, Theme + Auto-Sync, Animate 1/2, Preset Browser)
