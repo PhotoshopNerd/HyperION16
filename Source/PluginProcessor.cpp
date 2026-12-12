@@ -97,7 +97,6 @@ public:
 
         updateEnvelopeParameters();
 
-        // Read Oscillator, Sub & Noise parameters via lock-free cached pointers
         const auto bankId = static_cast<Redtails::Synth::SynthBankId>(
             static_cast<int>(params.osc1Bank->load(std::memory_order_relaxed)));
         const int waveIdx  = static_cast<int>(params.osc1Wave->load(std::memory_order_relaxed));
@@ -123,9 +122,9 @@ public:
         const float noiseLevel   = params.noiseLevel->load(std::memory_order_relaxed);
         const float noiseColor   = params.noiseColor->load(std::memory_order_relaxed);
 
-        // Read Dual ZDF Filter & Analog Drift parameters
+        const int rawFilter1Model = static_cast<int>(params.filter1Model->load(std::memory_order_relaxed));
         const auto filter1Model = static_cast<Redtails::Synth::Filter1Model>(
-            static_cast<int>(params.filter1Model->load(std::memory_order_relaxed)));
+            std::clamp(rawFilter1Model, 0, static_cast<int>(Redtails::Synth::Filter1Model::DivaMultimode)));
         const auto filterRouting = static_cast<Redtails::Synth::DualFilterRouting>(
             static_cast<int>(params.filterRouting->load(std::memory_order_relaxed)));
 
@@ -145,7 +144,6 @@ public:
         const float vintageAmt   = params.vintageDrift->load(std::memory_order_relaxed);
         const float spreadBase   = params.voiceSpread->load(std::memory_order_relaxed);
 
-        // Read Audio-Rate Poly-Mod / X-Mod & Animate Macros
         Redtails::Synth::PolyModSettings xmod;
         xmod.osc3ToOsc1Pitch = params.xmodOsc3Pitch->load(std::memory_order_relaxed);
         xmod.osc3ToWavePos   = params.xmodOsc3Wave->load(std::memory_order_relaxed);
@@ -155,7 +153,6 @@ public:
         const float animate1 = params.animate1->load(std::memory_order_relaxed);
         const float animate2 = params.animate2->load(std::memory_order_relaxed);
 
-        // Read 16-Slot Modulation Matrix configuration (zero string allocations)
         std::array<Redtails::Synth::ModSlot, Redtails::Synth::ModMatrixEngine::kNumSlots> slots;
         for (int s = 0; s < Redtails::Synth::ModMatrixEngine::kNumSlots; ++s) {
             const auto us = static_cast<size_t>(s);
@@ -172,7 +169,6 @@ public:
         if (table1 == nullptr)
             return;
 
-        // Per-voice analog tolerance & thermal wander
         const auto offsets = driftEngine.computeVoiceOffsets(voiceIndex, numSamples, vintageAmt, spreadBase);
         const float voicePanPos = driftEngine.getPanPosition(voiceIndex);
         const double hostBpm = processor.getCurrentHostBpm();
@@ -313,16 +309,11 @@ public:
                     f1BaseScaled * std::pow(2.0f, f1EnvOctaves + audioRateOct),
                     20.0f, 19500.0f);
 
-                if (filter1Model == Redtails::Synth::Filter1Model::OberheimSEM) {
-                    filter1SEM.setParameters(f1Cut, f1Res, f1Drive);
-                } else {
-                    const bool isFourPole = (filter1Model == Redtails::Synth::Filter1Model::JupiterLP24);
-                    filter1Ladder.setParameters(f1Cut, f1Res, f1Drive, isFourPole);
-                }
+                Redtails::Synth::configureFilter1Model(
+                    filter1Model, f1Cut, f1Res, f1Drive, filter1Ladder, filter1SEM);
             }
             controlCounter = (controlCounter + 1) & 7;
 
-            // Render Oscillator 3 first for audio-rate Poly-Mod / X-Mod
             float s3L = 0.0f, s3R = 0.0f;
             const bool needOsc3 = (osc3Mix > 0.001f) || (xmod.osc3ToOsc1Pitch > 0.001f)
                                || (xmod.osc3ToWavePos > 0.001f) || hasAudioRateFilterFM;
@@ -345,7 +336,6 @@ public:
             if (osc2Mix > 0.001f && table2 != nullptr)
                 osc2.processSample(*table2, s2L, s2R);
 
-            // Sub-Oscillator (-1 octave: Sine, Triangle, or Pulse)
             float subSample = 0.0f;
             if (subMix > 0.001f) {
                 float subRaw = 0.0f;
@@ -361,7 +351,6 @@ public:
             subPhase += cachedSubInc;
             if (subPhase >= 1.0) subPhase -= 1.0;
 
-            // Color-filtered Analog Noise Generator
             float noiseSample = 0.0f;
             if (noiseLevel > 0.001f) {
                 noiseRng = noiseRng * 1664525u + 1013904223u;
@@ -376,10 +365,8 @@ public:
             const float busBR = osc3Mix * s3R + subSample;
 
             auto runFilter1 = [&](float inL, float inR, float& oL, float& oR) noexcept {
-                if (filter1Model == Redtails::Synth::Filter1Model::OberheimSEM)
-                    filter1SEM.processMorphStereo(inL, inR, semMorph, oL, oR);
-                else
-                    filter1Ladder.processStereo(inL, inR, oL, oR);
+                Redtails::Synth::processFilter1ModelStereo(
+                    filter1Model, inL, inR, semMorph, filter1Ladder, filter1SEM, oL, oR);
             };
 
             float filtL = 0.0f, filtR = 0.0f;
@@ -607,7 +594,6 @@ void HyperION16AudioProcessor::cacheParameterPointers() {
 juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::createParameterLayout() {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
 
-    // UI Theme Preset (5 Cyberpunk / Virus Themes) + Auto-Sync Toggle
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         "uiTheme", "UI Color Theme",
         juce::StringArray{ "TI Polar", "Virus Indigo", "Solar Flare", "Acid Matrix", "Chroma Flow" },
@@ -615,7 +601,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
     params.push_back(std::make_unique<juce::AudioParameterBool>(
         "autoTheme", "Auto Theme Sync", true));
 
-    // Oscillator Section
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         "osc1Bank", "Synth Bank",
         juce::StringArray{ "Virus TI", "Jupiter-8", "Sequential / OB", "Novation Peak", "Diva Circuit", "User Custom WAV" },
@@ -683,10 +668,28 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "noiseColor", "Noise Color", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.55f));
 
-    // Dual ZDF Filter Section
+    // Dual ZDF Filter Section - All 17 models across all 5 synths available for every synth bank
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         "filter1Model", "Filter 1 Model",
-        juce::StringArray{ "Jupiter LP 24dB", "Jupiter LP 12dB", "Oberheim SEM" },
+        juce::StringArray{
+            "Jupiter-8: LP 24dB",
+            "Jupiter-8: LP 12dB",
+            "Sequential/OB: SEM Morph",
+            "Sequential/OB: LP 24dB",
+            "Sequential/OB: LP 12dB",
+            "Sequential/OB: BP/Notch",
+            "Virus TI: Cascade 24dB",
+            "Virus TI: Cascade 12dB",
+            "Virus TI: Band-Reject",
+            "Novation Peak: LP 24dB",
+            "Novation Peak: LP 12dB",
+            "Novation Peak: BP 12dB",
+            "Novation Peak: HP 12dB",
+            "Diva Circuit: Ladder 24dB",
+            "Diva Circuit: Ladder 12dB",
+            "Diva Circuit: Bite 24dB",
+            "Diva Circuit: Multimode"
+        },
         0));
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         "filterRouting", "Filter Routing",
@@ -720,13 +723,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "f2Spread", "Filter 2 Spread", juce::NormalisableRange<float>(-1.0f, 1.0f, 0.001f), 0.30f));
 
-    // Analog Drift & Stereo Voice Spread
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "vintageDrift", "Vintage Drift", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.30f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "voiceSpread", "Voice Pan Spread", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.45f));
 
-    // 3 Analog ADSR Envelopes
     auto timeRange = juce::NormalisableRange<float>(0.001f, 8.0f, 0.001f, 0.32f);
     params.push_back(std::make_unique<juce::AudioParameterFloat>("env1A", "Env 1 Attack",  timeRange, 0.008f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>("env1D", "Env 1 Decay",   timeRange, 0.320f));
@@ -743,7 +744,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
     params.push_back(std::make_unique<juce::AudioParameterFloat>("env3S", "Env 3 Sustain", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.50f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>("env3R", "Env 3 Release", timeRange, 0.500f));
 
-    // 3 Tempo-Synced LFOs
     const juce::StringArray lfoWaves { "Sine", "Triangle", "Saw Up", "Ramp Down", "Square", "S&H Random", "Smooth Rand" };
     const juce::StringArray lfoDivs  { "4/1", "2/1", "1/1", "1/2D", "1/2", "1/2T", "1/4D", "1/4", "1/4T", "1/8D", "1/8", "1/8T", "1/16", "1/32" };
     auto lfoRateRange = juce::NormalisableRange<float>(0.05f, 40.0f, 0.01f, 0.35f);
@@ -766,7 +766,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
     params.push_back(std::make_unique<juce::AudioParameterChoice>("lfo3Div",    "LFO 3 Div",  lfoDivs, 2));
     params.push_back(std::make_unique<juce::AudioParameterBool>  ("lfo3Retrig", "LFO 3 Retrig", false));
 
-    // Audio-Rate Poly-Mod / X-Mod & Dual Animate Performance Macros
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "xmodOsc3Pitch", "X-Mod Osc3->Osc1 Pitch", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.0f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
@@ -781,7 +780,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "animate2", "Animate 2", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.0f));
 
-    // 16-Slot Modulation Matrix (matches Redtails::Synth::ModSource & ModDest 1:1)
     const juce::StringArray modSrcNames {
         "Off", "Env 1 (Amp)", "Env 2 (Filter)", "Env 3 (Mod)",
         "LFO 1", "LFO 2", "LFO 3",
@@ -830,7 +828,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
             juce::NormalisableRange<float>(-1.0f, 1.0f, 0.001f), kDefaultSlots[s].amt));
     }
 
-    // Master FX & Output (Step 3: stronger default mix levels for Chorus, Delay & Reverb)
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "phaserMix", "Phaser Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.0f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
@@ -866,7 +863,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "masterGain", "Master Gain", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.80f));
 
-    // Step 3: Slightly gentler glue threshold & ratio so dry peaks don't over-clamp wet tails
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "glueThresh", "Glue Threshold", juce::NormalisableRange<float>(-30.0f, 0.0f, 0.1f), -6.0f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
@@ -947,7 +943,6 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         }
     }
 
-    // 1. 16-Voice Polyphonic Synth Render
     synth.renderNextBlock(buffer, midiMessages, 0, numSamples);
 
     float chorusModOffset     = 0.0f;
@@ -985,7 +980,6 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         else if (dst == 22) masterGainModOffset += srcVal * amt;
     }
 
-    // 2. Stereo Phaser (bypassed when mix == 0)
     const float effPhaserMix = std::clamp(
         cachedParams.phaserMix->load(std::memory_order_relaxed) + phaserModOffset, 0.0f, 1.0f);
     if (effPhaserMix > 0.0001f) {
@@ -1002,7 +996,6 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         phaserWasActive = false;
     }
 
-    // 3. Stereo Chorus (bypassed when mix == 0)
     const float effChorusMix = std::clamp(
         cachedParams.chorusMix->load(std::memory_order_relaxed) + chorusModOffset, 0.0f, 1.0f);
     if (effChorusMix > 0.0001f) {
@@ -1019,7 +1012,6 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         chorusWasActive = false;
     }
 
-    // 4. Stereo Ping-Pong Delay (bypassed when mix == 0)
     const float effDelayMix = std::clamp(
         cachedParams.delayMix->load(std::memory_order_relaxed) + delayModOffset, 0.0f, 1.0f);
     if (effDelayMix > 0.0001f) {
@@ -1036,7 +1028,6 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         delayWasActive = false;
     }
 
-    // 5. FDN8 Stereo Reverb (bypassed when mix == 0)
     constexpr float kReverbWetBoost = 2.0f;
     const float revMix = std::clamp(
         cachedParams.reverbMix->load(std::memory_order_relaxed) + reverbModOffset, 0.0f, 1.0f);
@@ -1066,12 +1057,10 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         reverbWasActive = false;
     }
 
-    // 6. Master Gain
     const float effMasterGain = std::clamp(
         cachedParams.masterGain->load(std::memory_order_relaxed) + masterGainModOffset, 0.0f, 1.5f);
     buffer.applyGain(effMasterGain);
 
-    // 7. Mastering Output Glue Compressor + 4x True-Peak Brickwall Limiter
     Redtails::Synth::MasterDynamicsStage::Parameters dynParams;
     dynParams.glueThresholdDb  = cachedParams.glueThresh->load(std::memory_order_relaxed);
     dynParams.glueRatio        = cachedParams.glueRatio->load(std::memory_order_relaxed);
@@ -1080,7 +1069,6 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
     masterDynamics.setParameters(dynParams);
     masterDynamics.process(buffer);
 
-    // 8. Publish stereo peak & gain-reduction telemetry to UI meters
     peakLeft.store(buffer.getMagnitude(0, 0, numSamples), std::memory_order_relaxed);
     peakRight.store(buffer.getMagnitude(1, 0, numSamples), std::memory_order_relaxed);
     gainReductionDb.store(masterDynamics.getLastGainReductionDb(), std::memory_order_relaxed);

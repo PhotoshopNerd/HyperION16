@@ -8,16 +8,41 @@ namespace Redtails::Synth {
 
 // =========================================================================
 // Topology-Preserving Transform (TPT) Zero-Delay Feedback (ZDF) Filter Core
-// Implements:
-//  1. Oberheim SEM 12 dB/oct State-Variable Filter (continuous LP -> Notch -> HP morph)
-//  2. Roland Jupiter-8 / Diva 4-Pole (24 dB/oct) & 2-Pole (12 dB/oct) Cascade Ladder
-//     with pre/post analog overdrive & self-oscillation saturation
+// Covers filter characters across all 5 oscillator synth banks:
+//  - Virus TI
+//  - Jupiter-8
+//  - Sequential / OB
+//  - Novation Peak
+//  - Diva Circuit
 // =========================================================================
 
 enum class Filter1Model : int {
-    JupiterLP24 = 0, // 24 dB/oct resonant cascade low-pass with circuit saturation
-    JupiterLP12 = 1, // 12 dB/oct bright resonant low-pass
-    OberheimSEM = 2  // 12 dB/oct continuous morph: LP (0.0) -> Notch (0.5) -> HP (1.0)
+    // Jupiter-8
+    JupiterLP24 = 0,     // 24 dB/oct resonant cascade low-pass
+    JupiterLP12 = 1,     // 12 dB/oct bright resonant low-pass
+
+    // Sequential / OB
+    OberheimSEM = 2,     // 12 dB/oct continuous morph: LP (0.0) -> Notch (0.5) -> HP (1.0)
+    SequentialLP24 = 3,  // 24 dB/oct punchy analog low-pass
+    SequentialLP12 = 4,  // 12 dB/oct warm analog low-pass
+    OBNotchBP = 5,       // State-variable band-pass / notch character
+
+    // Virus TI
+    VirusCascade24 = 6,  // 24 dB/oct saturated multi-pole cascade low-pass
+    VirusCascade12 = 7,  // 12 dB/oct dual-stage cascade low-pass
+    VirusBandStop = 8,   // Band-reject / notch-sculpted cascade filter
+
+    // Novation Peak
+    PeakLP24 = 9,        // 24 dB/oct modern analog low-pass with drive
+    PeakLP12 = 10,       // 12 dB/oct open analog low-pass
+    PeakBP12 = 11,       // 12 dB/oct resonant band-pass
+    PeakHP12 = 12,       // 12 dB/oct resonant high-pass
+
+    // Diva Circuit
+    DivaLadder24 = 13,   // 24 dB/oct vintage ladder with stage saturation
+    DivaLadder12 = 14,   // 12 dB/oct vintage ladder low-pass
+    DivaBite24 = 15,     // High-resonance biting / edgy 24 dB/oct circuit
+    DivaMultimode = 16   // Multimode LP/BP/HP hybrid circuit
 };
 
 enum class DualFilterRouting : int {
@@ -34,7 +59,7 @@ inline float fastTanh(float x) noexcept {
     return x * (27.0f + x2) / (27.0f + 9.0f * x2);
 }
 
-// Stereo 2-Pole TPT State-Variable Filter (Oberheim SEM & Sculpting Core)
+// Stereo 2-Pole TPT State-Variable Filter (Oberheim SEM, Sequential/OB, Peak & Sculpting Core)
 class ZDFStateVariableFilter {
 public:
     void prepare(double newSampleRate) noexcept {
@@ -43,6 +68,8 @@ public:
         lastCutoff = -1.0f;
         lastRes = -1.0f;
         lastDrive = -1.0f;
+        lastResCurve = -1.0f;
+        lastMinDamp = -1.0f;
         reset();
     }
 
@@ -51,24 +78,32 @@ public:
         ic1R = ic2R = 0.0f;
     }
 
-    void setParameters(float cutoffHz, float resonance, float driveAmount = 0.0f) noexcept {
+    void setParameters(float cutoffHz,
+                       float resonance,
+                       float driveAmount = 0.0f,
+                       float resCurveExponent = 1.85f,
+                       float minDamping = 0.035f,
+                       float driveScale = 3.5f) noexcept {
         if (std::abs(cutoffHz - lastCutoff) < 0.05f
             && std::abs(resonance - lastRes) < 1.0e-5f
-            && std::abs(driveAmount - lastDrive) < 1.0e-5f)
+            && std::abs(driveAmount - lastDrive) < 1.0e-5f
+            && std::abs(resCurveExponent - lastResCurve) < 1.0e-5f
+            && std::abs(minDamping - lastMinDamp) < 1.0e-5f)
         {
             return;
         }
         lastCutoff = cutoffHz;
         lastRes = resonance;
         lastDrive = driveAmount;
+        lastResCurve = resCurveExponent;
+        lastMinDamp = minDamping;
 
         const double fc = std::clamp(static_cast<double>(cutoffHz), 18.0, sampleRate * 0.47);
         const double gd = std::tan(juce::MathConstants<double>::pi * fc * invSampleRate);
 
-        // Resonance [0..1] -> damping k [2.0 down to 0.035] for musical self-oscillation
         const double res = std::clamp(static_cast<double>(resonance), 0.0, 1.0);
-        const double shapedRes = 1.0 - std::pow(1.0 - res, 1.85);
-        const double kd = std::max(0.035, 2.0 * (1.0 - shapedRes));
+        const double shapedRes = 1.0 - std::pow(1.0 - res, static_cast<double>(resCurveExponent));
+        const double kd = std::max(static_cast<double>(minDamping), 2.0 * (1.0 - shapedRes));
 
         const double a1d = 1.0 / (1.0 + gd * (gd + kd));
         const double a2d = gd * a1d;
@@ -80,7 +115,7 @@ public:
         a2 = static_cast<float>(a2d);
         a3 = static_cast<float>(a3d);
 
-        drive = 1.0f + std::clamp(driveAmount, 0.0f, 1.0f) * 3.5f;
+        drive = 1.0f + std::clamp(driveAmount, 0.0f, 1.0f) * driveScale;
         invDrive = 1.0f / std::tanh(drive);
     }
 
@@ -89,14 +124,12 @@ public:
         const float dInL = (drive > 1.001f) ? (fastTanh(inL * drive) * invDrive) : inL;
         const float dInR = (drive > 1.001f) ? (fastTanh(inR * drive) * invDrive) : inR;
 
-        // Left channel
         const float v3L = dInL - ic2L;
         const float v1L = a1 * ic1L + a2 * v3L;
         const float v2L = ic2L + a2 * ic1L + a3 * v3L;
         ic1L = fastTanh((2.0f * v1L - ic1L) * 0.45f) * 2.2222222f;
         ic2L = fastTanh((2.0f * v2L - ic2L) * 0.45f) * 2.2222222f;
 
-        // Right channel
         const float v3R = dInR - ic2R;
         const float v1R = a1 * ic1R + a2 * v3R;
         const float v2R = ic2R + a2 * ic1R + a3 * v3R;
@@ -113,22 +146,25 @@ public:
         outR = wLP * v2R + m * hpR;
     }
 
-    // Discrete mode helper for Filter 2 sculpting core (0 = LP, 1 = BP, 2 = HP, 3 = Notch)
+    // Discrete mode helper (0 = LP, 1 = BP, 2 = HP, 3 = Notch, 4 = Band-Reject/Notch+BP)
     inline void processModeStereo(float inL, float inR, int mode, float& outL, float& outR) noexcept {
-        const float v3L = inL - ic2L;
+        const float dInL = (drive > 1.001f) ? (fastTanh(inL * drive) * invDrive) : inL;
+        const float dInR = (drive > 1.001f) ? (fastTanh(inR * drive) * invDrive) : inR;
+
+        const float v3L = dInL - ic2L;
         const float v1L = a1 * ic1L + a2 * v3L;
         const float v2L = ic2L + a2 * ic1L + a3 * v3L;
         ic1L = fastTanh((2.0f * v1L - ic1L) * 0.45f) * 2.2222222f;
         ic2L = fastTanh((2.0f * v2L - ic2L) * 0.45f) * 2.2222222f;
 
-        const float v3R = inR - ic2R;
+        const float v3R = dInR - ic2R;
         const float v1R = a1 * ic1R + a2 * v3R;
         const float v2R = ic2R + a2 * ic1R + a3 * v3R;
         ic1R = fastTanh((2.0f * v1R - ic1R) * 0.45f) * 2.2222222f;
         ic2R = fastTanh((2.0f * v2R - ic2R) * 0.45f) * 2.2222222f;
 
-        const float hpL = inL - k * v1L - v2L;
-        const float hpR = inR - k * v1R - v2R;
+        const float hpL = dInL - k * v1L - v2L;
+        const float hpR = dInR - k * v1R - v2R;
 
         switch (mode) {
             case 1: // Band-Pass
@@ -143,6 +179,10 @@ public:
                 outL = v2L + hpL;
                 outR = v2R + hpR;
                 break;
+            case 4: // Band-Reject / Dual-sculpted Notch + BP blend
+                outL = 0.75f * (v2L + hpL) + 0.35f * v1L;
+                outR = 0.75f * (v2R + hpR) + 0.35f * v1R;
+                break;
             case 0: // Low-Pass
             default:
                 outL = v2L;
@@ -155,13 +195,14 @@ private:
     double sampleRate = 48000.0;
     double invSampleRate = 1.0 / 48000.0;
     float lastCutoff = -1.0f, lastRes = -1.0f, lastDrive = -1.0f;
+    float lastResCurve = -1.0f, lastMinDamp = -1.0f;
     float g = 0.1f, k = 1.0f, a1 = 0.5f, a2 = 0.1f, a3 = 0.01f;
     float drive = 1.0f, invDrive = 1.0f;
     float ic1L = 0.0f, ic2L = 0.0f;
     float ic1R = 0.0f, ic2R = 0.0f;
 };
 
-// Stereo 4-Pole Zero-Delay Feedback Cascade Ladder (Roland Jupiter-8 / U-He Diva style)
+// Stereo 4-Pole Zero-Delay Feedback Cascade Ladder (Jupiter-8, Sequential, Virus TI & Diva)
 class ZDFCascadeLadderFilter {
 public:
     void prepare(double newSampleRate) noexcept {
@@ -170,6 +211,8 @@ public:
         lastCutoff = -1.0f;
         lastRes = -1.0f;
         lastDrive = -1.0f;
+        lastSatGain = -1.0f;
+        lastBassCompScale = -1.0f;
         reset();
     }
 
@@ -178,10 +221,20 @@ public:
         sR.fill(0.0f);
     }
 
-    void setParameters(float cutoffHz, float resonance, float driveAmount, bool fourPole = true) noexcept {
+    void setParameters(float cutoffHz,
+                       float resonance,
+                       float driveAmount,
+                       bool fourPole = true,
+                       float maxResK4 = 3.96f,
+                       float maxResK2 = 2.65f,
+                       float satGain = 0.72f,
+                       float bassCompScale = 0.35f,
+                       float driveScale = 4.0f) noexcept {
         if (std::abs(cutoffHz - lastCutoff) < 0.05f
             && std::abs(resonance - lastRes) < 1.0e-5f
             && std::abs(driveAmount - lastDrive) < 1.0e-5f
+            && std::abs(satGain - lastSatGain) < 1.0e-5f
+            && std::abs(bassCompScale - lastBassCompScale) < 1.0e-5f
             && fourPole == isFourPole)
         {
             return;
@@ -189,6 +242,8 @@ public:
         lastCutoff = cutoffHz;
         lastRes = resonance;
         lastDrive = driveAmount;
+        lastSatGain = satGain;
+        lastBassCompScale = bassCompScale;
         isFourPole = fourPole;
 
         const double fc = std::clamp(static_cast<double>(cutoffHz), 18.0, sampleRate * 0.46);
@@ -201,10 +256,9 @@ public:
         const double G3d = G2d * Gd;
         const double G4d = G2d * G2d;
 
-        // Resonance [0..1] -> k [0..3.96] (4.0 = exact theoretical self-oscillation threshold)
         const double res = std::clamp(static_cast<double>(resonance), 0.0, 1.0);
         const double shapedRes = 1.0 - std::pow(1.0 - res, 1.65);
-        const double kd = shapedRes * (fourPole ? 3.96 : 2.65);
+        const double kd = shapedRes * static_cast<double>(fourPole ? maxResK4 : maxResK2);
 
         G  = static_cast<float>(Gd);
         G2 = static_cast<float>(G2d);
@@ -213,10 +267,9 @@ public:
         invDenom4 = static_cast<float>(1.0 / (1.0 + kd * G4d));
         invDenom2 = static_cast<float>(1.0 / (1.0 + kd * G2d));
 
-        // Subtle passband bass compensation so high resonance doesn't thin out low-end
-        bassComp = static_cast<float>(1.0 + 0.35 * shapedRes);
+        bassComp = static_cast<float>(1.0 + static_cast<double>(bassCompScale) * shapedRes);
 
-        drive = 1.0f + std::clamp(driveAmount, 0.0f, 1.0f) * 4.0f;
+        drive = 1.0f + std::clamp(driveAmount, 0.0f, 1.0f) * driveScale;
         invDrive = 1.0f / std::tanh(drive);
     }
 
@@ -230,12 +283,13 @@ public:
 
 private:
     inline float processChannel(float x, std::array<float, 4>& s) noexcept {
+        const float sg = std::max(0.1f, lastSatGain);
+        const float invSg = 1.0f / sg;
+
         if (isFourPole) {
             const float S = G3 * s[0] + G2 * s[1] + G * s[2] + s[3];
             const float u = (x - k * S) * invDenom4;
-
-            // Nonlinear feedback saturation inside the ladder stages (Diva / Jupiter warmth)
-            const float uSat = fastTanh(u * 0.72f) * 1.388889f;
+            const float uSat = fastTanh(u * sg) * invSg;
 
             const float v0 = G * (uSat - s[0]);
             const float y0 = v0 + s[0];
@@ -255,10 +309,9 @@ private:
 
             return y3;
         } else {
-            // 2-pole (12 dB/oct) tap off stage 2
             const float S = G * s[0] + s[1];
             const float u = (x - k * S) * invDenom2;
-            const float uSat = fastTanh(u * 0.72f) * 1.388889f;
+            const float uSat = fastTanh(u * sg) * invSg;
 
             const float v0 = G * (uSat - s[0]);
             const float y0 = v0 + s[0];
@@ -275,6 +328,7 @@ private:
     double sampleRate = 48000.0;
     double invSampleRate = 1.0 / 48000.0;
     float lastCutoff = -1.0f, lastRes = -1.0f, lastDrive = -1.0f;
+    float lastSatGain = 0.72f, lastBassCompScale = 0.35f;
     float G = 0.1f, G2 = 0.01f, G3 = 0.001f;
     float k = 0.0f;
     float invDenom4 = 1.0f, invDenom2 = 1.0f;
@@ -285,5 +339,161 @@ private:
     std::array<float, 4> sL{};
     std::array<float, 4> sR{};
 };
+
+// Helper to apply any Filter1Model cleanly across ZDFCascadeLadderFilter & ZDFStateVariableFilter
+inline void configureFilter1Model(Filter1Model model,
+                                float cutoffHz,
+                                float resonance,
+                                float driveAmount,
+                                ZDFCascadeLadderFilter& ladder,
+                                ZDFStateVariableFilter& svf) noexcept {
+    switch (model) {
+        case Filter1Model::JupiterLP24:
+            ladder.setParameters(cutoffHz, resonance, driveAmount, true, 3.96f, 2.65f, 0.72f, 0.35f, 4.0f);
+            break;
+        case Filter1Model::JupiterLP12:
+            ladder.setParameters(cutoffHz, resonance, driveAmount, false, 3.96f, 2.75f, 0.78f, 0.25f, 3.5f);
+            break;
+        case Filter1Model::SequentialLP24:
+            ladder.setParameters(cutoffHz, resonance, driveAmount * 0.85f + 0.15f, true, 3.98f, 2.65f, 0.92f, 0.20f, 4.5f);
+            break;
+        case Filter1Model::SequentialLP12:
+            ladder.setParameters(cutoffHz, resonance, driveAmount * 0.85f + 0.10f, false, 3.98f, 2.70f, 0.85f, 0.18f, 3.8f);
+            break;
+        case Filter1Model::VirusCascade24:
+            ladder.setParameters(cutoffHz, resonance, driveAmount * 0.9f + 0.20f, true, 3.99f, 2.80f, 1.15f, 0.40f, 5.2f);
+            break;
+        case Filter1Model::VirusCascade12:
+            ladder.setParameters(cutoffHz, resonance, driveAmount * 0.9f + 0.15f, false, 3.99f, 2.85f, 1.05f, 0.30f, 4.5f);
+            break;
+        case Filter1Model::DivaLadder24:
+            ladder.setParameters(cutoffHz, resonance, driveAmount * 0.85f + 0.22f, true, 3.97f, 2.65f, 1.25f, 0.45f, 4.8f);
+            break;
+        case Filter1Model::DivaLadder12:
+            ladder.setParameters(cutoffHz, resonance, driveAmount * 0.85f + 0.18f, false, 3.97f, 2.75f, 1.10f, 0.32f, 4.2f);
+            break;
+        case Filter1Model::DivaBite24:
+            ladder.setParameters(cutoffHz, resonance, driveAmount * 0.95f + 0.30f, true, 3.99f, 2.90f, 1.45f, 0.15f, 5.5f);
+            break;
+        case Filter1Model::PeakLP24:
+            ladder.setParameters(cutoffHz, resonance, driveAmount * 0.9f + 0.15f, true, 3.95f, 2.65f, 0.95f, 0.30f, 4.4f);
+            break;
+        case Filter1Model::PeakLP12:
+            ladder.setParameters(cutoffHz, resonance, driveAmount * 0.85f + 0.10f, false, 3.95f, 2.70f, 0.88f, 0.25f, 3.8f);
+            break;
+        case Filter1Model::OberheimSEM:
+            svf.setParameters(cutoffHz, resonance, driveAmount, 1.85f, 0.035f, 3.5f);
+            break;
+        case Filter1Model::OBNotchBP:
+            svf.setParameters(cutoffHz, resonance, driveAmount * 0.85f + 0.12f, 2.10f, 0.025f, 3.8f);
+            break;
+        case Filter1Model::VirusBandStop:
+            svf.setParameters(cutoffHz, resonance, driveAmount * 0.90f + 0.18f, 1.95f, 0.030f, 4.4f);
+            break;
+        case Filter1Model::PeakBP12:
+        case Filter1Model::PeakHP12:
+        case Filter1Model::DivaMultimode:
+        default:
+            svf.setParameters(cutoffHz, resonance, driveAmount * 0.90f + 0.12f, 1.90f, 0.030f, 4.2f);
+            break;
+    }
+}
+
+inline void processFilter1ModelStereo(Filter1Model model,
+                                      float inL,
+                                      float inR,
+                                      float semMorph,
+                                      ZDFCascadeLadderFilter& ladder,
+                                      ZDFStateVariableFilter& svf,
+                                      float& outL,
+                                      float& outR) noexcept {
+    switch (model) {
+        case Filter1Model::OberheimSEM:
+            svf.processMorphStereo(inL, inR, semMorph, outL, outR);
+            break;
+        case Filter1Model::OBNotchBP:
+            svf.processModeStereo(inL, inR, (semMorph >= 0.5f) ? 3 : 1, outL, outR);
+            break;
+        case Filter1Model::VirusBandStop:
+            svf.processModeStereo(inL, inR, 4, outL, outR);
+            break;
+        case Filter1Model::PeakBP12:
+            svf.processModeStereo(inL, inR, 1, outL, outR);
+            break;
+        case Filter1Model::PeakHP12:
+            svf.processModeStereo(inL, inR, 2, outL, outR);
+            break;
+        case Filter1Model::DivaMultimode: {
+            const float m = std::clamp(semMorph, 0.0f, 1.0f);
+            float lpL = 0.0f, lpR = 0.0f, bpL = 0.0f, bpR = 0.0f, hpL = 0.0f, hpR = 0.0f;
+            svf.processModeStereo(inL, inR, 0, lpL, lpR);
+            svf.processModeStereo(inL, inR, 1, bpL, bpR);
+            svf.processModeStereo(inL, inR, 2, hpL, hpR);
+            if (m < 0.5f) {
+                const float t = m * 2.0f;
+                outL = (1.0f - t) * lpL + t * bpL;
+                outR = (1.0f - t) * lpR + t * bpR;
+            } else {
+                const float t = (m - 0.5f) * 2.0f;
+                outL = (1.0f - t) * bpL + t * hpL;
+                outR = (1.0f - t) * bpR + t * hpR;
+            }
+            break;
+        }
+        case Filter1Model::JupiterLP24:
+        case Filter1Model::JupiterLP12:
+        case Filter1Model::SequentialLP24:
+        case Filter1Model::SequentialLP12:
+        case Filter1Model::VirusCascade24:
+        case Filter1Model::VirusCascade12:
+        case Filter1Model::PeakLP24:
+        case Filter1Model::PeakLP12:
+        case Filter1Model::DivaLadder24:
+        case Filter1Model::DivaLadder12:
+        case Filter1Model::DivaBite24:
+        default:
+            ladder.processStereo(inL, inR, outL, outR);
+            break;
+    }
+}
+
+// Helper for UI ComboBoxes: keeps ALL filter choices available while placing the
+// selected synth bank's filters at the top of the displayed list, mapped back to
+// their canonical APVTS parameter indices.
+struct FilterChoiceEntry {
+    int canonicalIndex = 0;
+    const char* label = "";
+    int synthBankId = 0; // 0=Virus TI, 1=Jupiter-8, 2=Sequential/OB, 3=Novation Peak, 4=Diva Circuit, -1=Universal
+};
+
+inline std::array<FilterChoiceEntry, 17> getAllFilter1Choices() noexcept {
+    return {{
+        { 0,  "Jupiter-8: LP 24dB",       1 },
+        { 1,  "Jupiter-8: LP 12dB",       1 },
+        { 2,  "Sequential/OB: SEM Morph",   2 },
+        { 3,  "Sequential/OB: LP 24dB",     2 },
+        { 4,  "Sequential/OB: LP 12dB",     2 },
+        { 5,  "Sequential/OB: BP/Notch",    2 },
+        { 6,  "Virus TI: Cascade 24dB",     0 },
+        { 7,  "Virus TI: Cascade 12dB",     0 },
+        { 8,  "Virus TI: Band-Reject",      0 },
+        { 9,  "Novation Peak: LP 24dB",     3 },
+        { 10, "Novation Peak: LP 12dB",     3 },
+        { 11, "Novation Peak: BP 12dB",     3 },
+        { 12, "Novation Peak: HP 12dB",     3 },
+        { 13, "Diva Circuit: Ladder 24dB",  4 },
+        { 14, "Diva Circuit: Ladder 12dB",  4 },
+        { 15, "Diva Circuit: Bite 24dB",    4 },
+        { 16, "Diva Circuit: Multimode",    4 }
+    }};
+}
+
+inline std::array<FilterChoiceEntry, 17> getFilter1ChoicesPrioritizedForBank(int selectedBankId) noexcept {
+    auto all = getAllFilter1Choices();
+    std::stable_partition(all.begin(), all.end(), [selectedBankId](const FilterChoiceEntry& e) {
+        return e.synthBankId == selectedBankId;
+    });
+    return all;
+}
 
 } // namespace Redtails::Synth
