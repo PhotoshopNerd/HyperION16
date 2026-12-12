@@ -1036,6 +1036,7 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
     }
 
     // 5. FDN8 Stereo Reverb (bypassed when mix == 0)
+    constexpr float kReverbWetBoost = 2.0f;
     const float revMix = std::clamp(
         cachedParams.reverbMix->load(std::memory_order_relaxed) + reverbModOffset, 0.0f, 1.0f);
     if (revMix > 0.0001f) {
@@ -1053,6 +1054,8 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
             float wetL = 0.0f;
             float wetR = 0.0f;
             reverbEngine.processSample(dryL, dryR, wetL, wetR);
+            wetL *= kReverbWetBoost;
+            wetR *= kReverbWetBoost;
             chL[i] = dryL + (wetL - dryL) * revMix;
             chR[i] = dryR + (wetR - dryR) * revMix;
         }

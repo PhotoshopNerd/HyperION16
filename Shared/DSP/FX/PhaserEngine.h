@@ -99,13 +99,16 @@ public:
                 apR.setNotchFrequency(freqR);
             }
 
+            constexpr float wetGain = 1.5f;
             const float wetL = apL.processCached(fastTanh(dryL + fbL * fb), stages);
             const float wetR = apR.processCached(fastTanh(dryR + fbR * fb), stages);
             fbL = wetL;
             fbR = wetR;
 
-            chL[i] = dryL + (wetL - dryL) * mix;
-            chR[i] = dryR + (wetR - dryR) * mix;
+            const float boostedWetL = wetL * wetGain;
+            const float boostedWetR = wetR * wetGain;
+            chL[i] = dryL + (boostedWetL - dryL) * mix;
+            chR[i] = dryR + (boostedWetR - dryR) * mix;
 
             out.blockPeak = std::max(out.blockPeak, std::max(std::abs(chL[i]), std::abs(chR[i])));
         }

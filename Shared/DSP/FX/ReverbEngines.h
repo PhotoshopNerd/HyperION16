@@ -362,8 +362,8 @@ public:
         }
 
         avgFb *= 0.125f;
-        const float decayComp = std::clamp(std::sqrt(std::max(0.01f, 1.0f - avgFb * avgFb)), 0.15f, 1.0f);
-        inGain = (0.35f + 0.25f * diff) * decayComp;
+        const float decayComp = std::clamp(std::sqrt(std::max(0.01f, 1.0f - avgFb * avgFb)), 0.55f, 1.0f);
+        inGain = (0.85f + 0.35f * diff) * decayComp;
     }
 
     inline void processSample(float inL, float inR, float& outL, float& outR) noexcept {

@@ -86,13 +86,14 @@ public:
         float* chL = buffer.getWritePointer(0);
         float* chR = buffer.getWritePointer(1);
 
+        constexpr float wetBoost = 1.6f;
         const bool mixSmoothing = smoothMix.isSmoothing();
         float dryGain = 1.0f;
         float wetGain = 0.0f;
         if (!mixSmoothing) {
             const float mix = smoothMix.getCurrentValue();
             dryGain = std::cos(mix * juce::MathConstants<float>::halfPi);
-            wetGain = std::sin(mix * juce::MathConstants<float>::halfPi);
+            wetGain = std::sin(mix * juce::MathConstants<float>::halfPi) * wetBoost;
         }
 
         for (int i = 0; i < numSamples; ++i) {
@@ -116,7 +117,7 @@ public:
             if (mixSmoothing) {
                 const float mix = smoothMix.getNextValue();
                 dryGain = std::cos(mix * juce::MathConstants<float>::halfPi);
-                wetGain = std::sin(mix * juce::MathConstants<float>::halfPi);
+                wetGain = std::sin(mix * juce::MathConstants<float>::halfPi) * wetBoost;
             }
 
             chL[i] = dryL * dryGain + readL * wetGain;
