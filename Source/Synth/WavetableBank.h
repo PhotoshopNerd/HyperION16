@@ -8,7 +8,7 @@ namespace Redtails::Synth {
 
 class WavetableBank {
 public:
-    static constexpr int kTablesPerBuiltInBank = 4;
+    static constexpr int kTablesPerBuiltInBank = 16;
 
     WavetableBank();
 
@@ -24,18 +24,19 @@ public:
     juce::StringArray getTableNamesForBank(SynthBankId bank) const;
 
 private:
-    void buildVirusTIBank();
-    void buildJupiter8Bank();
-    void buildSequentialOBBank();
-    void buildNovationPeakBank();
-    void buildDivaCircuitBank();
+    void buildVirusTIBank(juce::dsp::FFT& fft);
+    void buildJupiter8Bank(juce::dsp::FFT& fft);
+    void buildSequentialOBBank(juce::dsp::FFT& fft);
+    void buildNovationPeakBank(juce::dsp::FFT& fft);
+    void buildDivaCircuitBank(juce::dsp::FFT& fft);
 
     static std::shared_ptr<WavetableSet> createFromFrameGenerators(
         const juce::String& name,
         SynthBankId bank,
-        const std::vector<std::array<float, kTableSize>>& rawFrames);
+        const std::vector<std::array<float, kTableSize>>& rawFrames,
+        juce::dsp::FFT& fft);
 
-    // 5 built-in banks x 4 wavetables each (immutable after construction)
+    // 5 built-in banks x 16 wavetables each (80 total, immutable after construction)
     std::array<std::array<std::shared_ptr<const WavetableSet>, kTablesPerBuiltInBank>, 5> builtInBanks;
 
     // Atomically swapped custom user wavetable

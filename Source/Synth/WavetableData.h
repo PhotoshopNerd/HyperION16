@@ -44,6 +44,12 @@ struct WavetableFrame {
 
     void buildMipMapsFromTimeDomain(const std::array<float, kTableSize>& rawCycle) {
         juce::dsp::FFT fft(kTableOrder);
+        buildMipMapsFromTimeDomain(rawCycle, fft);
+    }
+
+    void buildMipMapsFromTimeDomain(const std::array<float, kTableSize>& rawCycle,
+                                    juce::dsp::FFT& fft)
+    {
         std::array<float, kTableSize * 2> forwardSpec{};
         std::array<float, kTableSize * 2> workSpec{};
 
@@ -104,7 +110,7 @@ struct WavetableSet {
         return static_cast<int>(frames.size());
     }
 
-    // Computes a clean 2048-sample preview curve at normalized morph position [0..1] for UI rendering
+    // Computes a clean 256-sample preview curve at normalized morph position [0..1] for UI rendering
     void renderPreviewCurve(float morphPos, std::array<float, 256>& outPreview) const noexcept {
         if (frames.empty()) {
             outPreview.fill(0.0f);

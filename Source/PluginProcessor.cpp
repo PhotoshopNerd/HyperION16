@@ -618,7 +618,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
         0));
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         "osc1Wave", "Waveform",
-        juce::StringArray{ "Wave 1", "Wave 2", "Wave 3", "Wave 4" },
+        juce::StringArray{
+            "Wave 1",  "Wave 2",  "Wave 3",  "Wave 4",
+            "Wave 5",  "Wave 6",  "Wave 7",  "Wave 8",
+            "Wave 9",  "Wave 10", "Wave 11", "Wave 12",
+            "Wave 13", "Wave 14", "Wave 15", "Wave 16"
+        },
         0));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "wavePos", "Wave Position", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.25f));

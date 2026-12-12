@@ -154,7 +154,12 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
     };
 
     setupCombo(waveBox,   waveLabel,   "WAVEFORM");
-    waveBox.addItemList({ "Wave 1", "Wave 2", "Wave 3", "Wave 4" }, 1);
+    waveBox.addItemList({
+        "Wave 1",  "Wave 2",  "Wave 3",  "Wave 4",
+        "Wave 5",  "Wave 6",  "Wave 7",  "Wave 8",
+        "Wave 9",  "Wave 10", "Wave 11", "Wave 12",
+        "Wave 13", "Wave 14", "Wave 15", "Wave 16"
+    }, 1);
 
     setupCombo(unisonBox, unisonLabel, "UNISON");
     unisonBox.addItemList({ "1 Voice", "3 Voices", "5 Voices", "7 HyperSaw" }, 1);
