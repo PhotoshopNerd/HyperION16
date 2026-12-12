@@ -1,5 +1,6 @@
 #pragma once
 #include <JuceHeader.h>
+#include <array>
 #include <atomic>
 #include "DSP/FX/PhaserEngine.h"
 #include "DSP/FX/ChorusEngine.h"
@@ -19,6 +20,105 @@
 
 class HyperION16AudioProcessor : public juce::AudioProcessor {
 public:
+    // Lock-free cached atomic parameter pointers (zero string/map lookups on the audio thread)
+    struct ParamPointers {
+        struct ModSlotPtrs {
+            std::atomic<float>* src = nullptr;
+            std::atomic<float>* dst = nullptr;
+            std::atomic<float>* amt = nullptr;
+        };
+
+        std::atomic<float>* osc1Bank      = nullptr;
+        std::atomic<float>* osc1Wave      = nullptr;
+        std::atomic<float>* wavePos       = nullptr;
+        std::atomic<float>* unisonVoices  = nullptr;
+        std::atomic<float>* unisonDetune  = nullptr;
+        std::atomic<float>* unisonSpread  = nullptr;
+
+        std::atomic<float>* osc2Mix       = nullptr;
+        std::atomic<float>* osc2Semi      = nullptr;
+        std::atomic<float>* osc2Fine      = nullptr;
+        std::atomic<float>* osc3Mix       = nullptr;
+        std::atomic<float>* osc3Semi      = nullptr;
+        std::atomic<float>* osc3Fine      = nullptr;
+
+        std::atomic<float>* subMix        = nullptr;
+        std::atomic<float>* subShape      = nullptr;
+        std::atomic<float>* noiseLevel    = nullptr;
+        std::atomic<float>* noiseColor    = nullptr;
+
+        std::atomic<float>* filter1Model  = nullptr;
+        std::atomic<float>* filterRouting = nullptr;
+        std::atomic<float>* filter1Cutoff = nullptr;
+        std::atomic<float>* filter1Res    = nullptr;
+        std::atomic<float>* filter1EnvAmt = nullptr;
+        std::atomic<float>* filter1Drive  = nullptr;
+        std::atomic<float>* semMorph      = nullptr;
+        std::atomic<float>* keyTrack      = nullptr;
+
+        std::atomic<float>* filter2Mode   = nullptr;
+        std::atomic<float>* filter2Cutoff = nullptr;
+        std::atomic<float>* filter2Res    = nullptr;
+        std::atomic<float>* f2EnvAmt      = nullptr;
+        std::atomic<float>* f2Spread      = nullptr;
+
+        std::atomic<float>* vintageDrift  = nullptr;
+        std::atomic<float>* voiceSpread   = nullptr;
+
+        std::atomic<float>* env1A = nullptr; std::atomic<float>* env1D = nullptr;
+        std::atomic<float>* env1S = nullptr; std::atomic<float>* env1R = nullptr;
+        std::atomic<float>* env2A = nullptr; std::atomic<float>* env2D = nullptr;
+        std::atomic<float>* env2S = nullptr; std::atomic<float>* env2R = nullptr;
+        std::atomic<float>* env3A = nullptr; std::atomic<float>* env3D = nullptr;
+        std::atomic<float>* env3S = nullptr; std::atomic<float>* env3R = nullptr;
+
+        std::atomic<float>* lfo1Wave = nullptr; std::atomic<float>* lfo1Sync = nullptr;
+        std::atomic<float>* lfo1Rate = nullptr; std::atomic<float>* lfo1Div  = nullptr;
+        std::atomic<float>* lfo1Retrig = nullptr;
+
+        std::atomic<float>* lfo2Wave = nullptr; std::atomic<float>* lfo2Sync = nullptr;
+        std::atomic<float>* lfo2Rate = nullptr; std::atomic<float>* lfo2Div  = nullptr;
+        std::atomic<float>* lfo2Retrig = nullptr;
+
+        std::atomic<float>* lfo3Wave = nullptr; std::atomic<float>* lfo3Sync = nullptr;
+        std::atomic<float>* lfo3Rate = nullptr; std::atomic<float>* lfo3Div  = nullptr;
+        std::atomic<float>* lfo3Retrig = nullptr;
+
+        std::atomic<float>* xmodOsc3Pitch = nullptr;
+        std::atomic<float>* xmodOsc3Wave  = nullptr;
+        std::atomic<float>* xmodOsc3Filt  = nullptr;
+        std::atomic<float>* xmodEnv2Pitch = nullptr;
+
+        std::atomic<float>* animate1 = nullptr;
+        std::atomic<float>* animate2 = nullptr;
+
+        std::array<ModSlotPtrs, Redtails::Synth::ModMatrixEngine::kNumSlots> modSlots{};
+
+        std::atomic<float>* phaserMix      = nullptr;
+        std::atomic<float>* phaserRate     = nullptr;
+        std::atomic<float>* phaserDepth    = nullptr;
+        std::atomic<float>* phaserFeedback = nullptr;
+
+        std::atomic<float>* chorusMix   = nullptr;
+        std::atomic<float>* chorusRate  = nullptr;
+        std::atomic<float>* chorusDepth = nullptr;
+
+        std::atomic<float>* delayMix      = nullptr;
+        std::atomic<float>* delayTime     = nullptr;
+        std::atomic<float>* delayFeedback = nullptr;
+
+        std::atomic<float>* reverbMix   = nullptr;
+        std::atomic<float>* reverbDecay = nullptr;
+        std::atomic<float>* reverbSize  = nullptr;
+        std::atomic<float>* reverbDamp  = nullptr;
+
+        std::atomic<float>* masterGain     = nullptr;
+        std::atomic<float>* glueThresh     = nullptr;
+        std::atomic<float>* glueRatio      = nullptr;
+        std::atomic<float>* glueMakeup     = nullptr;
+        std::atomic<float>* limiterCeiling = nullptr;
+    };
+
     HyperION16AudioProcessor();
     ~HyperION16AudioProcessor() override = default;
 
@@ -39,7 +139,7 @@ public:
 
     // DAW Host Program / Factory Preset Interface
     int getNumPrograms() override { return factoryPresets.getNumPresets(); }
-    int getCurrentProgram() override { return currentProgramIndex; }
+    int getCurrentProgram() override { return currentProgramIndex.load(std::memory_order_relaxed); }
     void setCurrentProgram(int index) override;
     const juce::String getProgramName(int index) override;
     void changeProgramName(int, const juce::String&) override {}
@@ -50,11 +150,17 @@ public:
     // Raw WAV ingestion API called by the UI file chooser / drag-and-drop
     Redtails::Synth::RawWavLoader::LoadResult loadCustomWavFile(const juce::File& file);
     const Redtails::Synth::WavetableBank& getWavetableBank() const noexcept { return wavetableBank; }
-    juce::String getLastLoadedWavPath() const { return lastCustomWavPath; }
+    juce::String getLastLoadedWavPath() const {
+        const juce::SpinLock::ScopedLockType lock(stateStringLock);
+        return lastCustomWavPath;
+    }
 
     // Factory Preset & External Patch Translation (.h16 / .h2p / .syx / .mid) API
     const Redtails::Synth::FactoryPresetBank& getFactoryPresetBank() const noexcept { return factoryPresets; }
-    juce::String getActivePresetName() const { return activePresetName; }
+    juce::String getActivePresetName() const {
+        const juce::SpinLock::ScopedLockType lock(stateStringLock);
+        return activePresetName;
+    }
     void loadFactoryPreset(int index);
     Redtails::Synth::PatchTranslator::TranslationResult importExternalPatchFile(const juce::File& file);
     bool saveNativePresetFile(const juce::File& file, const juce::String& presetName);
@@ -73,6 +179,10 @@ public:
     juce::AudioProcessorValueTreeState apvts;
 
 private:
+    void cacheParameterPointers();
+
+    ParamPointers cachedParams;
+
     Redtails::Synth::WavetableBank wavetableBank;
     Redtails::Synth::AnalogDriftEngine driftEngine;
     Redtails::Synth::FactoryPresetBank factoryPresets;
@@ -84,9 +194,15 @@ private:
     FDN8Engine                    reverbEngine;
     Redtails::Synth::MasterDynamicsStage masterDynamics;
 
+    bool phaserWasActive = false;
+    bool chorusWasActive = false;
+    bool delayWasActive  = false;
+    bool reverbWasActive = false;
+
+    mutable juce::SpinLock stateStringLock;
     juce::String lastCustomWavPath;
     juce::String activePresetName { "TI Cyber HyperSaw" };
-    int currentProgramIndex = 0;
+    std::atomic<int> currentProgramIndex { 0 };
 
     std::atomic<double> hostBpm         { 120.0 };
     std::atomic<float>  modWheelValue   { 0.0f };

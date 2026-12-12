@@ -279,7 +279,7 @@ public:
 private:
     static inline float allpass2(float x, float c, float& z1, float& z2) noexcept {
         const float y = c * (x - z2) + z1;
-        z1 = z2;
+        z1 = x;
         z2 = y;
         return y;
     }

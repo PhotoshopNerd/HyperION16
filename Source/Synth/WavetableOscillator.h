@@ -10,6 +10,10 @@ class WavetableOscillator {
 public:
     static constexpr int kMaxUnisonVoices = 7;
 
+    WavetableOscillator() {
+        recomputeUnisonCache();
+    }
+
     void prepare(double newSampleRate) noexcept {
         sampleRate = std::max(1.0, newSampleRate);
         invSampleRate = 1.0 / sampleRate;
@@ -35,9 +39,21 @@ public:
     }
 
     void setUnison(int numVoices, float detuneAmount, float stereoSpread) noexcept {
-        unisonVoices = std::clamp(numVoices, 1, kMaxUnisonVoices);
-        unisonDetune = std::clamp(detuneAmount, 0.0f, 1.0f);
-        unisonSpread = std::clamp(stereoSpread, 0.0f, 1.0f);
+        const int clampedVoices = std::clamp(numVoices, 1, kMaxUnisonVoices);
+        const float clampedDetune = std::clamp(detuneAmount, 0.0f, 1.0f);
+        const float clampedSpread = std::clamp(stereoSpread, 0.0f, 1.0f);
+
+        if (clampedVoices == unisonVoices
+            && std::abs(clampedDetune - unisonDetune) < 1.0e-6f
+            && std::abs(clampedSpread - unisonSpread) < 1.0e-6f)
+        {
+            return;
+        }
+
+        unisonVoices = clampedVoices;
+        unisonDetune = clampedDetune;
+        unisonSpread = clampedSpread;
+        recomputeUnisonCache();
     }
 
     inline void processSample(const WavetableSet& table, float& outL, float& outR) noexcept {
@@ -69,10 +85,25 @@ public:
         const auto& fA = table.frames[static_cast<size_t>(frameA)];
         const auto& fB = table.frames[static_cast<size_t>(frameB)];
 
+        // Hoist mip-level selection once per sample (detuned voices are within +/-45 cents)
+        const double basePhaseInc = std::min(0.48, effFreqHz * invSampleRate);
+        const double scaledInc = std::max(1.0, basePhaseInc * static_cast<double>(kTableSize));
+        const float exactMip = std::clamp(static_cast<float>(std::log2(scaledInc)),
+                                          0.0f,
+                                          static_cast<float>(kNumMipLevels - 1));
+        const int mip0 = static_cast<int>(exactMip);
+        const int mip1 = std::min(mip0 + 1, kNumMipLevels - 1);
+        const float mipFrac = exactMip - static_cast<float>(mip0);
+
+        const auto& aMip0 = fA.mipLevels[static_cast<size_t>(mip0)];
+        const auto& aMip1 = fA.mipLevels[static_cast<size_t>(mip1)];
+        const bool morphFrames = (frameFrac > 1.0e-5f);
+        const auto& bMip0 = fB.mipLevels[static_cast<size_t>(mip0)];
+        const auto& bMip1 = fB.mipLevels[static_cast<size_t>(mip1)];
+
         if (unisonVoices <= 1) {
-            const double phaseInc = effFreqHz * invSampleRate;
-            const float sample = readMorphMipSample(fA, fB, frameFrac, phases[0], phaseInc);
-            phases[0] += phaseInc;
+            const float sample = readMorphMipSample(aMip0, aMip1, bMip0, bMip1, mipFrac, frameFrac, morphFrames, phases[0]);
+            phases[0] += basePhaseInc;
             if (phases[0] >= 1.0) phases[0] -= 1.0;
 
             outL = sample;
@@ -80,6 +111,27 @@ public:
             return;
         }
 
+        float sumL = 0.0f;
+        float sumR = 0.0f;
+
+        for (int v = 0; v < unisonVoices; ++v) {
+            const auto uv = static_cast<size_t>(v);
+            const double phaseInc = std::min(0.48, basePhaseInc * detuneMults[uv]);
+
+            const float s = readMorphMipSample(aMip0, aMip1, bMip0, bMip1, mipFrac, frameFrac, morphFrames, phases[uv]);
+            phases[uv] += phaseInc;
+            if (phases[uv] >= 1.0) phases[uv] -= 1.0;
+
+            sumL += s * panGainL[uv];
+            sumR += s * panGainR[uv];
+        }
+
+        outL = sumL * unisonOutScale;
+        outR = sumR * unisonOutScale;
+    }
+
+private:
+    void recomputeUnisonCache() noexcept {
         // HyperSaw / Super-Unison detune offsets (up to +/- ~45 cents at max detune)
         static constexpr double kDetuneRatios[kMaxUnisonVoices] = {
             0.0, -0.34, 0.34, -0.68, 0.68, -1.0, 1.0
@@ -89,34 +141,19 @@ public:
         };
 
         const double maxDetuneCents = 45.0 * static_cast<double>(unisonDetune);
-        const float normGain = 1.0f / std::sqrt(static_cast<float>(unisonVoices));
-
-        float sumL = 0.0f;
-        float sumR = 0.0f;
-
-        for (int v = 0; v < unisonVoices; ++v) {
+        for (int v = 0; v < kMaxUnisonVoices; ++v) {
             const auto uv = static_cast<size_t>(v);
             const double cents = kDetuneRatios[v] * maxDetuneCents;
-            const double detuneMult = std::pow(2.0, cents / 1200.0);
-            const double phaseInc = std::min(0.48, (effFreqHz * detuneMult) * invSampleRate);
-
-            const float s = readMorphMipSample(fA, fB, frameFrac, phases[uv], phaseInc);
-            phases[uv] += phaseInc;
-            if (phases[uv] >= 1.0) phases[uv] -= 1.0;
+            detuneMults[uv] = std::pow(2.0, cents / 1200.0);
 
             const float pan = kPanPositions[v] * unisonSpread;
-            const float gainL = 0.5f * (1.0f - pan);
-            const float gainR = 0.5f * (1.0f + pan);
-
-            sumL += s * gainL;
-            sumR += s * gainR;
+            panGainL[uv] = 0.5f * (1.0f - pan);
+            panGainR[uv] = 0.5f * (1.0f + pan);
         }
 
-        outL = sumL * normGain * 1.35f;
-        outR = sumR * normGain * 1.35f;
+        unisonOutScale = (1.0f / std::sqrt(static_cast<float>(unisonVoices))) * 1.35f;
     }
 
-private:
     static inline float readCubicTable(const std::array<float, kPaddedSize>& table, double phase) noexcept {
         const double pos = phase * static_cast<double>(kTableSize);
         const int idx = static_cast<int>(pos) & kTableMask;
@@ -137,29 +174,24 @@ private:
         return ((c3 * frac + c2) * frac + c1) * frac + c0;
     }
 
-    static inline float readMorphMipSample(const WavetableFrame& frameA,
-                                           const WavetableFrame& frameB,
+    static inline float readMorphMipSample(const std::array<float, kPaddedSize>& aMip0,
+                                           const std::array<float, kPaddedSize>& aMip1,
+                                           const std::array<float, kPaddedSize>& bMip0,
+                                           const std::array<float, kPaddedSize>& bMip1,
+                                           float mipFrac,
                                            float frameFrac,
-                                           double phase,
-                                           double phaseInc) noexcept
+                                           bool morphFrames,
+                                           double phase) noexcept
     {
-        const double scaledInc = std::max(1.0, phaseInc * static_cast<double>(kTableSize));
-        const float exactMip = std::clamp(static_cast<float>(std::log2(scaledInc)),
-                                          0.0f,
-                                          static_cast<float>(kNumMipLevels - 1));
-        const int mip0 = static_cast<int>(exactMip);
-        const int mip1 = std::min(mip0 + 1, kNumMipLevels - 1);
-        const float mipFrac = exactMip - static_cast<float>(mip0);
-
-        const float a0 = readCubicTable(frameA.mipLevels[static_cast<size_t>(mip0)], phase);
-        const float a1 = readCubicTable(frameA.mipLevels[static_cast<size_t>(mip1)], phase);
+        const float a0 = readCubicTable(aMip0, phase);
+        const float a1 = readCubicTable(aMip1, phase);
         const float sampleA = a0 + (a1 - a0) * mipFrac;
 
-        if (frameFrac <= 1.0e-5f)
+        if (!morphFrames)
             return sampleA;
 
-        const float b0 = readCubicTable(frameB.mipLevels[static_cast<size_t>(mip0)], phase);
-        const float b1 = readCubicTable(frameB.mipLevels[static_cast<size_t>(mip1)], phase);
+        const float b0 = readCubicTable(bMip0, phase);
+        const float b1 = readCubicTable(bMip1, phase);
         const float sampleB = b0 + (b1 - b0) * mipFrac;
 
         return sampleA + (sampleB - sampleA) * frameFrac;
@@ -173,8 +205,12 @@ private:
     int unisonVoices = 1;
     float unisonDetune = 0.25f;
     float unisonSpread = 0.75f;
+    float unisonOutScale = 1.35f;
 
     std::array<double, kMaxUnisonVoices> phases{};
+    std::array<double, kMaxUnisonVoices> detuneMults{};
+    std::array<float, kMaxUnisonVoices>  panGainL{};
+    std::array<float, kMaxUnisonVoices>  panGainR{};
 };
 
 } // namespace Redtails::Synth

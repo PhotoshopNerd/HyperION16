@@ -52,6 +52,11 @@ public:
         invSampleRate = 1.0 / std::max(8000.0, sampleRate);
     }
 
+    float getPanPosition(int voiceIndex) const noexcept {
+        const auto uv = static_cast<size_t>(std::clamp(voiceIndex, 0, kMaxVoices - 1));
+        return voices[uv].panPosition;
+    }
+
     // Advances thermal drift once per block and returns instantaneous voice offsets
     struct VoiceOffsets {
         double pitchSemis = 0.0;
