@@ -195,7 +195,7 @@ public:
 
     void paint(juce::Graphics& g) override {
         const auto pal = themeEngine.getCurrentPalette();
-        g.fillAll(pal.background);
+        g.fillAll(pal.chassisTop);
 
         const auto& part = getActivePart();
         const int numActiveSteps = std::clamp(part.arpConfig.numSteps, 1, 32);

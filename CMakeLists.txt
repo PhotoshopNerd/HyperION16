@@ -42,6 +42,8 @@ target_sources(HyperION16 PRIVATE
     Source/Synth/RawWavLoader.cpp
     Source/Synth/PatchTranslator.cpp
     Source/Synth/PresetManager.cpp
+    Source/UI/MultiMixerView.h
+    Source/UI/ArpeggiatorGridView.h
 )
 
 target_include_directories(HyperION16 PRIVATE

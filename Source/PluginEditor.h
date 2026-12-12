@@ -6,6 +6,8 @@
 #include "UI/CyberLookAndFeel.h"
 #include "UI/CyberVisualizers.h"
 #include "UI/PresetBrowserView.h"
+#include "UI/MultiMixerView.h"
+#include "UI/ArpeggiatorGridView.h"
 
 class HyperION16AudioProcessorEditor : public juce::AudioProcessorEditor,
                                        private juce::Timer {
@@ -18,7 +20,7 @@ public:
 
 private:
     void timerCallback() override;
-    enum class ActiveView { SignalFlow = 0, ModMatrix = 1, PresetBrowser = 2 };
+    enum class ActiveView { SignalFlow = 0, ModMatrix = 1, PresetBrowser = 2, MultiMixer = 3, ArpGrid = 4 };
     void setActiveView(ActiveView newView);
     void refreshPresetMenu();
     void setSelectedLfoTab(int lfoIndex);
@@ -67,7 +69,11 @@ private:
     juce::TextButton synthViewBtn  { "SIGNAL FLOW" };
     juce::TextButton matrixViewBtn { "MOD MATRIX (16)" };
     juce::TextButton presetViewBtn { "PRESETS" };
-    Redtails::UI::PresetBrowserView presetBrowser;
+    juce::TextButton multiViewBtn  { "MULTI 16" };
+    juce::TextButton arpViewBtn    { "ARP 32" };
+    Redtails::UI::PresetBrowserView   presetBrowser;
+    Redtails::UI::MultiMixerView      multiMixerView;
+    Redtails::UI::ArpeggiatorGridView arpGridView;
 
     juce::ComboBox     themeBox;
     juce::Label        themeLabel;

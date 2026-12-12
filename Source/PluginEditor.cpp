@@ -6,9 +6,16 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
       lookAndFeel(themeEngine),
       wave3DScope(themeEngine, p.getWavetableBank(), p.apvts),
       dualFilterScope(themeEngine, p.apvts),
-      presetBrowser(p, themeEngine),
       envLfoScope(themeEngine, p.apvts),
-      stereoMeter(themeEngine)
+      stereoMeter(themeEngine),
+      presetBrowser(p, themeEngine),
+      multiMixerView(p.getMultiEngine(), themeEngine, [this](int partIdx) {
+          audioProcessor.selectActiveEditPart(partIdx);
+          refreshPresetMenu();
+          refreshWaveformMenu();
+          setActiveView(ActiveView::SignalFlow);
+      }),
+      arpGridView(p.getMultiEngine(), themeEngine)
 {
     setLookAndFeel(&lookAndFeel);
 
@@ -23,9 +30,23 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
             : ActiveView::PresetBrowser);
     };
     presetViewBtn.getProperties().set("secondaryAccent", true);
+    multiViewBtn.onClick = [this] {
+        setActiveView(activeView == ActiveView::MultiMixer
+            ? ActiveView::SignalFlow
+            : ActiveView::MultiMixer);
+    };
+    arpViewBtn.onClick = [this] {
+        setActiveView(activeView == ActiveView::ArpGrid
+            ? ActiveView::SignalFlow
+            : ActiveView::ArpGrid);
+    };
     addAndMakeVisible(synthViewBtn);
     addAndMakeVisible(matrixViewBtn);
     addAndMakeVisible(presetViewBtn);
+    addAndMakeVisible(multiViewBtn);
+    addAndMakeVisible(arpViewBtn);
+    addChildComponent(multiMixerView);
+    addChildComponent(arpGridView);
 
     presetBrowser.onPresetChanged = [this](const juce::String& statusMsg) {
         refreshPresetMenu();
@@ -677,16 +698,28 @@ void HyperION16AudioProcessorEditor::setActiveView(ActiveView newView) {
     const bool showMain   = (activeView == ActiveView::SignalFlow);
     const bool showMatrix = (activeView == ActiveView::ModMatrix);
     const bool showPreset = (activeView == ActiveView::PresetBrowser);
+    const bool showMulti  = (activeView == ActiveView::MultiMixer);
+    const bool showArp    = (activeView == ActiveView::ArpGrid);
 
     showingMatrixOverlay = !showMain;
 
     synthViewBtn .setToggleState(showMain,   juce::dontSendNotification);
     matrixViewBtn.setToggleState(showMatrix, juce::dontSendNotification);
     presetViewBtn.setToggleState(showPreset, juce::dontSendNotification);
+    multiViewBtn .setToggleState(showMulti,  juce::dontSendNotification);
+    arpViewBtn   .setToggleState(showArp,    juce::dontSendNotification);
 
     presetBrowser.setVisible(showPreset);
     if (showPreset)
         presetBrowser.refreshAll();
+
+    multiMixerView.setVisible(showMulti);
+    if (showMulti)
+        multiMixerView.syncFromEngine();
+
+    arpGridView.setVisible(showArp);
+    if (showArp)
+        arpGridView.syncFromEngine();
 
     // Column 01
     wave3DScope.setVisible(showMain);
@@ -1080,7 +1113,9 @@ void HyperION16AudioProcessorEditor::paint(juce::Graphics& g) {
 
     auto body = bounds.reduced(12.0f, 10.0f).withTrimmedTop(62.0f);
 
-    if (activeView == ActiveView::PresetBrowser) {
+    if (activeView == ActiveView::PresetBrowser
+        || activeView == ActiveView::MultiMixer
+        || activeView == ActiveView::ArpGrid) {
         return;
     }
 
@@ -1254,15 +1289,17 @@ void HyperION16AudioProcessorEditor::resized() {
     auto header = bounds.removeFromTop(54).reduced(10, 5);
     header.removeFromLeft(292); // Title & status pill
 
-    // View Switcher Buttons (Signal Flow / Mod Matrix / Preset Browser)
-    auto viewArea = header.removeFromLeft(264).reduced(3, 6);
-    const int vBtnW = viewArea.getWidth() / 3;
-    synthViewBtn .setBounds(viewArea.removeFromLeft(vBtnW).reduced(2, 0));
-    matrixViewBtn.setBounds(viewArea.removeFromLeft(vBtnW).reduced(2, 0));
-    presetViewBtn.setBounds(viewArea.reduced(2, 0));
+    // View Switcher Buttons (Synth / Matrix / Presets / Multi 16 / Arp 32)
+    auto viewArea = header.removeFromLeft(340).reduced(2, 6);
+    const int vBtnW = viewArea.getWidth() / 5;
+    synthViewBtn .setBounds(viewArea.removeFromLeft(vBtnW).reduced(1, 0));
+    matrixViewBtn.setBounds(viewArea.removeFromLeft(vBtnW).reduced(1, 0));
+    presetViewBtn.setBounds(viewArea.removeFromLeft(vBtnW).reduced(1, 0));
+    multiViewBtn .setBounds(viewArea.removeFromLeft(vBtnW).reduced(1, 0));
+    arpViewBtn   .setBounds(viewArea.reduced(1, 0));
 
     // Bank-Aware Preset & Patch Translator Browser
-    auto presetArea = header.removeFromLeft(330).reduced(4, 1);
+    auto presetArea = header.removeFromLeft(264).reduced(4, 1);
     auto presetTop = presetArea.removeFromTop(21);
     prevPresetBtn.setBounds(presetTop.removeFromLeft(22).reduced(1, 0));
     nextPresetBtn.setBounds(presetTop.removeFromRight(22).reduced(1, 0));
@@ -1296,9 +1333,17 @@ void HyperION16AudioProcessorEditor::resized() {
 
     bounds.removeFromTop(8);
 
-    // If Preset Browser page is active, fill the full main body area
+    // Full-body overlay pages
     if (activeView == ActiveView::PresetBrowser) {
         presetBrowser.setBounds(bounds);
+        return;
+    }
+    if (activeView == ActiveView::MultiMixer) {
+        multiMixerView.setBounds(bounds);
+        return;
+    }
+    if (activeView == ActiveView::ArpGrid) {
+        arpGridView.setBounds(bounds);
         return;
     }
 

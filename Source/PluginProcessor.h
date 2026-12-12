@@ -18,6 +18,8 @@
 #include "Synth/PatchTranslator.h"
 #include "Synth/FactoryPresetBank.h"
 #include "Synth/PresetManager.h"
+#include "Synth/MultiTimbralEngine.h"
+#include "Synth/MultiPerformanceSerializer.h"
 
 class HyperION16AudioProcessor : public juce::AudioProcessor {
 public:
@@ -151,6 +153,11 @@ public:
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
 
+    // 16-Part Multi-Timbral Engine & Part Switching API
+    Redtails::Synth::MultiTimbralEngine& getMultiEngine() noexcept { return multiEngine; }
+    const Redtails::Synth::MultiTimbralEngine& getMultiEngine() const noexcept { return multiEngine; }
+    void selectActiveEditPart(int newPartIndex);
+
     // Raw WAV ingestion API called by the UI file chooser / drag-and-drop
     Redtails::Synth::RawWavLoader::LoadResult loadCustomWavFile(const juce::File& file);
     const Redtails::Synth::WavetableBank& getWavetableBank() const noexcept { return wavetableBank; }
@@ -211,6 +218,7 @@ private:
     Redtails::Synth::WavetableBank wavetableBank;
     Redtails::Synth::AnalogDriftEngine driftEngine;
     Redtails::Synth::PresetManager presetManager;
+    Redtails::Synth::MultiTimbralEngine multiEngine;
     juce::Synthesiser synth;
 
     SingleSuite::FX::PhaserEngine phaserEngine;

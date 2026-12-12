@@ -256,7 +256,7 @@ public:
 
     void paint(juce::Graphics& g) override {
         const auto pal = themeEngine.getCurrentPalette();
-        g.fillAll(pal.background);
+        g.fillAll(pal.chassisTop);
 
         auto area = getLocalBounds();
         area.removeFromTop(kSubHeaderHeight);

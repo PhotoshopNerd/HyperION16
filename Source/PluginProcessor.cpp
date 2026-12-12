@@ -484,11 +484,29 @@ HyperION16AudioProcessor::HyperION16AudioProcessor()
 {
     cacheParameterPointers();
 
+    // Seed Part 1 with the initial APVTS state
+    multiEngine.getPart(0).patchState = apvts.copyState();
+    multiEngine.getPart(0).routing.midiChannel = 0; // Omni by default for Part 1
+
     constexpr int numVoices = 16;
     for (int i = 0; i < numVoices; ++i)
         synth.addVoice(new HyperION16Voice(i, *this, wavetableBank, driftEngine, cachedParams));
 
     synth.addSound(new HyperION16Sound());
+}
+
+void HyperION16AudioProcessor::selectActiveEditPart(int newPartIndex) {
+    const int clamped = std::clamp(newPartIndex, 0, Redtails::Synth::MultiTimbralEngine::kNumParts - 1);
+    const int oldPart = multiEngine.getActiveEditPart();
+    if (clamped == oldPart)
+        return;
+
+    multiEngine.getPart(oldPart).patchState = apvts.copyState();
+    multiEngine.setActiveEditPart(clamped);
+
+    auto& incoming = multiEngine.getPart(clamped);
+    if (incoming.patchState.isValid() && incoming.patchState.getNumChildren() > 0)
+        apvts.replaceState(incoming.patchState.createCopy());
 }
 
 void HyperION16AudioProcessor::cacheParameterPointers() {
@@ -908,6 +926,7 @@ bool HyperION16AudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts
 void HyperION16AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     synth.setCurrentPlaybackSampleRate(sampleRate);
     driftEngine.prepare(sampleRate);
+    multiEngine.prepare(sampleRate, samplesPerBlock);
 
     SingleSuite::FX::PhaserEngine::Parameters pInit;
     pInit.mix      = cachedParams.phaserMix->load(std::memory_order_relaxed);
@@ -949,12 +968,14 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
     if (buffer.getNumChannels() < 2 || numSamples == 0)
         return;
 
+    bool hostIsPlaying = false;
     if (auto* activePlayHead = getPlayHead()) {
         if (const auto pos = activePlayHead->getPosition()) {
             if (const auto bpm = pos->getBpm()) {
                 if (*bpm > 10.0)
                     hostBpm.store(*bpm, std::memory_order_relaxed);
             }
+            hostIsPlaying = pos->getIsPlaying();
         }
     }
 
@@ -969,7 +990,15 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         }
     }
 
-    synth.renderNextBlock(buffer, midiMessages, 0, numSamples);
+    // Route MIDI through MultiTimbralEngine (Key/Velocity Splits, Transpose, 32-Step Arpeggiator)
+    multiEngine.routeMidiToParts(midiMessages, numSamples,
+                                 hostBpm.load(std::memory_order_relaxed), hostIsPlaying);
+    auto& activePart = multiEngine.getPart(multiEngine.getActiveEditPart());
+    if (activePart.arpConfig.mode != Redtails::Synth::ArpMode::Off) {
+        synth.renderNextBlock(buffer, activePart.getMidiBuffer(), 0, numSamples);
+    } else {
+        synth.renderNextBlock(buffer, midiMessages, 0, numSamples);
+    }
 
     float chorusModOffset     = 0.0f;
     float delayModOffset      = 0.0f;
@@ -1256,6 +1285,8 @@ void HyperION16AudioProcessor::getStateInformation(juce::MemoryBlock& destData) 
         state.setProperty("activeBankName", activeBankName, nullptr);
     }
     state.setProperty("currentProgramIndex", currentProgramIndex.load(std::memory_order_relaxed), nullptr);
+    multiEngine.getPart(multiEngine.getActiveEditPart()).patchState = apvts.copyState();
+    state.appendChild(Redtails::Synth::MultiPerformanceSerializer::serializeMultiPerformance(multiEngine, activePresetName), nullptr);
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
     copyXmlToBinary(*xml, destData);
 }
@@ -1281,6 +1312,11 @@ void HyperION16AudioProcessor::setStateInformation(const void* data, int sizeInB
             if (savedBank.isNotEmpty())   activeBankName   = savedBank;
         }
         currentProgramIndex.store(static_cast<int>(tree.getProperty("currentProgramIndex", 0)), std::memory_order_relaxed);
+        auto multiTree = tree.getChildWithName("HyperION16MultiPerformance");
+        if (multiTree.isValid()) {
+            Redtails::Synth::MultiPerformanceSerializer::deserializeMultiOrMigrateLegacy(multiTree, multiEngine);
+            tree.removeChild(multiTree, nullptr);
+        }
         apvts.replaceState(tree);
     }
 }
