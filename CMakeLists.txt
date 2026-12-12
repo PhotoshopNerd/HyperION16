@@ -44,6 +44,10 @@ target_sources(HyperION16 PRIVATE
     Source/Synth/PresetManager.cpp
 )
 
+target_include_directories(HyperION16 PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/Source"
+)
+
 target_compile_definitions(HyperION16
     PUBLIC
         JUCE_WEB_BROWSER=0

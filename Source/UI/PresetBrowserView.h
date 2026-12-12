@@ -2,7 +2,7 @@
 #include <JuceHeader.h>
 #include <functional>
 #include <vector>
-#include "UI/CyberThemeEngine.h"
+#include "CyberThemeEngine.h"
 #include "../PluginProcessor.h"
 
 namespace Redtails::UI {
