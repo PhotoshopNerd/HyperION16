@@ -100,7 +100,9 @@ public:
         // Read Oscillator, Sub & Noise parameters via lock-free cached pointers
         const auto bankId = static_cast<Redtails::Synth::SynthBankId>(
             static_cast<int>(params.osc1Bank->load(std::memory_order_relaxed)));
-        const int waveIdx = static_cast<int>(params.osc1Wave->load(std::memory_order_relaxed));
+        const int waveIdx  = static_cast<int>(params.osc1Wave->load(std::memory_order_relaxed));
+        const int wave2Idx = static_cast<int>(params.osc2Wave->load(std::memory_order_relaxed));
+        const int wave3Idx = static_cast<int>(params.osc3Wave->load(std::memory_order_relaxed));
         const float wavePosBase = params.wavePos->load(std::memory_order_relaxed);
 
         const int unisonIdx = static_cast<int>(params.unisonVoices->load(std::memory_order_relaxed));
@@ -165,8 +167,8 @@ public:
         }
 
         auto table1 = bank.getWavetable(bankId, waveIdx);
-        auto table2 = bank.getWavetable(bankId, 0);
-        auto table3 = bank.getWavetable(bankId, 2);
+        auto table2 = bank.getWavetable(bankId, wave2Idx);
+        auto table3 = bank.getWavetable(bankId, wave3Idx);
         if (table1 == nullptr)
             return;
 
@@ -504,9 +506,11 @@ void HyperION16AudioProcessor::cacheParameterPointers() {
     cachedParams.unisonDetune  = get("unisonDetune");
     cachedParams.unisonSpread  = get("unisonSpread");
 
+    cachedParams.osc2Wave      = get("osc2Wave");
     cachedParams.osc2Mix       = get("osc2Mix");
     cachedParams.osc2Semi      = get("osc2Semi");
     cachedParams.osc2Fine      = get("osc2Fine");
+    cachedParams.osc3Wave      = get("osc3Wave");
     cachedParams.osc3Mix       = get("osc3Mix");
     cachedParams.osc3Semi      = get("osc3Semi");
     cachedParams.osc3Fine      = get("osc3Fine");
@@ -636,6 +640,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "unisonSpread", "Unison Spread", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.85f));
 
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        "osc2Wave", "Osc 2 Waveform",
+        juce::StringArray{
+            "Wave 1",  "Wave 2",  "Wave 3",  "Wave 4",
+            "Wave 5",  "Wave 6",  "Wave 7",  "Wave 8",
+            "Wave 9",  "Wave 10", "Wave 11", "Wave 12",
+            "Wave 13", "Wave 14", "Wave 15", "Wave 16"
+        },
+        0));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "osc2Mix", "Osc 2 Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.35f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
@@ -643,6 +656,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "osc2Fine", "Osc 2 Fine", juce::NormalisableRange<float>(-50.0f, 50.0f, 1.0f), 14.0f));
 
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        "osc3Wave", "Osc 3 Waveform",
+        juce::StringArray{
+            "Wave 1",  "Wave 2",  "Wave 3",  "Wave 4",
+            "Wave 5",  "Wave 6",  "Wave 7",  "Wave 8",
+            "Wave 9",  "Wave 10", "Wave 11", "Wave 12",
+            "Wave 13", "Wave 14", "Wave 15", "Wave 16"
+        },
+        2));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "osc3Mix", "Osc 3 Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.20f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(

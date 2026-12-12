@@ -87,8 +87,8 @@ private:
     // =====================================================================
     // COLUMN 01: OSCILLATORS, UNISON, SUB & POLY-MOD
     // =====================================================================
-    juce::ComboBox   bankBox, waveBox, unisonBox, subShapeBox;
-    juce::Label      bankLabel, waveLabel, unisonLabel, subShapeLabel;
+    juce::ComboBox   bankBox, waveBox, osc2WaveBox, osc3WaveBox, unisonBox, subShapeBox;
+    juce::Label      bankLabel, waveLabel, osc2WaveLabel, osc3WaveLabel, unisonLabel, subShapeLabel;
     juce::TextButton loadWavButton { "LOAD .WAV" };
 
     juce::Slider wavePosSlider, unisonDetuneSlider, unisonSpreadSlider;
@@ -189,7 +189,7 @@ private:
     std::unique_ptr<ButtonAtt> autoThemeAtt;
     std::unique_ptr<SliderAtt> animate1Att, animate2Att;
 
-    std::unique_ptr<ComboAtt>  bankAtt, waveAtt, unisonAtt, subShapeAtt;
+    std::unique_ptr<ComboAtt>  bankAtt, waveAtt, osc2WaveAtt, osc3WaveAtt, unisonAtt, subShapeAtt;
     std::unique_ptr<SliderAtt> wavePosAtt, unisonDetuneAtt, unisonSpreadAtt;
     std::unique_ptr<SliderAtt> osc2MixAtt, osc2SemiAtt, osc2FineAtt;
     std::unique_ptr<SliderAtt> osc3MixAtt, osc3SemiAtt, osc3FineAtt;

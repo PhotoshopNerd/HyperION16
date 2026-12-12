@@ -164,13 +164,21 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
         syncThemeToSelectedBank(bankIdx);
     };
 
-    setupCombo(waveBox,   waveLabel,   "WAVEFORM");
-    waveBox.addItemList({
+    const juce::StringArray defaultWaveItems {
         "Wave 1",  "Wave 2",  "Wave 3",  "Wave 4",
         "Wave 5",  "Wave 6",  "Wave 7",  "Wave 8",
         "Wave 9",  "Wave 10", "Wave 11", "Wave 12",
         "Wave 13", "Wave 14", "Wave 15", "Wave 16"
-    }, 1);
+    };
+
+    setupCombo(waveBox,     waveLabel,     "OSC 1 WAVE");
+    waveBox.addItemList(defaultWaveItems, 1);
+
+    setupCombo(osc2WaveBox, osc2WaveLabel, "OSC 2 WAVE");
+    osc2WaveBox.addItemList(defaultWaveItems, 1);
+
+    setupCombo(osc3WaveBox, osc3WaveLabel, "OSC 3 WAVE");
+    osc3WaveBox.addItemList(defaultWaveItems, 1);
 
     setupCombo(unisonBox, unisonLabel, "UNISON");
     unisonBox.addItemList({ "1 Voice", "3 Voices", "5 Voices", "7 HyperSaw" }, 1);
@@ -183,6 +191,8 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
 
     bankAtt     = std::make_unique<ComboAtt>(audioProcessor.apvts, "osc1Bank",     bankBox);
     waveAtt     = std::make_unique<ComboAtt>(audioProcessor.apvts, "osc1Wave",     waveBox);
+    osc2WaveAtt = std::make_unique<ComboAtt>(audioProcessor.apvts, "osc2Wave",     osc2WaveBox);
+    osc3WaveAtt = std::make_unique<ComboAtt>(audioProcessor.apvts, "osc3Wave",     osc3WaveBox);
     unisonAtt   = std::make_unique<ComboAtt>(audioProcessor.apvts, "unisonVoices", unisonBox);
     subShapeAtt = std::make_unique<ComboAtt>(audioProcessor.apvts, "subShape",     subShapeBox);
 
@@ -624,6 +634,8 @@ void HyperION16AudioProcessorEditor::setActiveView(ActiveView newView) {
     wave3DScope.setVisible(showMain);
     bankBox.setVisible(showMain);        bankLabel.setVisible(showMain);
     waveBox.setVisible(showMain);        waveLabel.setVisible(showMain);
+    osc2WaveBox.setVisible(showMain);    osc2WaveLabel.setVisible(showMain);
+    osc3WaveBox.setVisible(showMain);    osc3WaveLabel.setVisible(showMain);
     unisonBox.setVisible(showMain);      unisonLabel.setVisible(showMain);
     subShapeBox.setVisible(showMain);    subShapeLabel.setVisible(showMain);
     loadWavButton.setVisible(showMain);
@@ -830,16 +842,22 @@ void HyperION16AudioProcessorEditor::configureKnob(juce::Slider& slider, juce::L
 
 void HyperION16AudioProcessorEditor::refreshWaveformMenu() {
     const int bankIdx = static_cast<int>(audioProcessor.apvts.getRawParameterValue("osc1Bank")->load());
-    const int currentWave = static_cast<int>(audioProcessor.apvts.getRawParameterValue("osc1Wave")->load());
     const auto bankId = static_cast<Redtails::Synth::SynthBankId>(bankIdx);
+    const auto names  = audioProcessor.getWavetableBank().getTableNamesForBank(bankId);
 
-    const auto names = audioProcessor.getWavetableBank().getTableNamesForBank(bankId);
-    waveBox.clear(juce::dontSendNotification);
-    for (int i = 0; i < names.size(); ++i)
-        waveBox.addItem(names[i], i + 1);
+    auto populateWaveBox = [&](juce::ComboBox& box, const char* paramId) {
+        const int currentWave = static_cast<int>(audioProcessor.apvts.getRawParameterValue(paramId)->load());
+        box.clear(juce::dontSendNotification);
+        for (int i = 0; i < names.size(); ++i)
+            box.addItem(names[i], i + 1);
 
-    const int safeIdx = std::clamp(currentWave, 0, std::max(0, names.size() - 1));
-    waveBox.setSelectedId(safeIdx + 1, juce::dontSendNotification);
+        const int safeIdx = std::clamp(currentWave, 0, std::max(0, names.size() - 1));
+        box.setSelectedId(safeIdx + 1, juce::dontSendNotification);
+    };
+
+    populateWaveBox(waveBox,     "osc1Wave");
+    populateWaveBox(osc2WaveBox, "osc2Wave");
+    populateWaveBox(osc3WaveBox, "osc3Wave");
 }
 
 void HyperION16AudioProcessorEditor::syncThemeToSelectedBank(int bankIdx) {
@@ -1301,23 +1319,33 @@ void HyperION16AudioProcessorEditor::resized() {
         placeKnob(rA,                    unisonSpreadSlider, unisonSpreadLabel);
         inner.removeFromTop(4);
 
-        // Row B: Osc 2 Mix, Semi, Fine
+        // Row B: Osc 2 Wave, Mix, Semi, Fine
         auto rB = inner.removeFromTop(rowH).withTrimmedLeft(54).reduced(2, 2);
-        placeKnob(rB.removeFromLeft(w3), osc2MixSlider,  osc2MixLabel);
-        placeKnob(rB.removeFromLeft(w3), osc2SemiSlider, osc2SemiLabel);
+        const int w4 = rB.getWidth() / 4;
+        {
+            auto o2WaveSlot = rB.removeFromLeft(w4).reduced(2, 6);
+            osc2WaveLabel.setBounds(o2WaveSlot.removeFromTop(12));
+            osc2WaveBox.setBounds(o2WaveSlot.removeFromTop(22));
+        }
+        placeKnob(rB.removeFromLeft(w4), osc2MixSlider,  osc2MixLabel);
+        placeKnob(rB.removeFromLeft(w4), osc2SemiSlider, osc2SemiLabel);
         placeKnob(rB,                    osc2FineSlider, osc2FineLabel);
         inner.removeFromTop(4);
 
-        // Row C: Osc 3 Mix, Semi, Fine
+        // Row C: Osc 3 Wave, Mix, Semi, Fine
         auto rC = inner.removeFromTop(rowH).withTrimmedLeft(54).reduced(2, 2);
-        placeKnob(rC.removeFromLeft(w3), osc3MixSlider,  osc3MixLabel);
-        placeKnob(rC.removeFromLeft(w3), osc3SemiSlider, osc3SemiLabel);
+        {
+            auto o3WaveSlot = rC.removeFromLeft(w4).reduced(2, 6);
+            osc3WaveLabel.setBounds(o3WaveSlot.removeFromTop(12));
+            osc3WaveBox.setBounds(o3WaveSlot.removeFromTop(22));
+        }
+        placeKnob(rC.removeFromLeft(w4), osc3MixSlider,  osc3MixLabel);
+        placeKnob(rC.removeFromLeft(w4), osc3SemiSlider, osc3SemiLabel);
         placeKnob(rC,                    osc3FineSlider, osc3FineLabel);
         inner.removeFromTop(4);
 
         // Row D: Sub Level, Sub Shape, Noise Level, Noise Color
         auto rD = inner.removeFromTop(rowH).withTrimmedLeft(54).reduced(2, 2);
-        const int w4 = rD.getWidth() / 4;
         placeKnob(rD.removeFromLeft(w4), subMixSlider, subMixLabel);
         auto subShSlot = rD.removeFromLeft(w4).reduced(2, 6);
         subShapeLabel.setBounds(subShSlot.removeFromTop(12));
