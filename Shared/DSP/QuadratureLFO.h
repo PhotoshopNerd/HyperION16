@@ -16,13 +16,45 @@ class QuadratureLFO {
 public:
     void prepare(double sr) noexcept {
         sampleRate = std::max(1.0f, static_cast<float>(sr));
-        phase = 0.0f;
+        invSampleRate = 1.0f / sampleRate;
+        lastRateHz = -1.0f;
+        reset();
     }
 
-    void reset() noexcept { phase = 0.0f; }
+    void reset() noexcept {
+        phase = 0.0f;
+        oscSin = 0.0f;
+        oscCos = 1.0f;
+        renormCounter = 0;
+    }
 
     inline void setRateHz(float hz) noexcept {
-        phaseInc = std::clamp(hz, 0.01f, 30.0f) / sampleRate;
+        const float clamped = std::clamp(hz, 0.01f, 30.0f);
+        if (std::abs(clamped - lastRateHz) < 1.0e-5f)
+            return;
+        lastRateHz = clamped;
+        phaseInc = clamped * invSampleRate;
+        const float w = phaseInc * juce::MathConstants<float>::twoPi;
+        cosInc = std::cos(w);
+        sinInc = std::sin(w);
+    }
+
+    // Zero-trig quadrature sine/cosine generator:
+    // outSin = sin(theta), outCos = cos(theta) = sin(theta + 90 deg)
+    inline void nextQuadSine(float& outSin, float& outCos) noexcept {
+        outSin = oscSin;
+        outCos = oscCos;
+
+        const float nextSin = oscSin * cosInc + oscCos * sinInc;
+        const float nextCos = oscCos * cosInc - oscSin * sinInc;
+        oscSin = nextSin;
+        oscCos = nextCos;
+
+        if ((++renormCounter & 255) == 0) {
+            const float invMag = 1.5f - 0.5f * (oscSin * oscSin + oscCos * oscCos);
+            oscSin *= invMag;
+            oscCos *= invMag;
+        }
     }
 
     // Returns unipolar [0..1] L/R modulation values with configurable stereo phase offset (0..0.5 cycles)
@@ -69,8 +101,16 @@ private:
     }
 
     float sampleRate = 48000.0f;
+    float invSampleRate = 1.0f / 48000.0f;
+    float lastRateHz = -1.0f;
     float phase = 0.0f;
     float phaseInc = 0.0001f;
+
+    float oscSin = 0.0f;
+    float oscCos = 1.0f;
+    float cosInc = 1.0f;
+    float sinInc = 0.0f;
+    int   renormCounter = 0;
 };
 
 } // namespace SingleSuite

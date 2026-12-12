@@ -86,27 +86,38 @@ public:
         float* chL = buffer.getWritePointer(0);
         float* chR = buffer.getWritePointer(1);
 
+        const bool mixSmoothing = smoothMix.isSmoothing();
+        float dryGain = 1.0f;
+        float wetGain = 0.0f;
+        if (!mixSmoothing) {
+            const float mix = smoothMix.getCurrentValue();
+            dryGain = std::cos(mix * juce::MathConstants<float>::halfPi);
+            wetGain = std::sin(mix * juce::MathConstants<float>::halfPi);
+        }
+
         for (int i = 0; i < numSamples; ++i) {
             const float dryL = chL[i];
             const float dryR = (numInputChannels > 1) ? chR[i] : dryL;
 
-            const float fb  = smoothFeedback.getNextValue();
-            const float mix = smoothMix.getNextValue();
+            const float fb = smoothFeedback.getNextValue();
 
             const float readL = lpL.process(hpL.process(tapL.read(delayL)));
             const float readR = lpR.process(hpR.process(tapR.read(delayR)));
 
             if (params.pingPong) {
                 const float monoIn = 0.5f * (dryL + dryR);
-                delayL.push(std::tanh(monoIn + readR * fb));
-                delayR.push(std::tanh(readL * fb));
+                delayL.push(fastTanh(monoIn + readR * fb));
+                delayR.push(fastTanh(readL * fb));
             } else {
-                delayL.push(std::tanh(dryL + readL * fb));
-                delayR.push(std::tanh(dryR + readR * fb));
+                delayL.push(fastTanh(dryL + readL * fb));
+                delayR.push(fastTanh(dryR + readR * fb));
             }
 
-            const float dryGain = std::cos(mix * juce::MathConstants<float>::halfPi);
-            const float wetGain = std::sin(mix * juce::MathConstants<float>::halfPi);
+            if (mixSmoothing) {
+                const float mix = smoothMix.getNextValue();
+                dryGain = std::cos(mix * juce::MathConstants<float>::halfPi);
+                wetGain = std::sin(mix * juce::MathConstants<float>::halfPi);
+            }
 
             chL[i] = dryL * dryGain + readL * wetGain;
             chR[i] = dryR * dryGain + readR * wetGain;
@@ -118,6 +129,13 @@ public:
     }
 
 private:
+    static inline float fastTanh(float x) noexcept {
+        if (x < -3.0f) return -1.0f;
+        if (x >  3.0f) return  1.0f;
+        const float x2 = x * x;
+        return x * (27.0f + x2) / (27.0f + 9.0f * x2);
+    }
+
     double currentSampleRate = 48000.0;
     Parameters params;
 

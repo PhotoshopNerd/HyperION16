@@ -21,15 +21,30 @@ public:
 
     void prepare(double newSampleRate) noexcept {
         sampleRate = std::max(8000.0, newSampleRate);
+        coeffsValid = false;
         recalculateCoefficients();
     }
 
     void setParameters(float attackSec, float decaySec, float sustainLevel, float releaseSec, float rcScale = 1.0f) noexcept {
         const float scale = std::clamp(rcScale, 0.5f, 2.0f);
-        attackTime  = std::max(0.0008f, attackSec * scale);
-        decayTime   = std::max(0.0015f, decaySec * scale);
-        sustain     = std::clamp(sustainLevel, 0.0f, 1.0f);
-        releaseTime = std::max(0.0020f, releaseSec * scale);
+        const float newAttack  = std::max(0.0008f, attackSec * scale);
+        const float newDecay   = std::max(0.0015f, decaySec * scale);
+        const float newSustain = std::clamp(sustainLevel, 0.0f, 1.0f);
+        const float newRelease = std::max(0.0020f, releaseSec * scale);
+
+        if (coeffsValid
+            && std::abs(newAttack  - attackTime)  < 1.0e-6f
+            && std::abs(newDecay   - decayTime)   < 1.0e-6f
+            && std::abs(newSustain - sustain)     < 1.0e-6f
+            && std::abs(newRelease - releaseTime) < 1.0e-6f)
+        {
+            return;
+        }
+
+        attackTime  = newAttack;
+        decayTime   = newDecay;
+        sustain     = newSustain;
+        releaseTime = newRelease;
         recalculateCoefficients();
     }
 
@@ -111,6 +126,8 @@ private:
 
         releaseCoef = static_cast<float>(std::exp(std::log(kReleaseRatio) / releaseSamples));
         releaseBase = -0.0002f * (1.0f - releaseCoef);
+
+        coeffsValid = true;
     }
 
     double sampleRate = 48000.0;
@@ -118,6 +135,7 @@ private:
     float decayTime   = 0.30f;
     float sustain     = 0.78f;
     float releaseTime = 0.38f;
+    bool  coeffsValid = false;
 
     float attackCoef  = 0.99f, attackBase  = 0.01f;
     float decayCoef   = 0.99f, decayBase   = 0.0f;

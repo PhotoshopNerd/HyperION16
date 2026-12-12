@@ -87,6 +87,8 @@ public:
             currentSH = nextRandomBipolar();
         } else if (prevPhase < 0.5 && phase >= 0.5 && waveform == LFOWaveform::SampleAndHold) {
             // Half-cycle refresh keeps S&H snappy
+            prevSH = currentSH;
+            currentSH = nextRandomBipolar();
         }
 
         if (fadeTimeSec > 0.001f && fadeGain < 1.0f) {

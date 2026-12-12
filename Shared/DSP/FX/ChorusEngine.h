@@ -81,7 +81,10 @@ public:
             return out;
 
         const float srF = static_cast<float>(currentSampleRate);
-        constexpr float baseMs[4] = { 11.2f, 15.7f, 19.3f, 23.8f };
+        const float baseSamp0 = 0.0112f * srF;
+        const float baseSamp1 = 0.0157f * srF;
+        const float baseSamp2 = 0.0193f * srF;
+        const float baseSamp3 = 0.0238f * srF;
         const float sweepSamp = 0.0045f * srF;
 
         float* chL = buffer.getWritePointer(0);
@@ -92,30 +95,29 @@ public:
             const float dryR = (numInputChannels > 1) ? chR[i] : dryL;
 
             lfo.setRateHz(smoothRate.getNextValue());
-            const float depth = smoothDepth.getNextValue();
+            const float depth  = smoothDepth.getNextValue();
             const float spread = smoothSpread.getNextValue();
-            const float mix = smoothMix.getNextValue();
+            const float mix    = smoothMix.getNextValue();
 
             delayL.push(dryL);
             delayR.push(dryR);
 
-            const float s0 = lfo.sampleSineAtOffset(0.00f);
-            const float s1 = lfo.sampleSineAtOffset(0.50f);
-            const float s2 = lfo.sampleSineAtOffset(0.25f);
-            const float s3 = lfo.sampleSineAtOffset(0.75f);
-            lfo.advance();
+            // Quadrature phases: 0 deg (s0), 180 deg (-s0), 90 deg (c0), 270 deg (-c0)
+            float s0 = 0.0f, c0 = 1.0f;
+            lfo.nextQuadSine(s0, c0);
+            const float depthSweep = depth * sweepSamp;
 
             out.lastMod = 0.5f + 0.45f * s0 * depth;
 
-            const float v0 = delayL.read(baseMs[0] * 0.001f * srF + s0 * depth * sweepSamp);
-            const float v1 = delayR.read(baseMs[1] * 0.001f * srF + s1 * depth * sweepSamp);
+            const float v0 = delayL.read(baseSamp0 + s0 * depthSweep);
+            const float v1 = delayR.read(baseSamp1 - s0 * depthSweep);
 
             float wetL = v0;
             float wetR = v1;
 
             if (params.fourVoices) {
-                const float v2 = delayL.read(baseMs[2] * 0.001f * srF + s2 * depth * sweepSamp);
-                const float v3 = delayR.read(baseMs[3] * 0.001f * srF + s3 * depth * sweepSamp);
+                const float v2 = delayL.read(baseSamp2 + c0 * depthSweep);
+                const float v3 = delayR.read(baseSamp3 - c0 * depthSweep);
                 wetL = 0.5f * (v0 + v2);
                 wetR = 0.5f * (v1 + v3);
             }

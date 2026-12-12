@@ -7,10 +7,17 @@ namespace SingleSuite {
 
 class OnePoleLP {
 public:
-    void prepare(double sr) noexcept { sampleRate = std::max(1.0f, static_cast<float>(sr)); reset(); }
+    void prepare(double sr) noexcept {
+        sampleRate = std::max(1.0f, static_cast<float>(sr));
+        lastCutoffHz = -1.0f;
+        reset();
+    }
     void reset() noexcept { z1 = 0.0f; }
 
     inline void setCutoffHz(float hz) noexcept {
+        if (std::abs(hz - lastCutoffHz) < 1.0e-3f)
+            return;
+        lastCutoffHz = hz;
         const float f = std::clamp(hz, 20.0f, sampleRate * 0.45f);
         b = std::exp(-juce::MathConstants<float>::twoPi * f / sampleRate);
         a = 1.0f - b;
@@ -23,6 +30,7 @@ public:
 
 private:
     float sampleRate = 48000.0f;
+    float lastCutoffHz = -1.0f;
     float a = 1.0f;
     float b = 0.0f;
     float z1 = 0.0f;
@@ -30,10 +38,17 @@ private:
 
 class OnePoleHP {
 public:
-    void prepare(double sr) noexcept { sampleRate = std::max(1.0f, static_cast<float>(sr)); reset(); }
+    void prepare(double sr) noexcept {
+        sampleRate = std::max(1.0f, static_cast<float>(sr));
+        lastCutoffHz = -1.0f;
+        reset();
+    }
     void reset() noexcept { z1 = 0.0f; }
 
     inline void setCutoffHz(float hz) noexcept {
+        if (std::abs(hz - lastCutoffHz) < 1.0e-3f)
+            return;
+        lastCutoffHz = hz;
         const float f = std::clamp(hz, 10.0f, sampleRate * 0.45f);
         alpha = 1.0f - std::exp(-juce::MathConstants<float>::twoPi * f / sampleRate);
     }
@@ -45,6 +60,7 @@ public:
 
 private:
     float sampleRate = 48000.0f;
+    float lastCutoffHz = -1.0f;
     float alpha = 0.01f;
     float z1 = 0.0f;
 };

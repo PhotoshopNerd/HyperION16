@@ -98,9 +98,13 @@ public:
             const float linkedPeak = std::max(std::abs(inL), std::abs(inR));
             const float levelDb    = SingleSuite::gainToDb(std::max(linkedPeak, kMinLinearFloor));
 
-            // Program-dependent auto-release from crest factor
-            const float autoReleaseMs = crestRelease.computeEffectiveReleaseMs(linkedPeak, kGlueBaseReleaseMs, 1.0f);
-            compEnvelope.setTimesMs(kGlueAttackMs, autoReleaseMs);
+            // Step crest detectors at audio rate; update auto-release ballistics every 16 samples
+            crestRelease.updateDetectors(linkedPeak);
+            if ((i & 15) == 0)
+            {
+                const float autoReleaseMs = crestRelease.getEffectiveReleaseMs(kGlueBaseReleaseMs, 1.0f);
+                compEnvelope.setTimesMs(kGlueAttackMs, autoReleaseMs);
+            }
 
             // Soft-knee compression curve + smoothed envelope ballistics
             const float targetCompGainDb = SingleSuite::TransferCurves::compressorGainDb(
@@ -111,7 +115,9 @@ public:
 
             const float targetCompGrDb   = std::max(0.0f, -targetCompGainDb);
             const float smoothedCompGrDb = compEnvelope.process(targetCompGrDb);
-            const float compGainLinear   = SingleSuite::dbToGain(-smoothedCompGrDb) * makeupLinear;
+            const float compGainLinear   = (smoothedCompGrDb > 1.0e-5f)
+                ? (SingleSuite::dbToGain(-smoothedCompGrDb) * makeupLinear)
+                : makeupLinear;
 
             // Apply glue compression + makeup gain + subtle Class-A saturation
             float gluedL = inL * compGainLinear;
@@ -136,7 +142,9 @@ public:
 
             const float overshootDb     = std::max(0.0f, truePeakDb - params.limiterCeilingDb);
             const float smoothedLimGrDb = limiterEnvelope.process(overshootDb);
-            const float limGainLinear   = SingleSuite::dbToGain(-smoothedLimGrDb);
+            const float limGainLinear   = (smoothedLimGrDb > 1.0e-5f)
+                ? SingleSuite::dbToGain(-smoothedLimGrDb)
+                : 1.0f;
 
             // Apply limiter gain and enforce strict brickwall ceiling guard
             const float outL = std::clamp(delayedL * limGainLinear, -ceilingLinear, ceilingLinear);

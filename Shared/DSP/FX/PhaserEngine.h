@@ -79,20 +79,28 @@ public:
             const float dryR = (numInputChannels > 1) ? chR[i] : dryL;
 
             lfo.setRateHz(smoothRate.getNextValue());
-            const float sweep = smoothSweep.getNextValue();
-            const float fb = smoothFeedback.getNextValue();
+            const float sweep  = smoothSweep.getNextValue();
+            const float fb     = smoothFeedback.getNextValue();
             const float center = smoothCenter.getNextValue();
-            const float mix = smoothMix.getNextValue();
+            const float mix    = smoothMix.getNextValue();
 
-            float modL = 0.5f, modR = 0.5f;
-            lfo.nextStereo(SingleSuite::LFOWaveform::Sine, 0.25f, modL, modR);
-            out.lastMod = 0.5f + (modL - 0.5f) * sweep;
+            float sL = 0.0f, sR = 1.0f;
+            lfo.nextQuadSine(sL, sR);
 
-            const float freqL = center * std::pow(2.0f, (modL - 0.5f) * 4.4f * sweep);
-            const float freqR = center * std::pow(2.0f, (modR - 0.5f) * 4.4f * sweep);
+            // Update all-pass notch coefficients at control rate (every 16 samples)
+            if ((i & 15) == 0) {
+                const float modL = 0.5f + 0.5f * sL;
+                const float modR = 0.5f + 0.5f * sR;
+                out.lastMod = 0.5f + (modL - 0.5f) * sweep;
 
-            const float wetL = apL.process(std::tanh(dryL + fbL * fb), freqL, stages);
-            const float wetR = apR.process(std::tanh(dryR + fbR * fb), freqR, stages);
+                const float freqL = center * std::pow(2.0f, (modL - 0.5f) * 4.4f * sweep);
+                const float freqR = center * std::pow(2.0f, (modR - 0.5f) * 4.4f * sweep);
+                apL.setNotchFrequency(freqL);
+                apR.setNotchFrequency(freqR);
+            }
+
+            const float wetL = apL.processCached(fastTanh(dryL + fbL * fb), stages);
+            const float wetR = apR.processCached(fastTanh(dryR + fbR * fb), stages);
             fbL = wetL;
             fbR = wetR;
 
@@ -106,6 +114,13 @@ public:
     }
 
 private:
+    static inline float fastTanh(float x) noexcept {
+        if (x < -3.0f) return -1.0f;
+        if (x >  3.0f) return  1.0f;
+        const float x2 = x * x;
+        return x * (27.0f + x2) / (27.0f + 9.0f * x2);
+    }
+
     Parameters params;
     SingleSuite::QuadratureLFO lfo;
     SingleSuite::AllPassChain apL, apR;

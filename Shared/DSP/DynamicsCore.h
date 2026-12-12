@@ -16,6 +16,13 @@ inline float gainToDb(float g) noexcept {
     return 20.0f * std::log10(std::max(g, 1.0e-7f));
 }
 
+inline float fastTanh(float x) noexcept {
+    if (x < -3.0f) return -1.0f;
+    if (x >  3.0f) return  1.0f;
+    const float x2 = x * x;
+    return x * (27.0f + x2) / (27.0f + 9.0f * x2);
+}
+
 // 2nd-order Butterworth biquad for clean sidechain detector filtering
 class SidechainBiquad {
 public:
@@ -116,11 +123,13 @@ private:
     int delaySamples = 0;
 };
 
-// Exponential attack/release envelope ballistics
+// Exponential attack/release envelope ballistics (with coefficient caching)
 class BallisticsEnvelope {
 public:
     void prepare(double sr) noexcept {
         sampleRate = std::max(1.0f, static_cast<float>(sr));
+        lastAttackMs = -1.0f;
+        lastReleaseMs = -1.0f;
         reset(0.0f);
     }
 
@@ -129,10 +138,16 @@ public:
     }
 
     void setTimesMs(float attackMs, float releaseMs) noexcept {
-        const float atkSec = std::max(0.00002f, attackMs * 0.001f);
-        const float relSec = std::max(0.0005f, releaseMs * 0.001f);
-        atkCoeff = std::exp(-1.0f / (atkSec * sampleRate));
-        relCoeff = std::exp(-1.0f / (relSec * sampleRate));
+        if (std::abs(attackMs - lastAttackMs) > 1.0e-4f) {
+            lastAttackMs = attackMs;
+            const float atkSec = std::max(0.00002f, attackMs * 0.001f);
+            atkCoeff = std::exp(-1.0f / (atkSec * sampleRate));
+        }
+        if (std::abs(releaseMs - lastReleaseMs) > 1.0e-4f) {
+            lastReleaseMs = releaseMs;
+            const float relSec = std::max(0.0005f, releaseMs * 0.001f);
+            relCoeff = std::exp(-1.0f / (relSec * sampleRate));
+        }
     }
 
     inline float process(float target) noexcept {
@@ -145,6 +160,8 @@ public:
 
 private:
     float sampleRate = 48000.0f;
+    float lastAttackMs = -1.0f;
+    float lastReleaseMs = -1.0f;
     float atkCoeff = 0.0f;
     float relCoeff = 0.0f;
     float env = 0.0f;
@@ -166,16 +183,28 @@ public:
         slowRms.reset(0.0f);
     }
 
-    // Returns effective release in ms modulated by signal crest factor
-    inline float computeEffectiveReleaseMs(float rectLevel, float baseReleaseMs, float autoBlend) noexcept {
-        const float p = fastPeak.process(rectLevel);
-        const float r = slowRms.process(rectLevel);
+    // Step fast/slow envelope followers at audio rate without running log10 per sample
+    inline void updateDetectors(float rectLevel) noexcept {
+        fastPeak.process(rectLevel);
+        slowRms.process(rectLevel);
+    }
+
+    // Evaluate effective release time at control rate (e.g., every 16 samples)
+    inline float getEffectiveReleaseMs(float baseReleaseMs, float autoBlend) const noexcept {
+        const float p = fastPeak.getCurrent();
+        const float r = slowRms.getCurrent();
         const float crestDb = std::clamp(gainToDb(p + 1.0e-6f) - gainToDb(r + 1.0e-6f), 0.0f, 20.0f);
-        const float crestNorm = crestDb / 20.0f; // 1.0 = spiky transient, 0.0 = sustained note
+        const float crestNorm = crestDb * 0.05f; // 1.0 = spiky transient, 0.0 = sustained note
 
         // Transient peaks get fast recovery (0.28x base), sustained notes keep smooth full release
         const float autoRelMs = std::max(14.0f, baseReleaseMs * (1.0f - 0.72f * crestNorm));
         return baseReleaseMs + autoBlend * (autoRelMs - baseReleaseMs);
+    }
+
+    // Legacy combined helper
+    inline float computeEffectiveReleaseMs(float rectLevel, float baseReleaseMs, float autoBlend) noexcept {
+        updateDetectors(rectLevel);
+        return getEffectiveReleaseMs(baseReleaseMs, autoBlend);
     }
 
 private:
@@ -219,7 +248,7 @@ inline float expanderGainDb(float inDb, float threshDb, float ratio, float kneeD
 
 } // namespace TransferCurves
 
-// Warm Class-A harmonic saturator with DC blocker
+// Warm Class-A harmonic saturator with DC blocker (cached drive & fastTanh)
 class ClassASaturator {
 public:
     void prepare(double sr) noexcept {
@@ -227,6 +256,7 @@ public:
         dcBlockR.prepare(sr);
         dcBlockL.setCutoffHz(10.0f);
         dcBlockR.setCutoffHz(10.0f);
+        lastDrive = -1.0f;
     }
 
     void reset() noexcept {
@@ -239,17 +269,18 @@ public:
         if (d <= 0.001f)
             return;
 
-        const float preGain = 1.0f + d * 2.2f;
-        const float norm = 1.0f / std::tanh(preGain);
-        const float asym = 0.08f * d;
+        if (std::abs(d - lastDrive) > 1.0e-5f) {
+            lastDrive = d;
+            preGain = 1.0f + d * 2.2f;
+            norm = 1.0f / std::tanh(preGain);
+            asym = 0.08f * d;
+        }
 
-        auto shape = [&](float x) noexcept {
-            const float driven = x * preGain + asym * (x * x);
-            return std::tanh(driven) * norm;
-        };
+        const float drivenL = l * preGain + asym * (l * l);
+        const float drivenR = r * preGain + asym * (r * r);
 
-        const float wetL = dcBlockL.process(shape(l));
-        const float wetR = dcBlockR.process(shape(r));
+        const float wetL = dcBlockL.process(fastTanh(drivenL) * norm);
+        const float wetR = dcBlockR.process(fastTanh(drivenR) * norm);
 
         l += d * (wetL - l);
         r += d * (wetR - r);
@@ -257,6 +288,10 @@ public:
 
 private:
     OnePoleHP dcBlockL, dcBlockR;
+    float lastDrive = -1.0f;
+    float preGain = 1.0f;
+    float norm = 1.0f;
+    float asym = 0.0f;
 };
 
 // Polyphase IIR Halfband 2x Resampler (HIIR 4th-order elliptic coefficients)
