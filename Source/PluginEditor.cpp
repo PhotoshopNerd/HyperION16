@@ -6,6 +6,7 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
       lookAndFeel(themeEngine),
       wave3DScope(themeEngine, p.getWavetableBank(), p.apvts),
       dualFilterScope(themeEngine, p.apvts),
+      presetBrowser(p, themeEngine),
       envLfoScope(themeEngine, p.apvts),
       stereoMeter(themeEngine)
 {
@@ -14,52 +15,62 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
     // =====================================================================
     // TOP HEADER BAR (View Toggle, Preset Browser, Theme + Auto-Sync, Animate 1/2)
     // =====================================================================
-    synthViewBtn.onClick  = [this] { setMatrixOverlayVisible(false); };
-    matrixViewBtn.onClick = [this] { setMatrixOverlayVisible(true); };
+    synthViewBtn.onClick  = [this] { setActiveView(ActiveView::SignalFlow); };
+    matrixViewBtn.onClick = [this] { setActiveView(ActiveView::ModMatrix); };
+    presetViewBtn.onClick = [this] {
+        setActiveView(activeView == ActiveView::PresetBrowser
+            ? ActiveView::SignalFlow
+            : ActiveView::PresetBrowser);
+    };
+    presetViewBtn.getProperties().set("secondaryAccent", true);
     addAndMakeVisible(synthViewBtn);
     addAndMakeVisible(matrixViewBtn);
+    addAndMakeVisible(presetViewBtn);
 
-    // Factory Preset & External Patch Translator Browser
+    presetBrowser.onPresetChanged = [this](const juce::String& statusMsg) {
+        refreshPresetMenu();
+        refreshWaveformMenu();
+        const int bankIdx = static_cast<int>(audioProcessor.apvts.getRawParameterValue("osc1Bank")->load());
+        syncThemeToSelectedBank(bankIdx);
+        wave3DScope.setStatusBanner(statusMsg);
+    };
+    addChildComponent(presetBrowser);
+
+    // Bank-Aware Preset & External Patch Translator Browser
     prevPresetBtn.onClick = [this] {
-        const int count = audioProcessor.getFactoryPresetBank().getNumPresets();
-        if (count > 0) {
-            const int prevIdx = (audioProcessor.getCurrentProgram() - 1 + count) % count;
-            audioProcessor.loadFactoryPreset(prevIdx);
-            presetBox.setSelectedId(prevIdx + 1, juce::dontSendNotification);
-            wave3DScope.setStatusBanner("PRESET: " + audioProcessor.getActivePresetName());
+        if (audioProcessor.stepActivePreset(-1, presetBrowser.getActiveFilter())) {
+            refreshPresetMenu();
+            refreshWaveformMenu();
+            presetBrowser.refreshAll();
+            wave3DScope.setStatusBanner("PRESET: " + audioProcessor.getActivePresetName()
+                                        + " [" + audioProcessor.getActiveBankName() + "]");
         }
     };
     nextPresetBtn.onClick = [this] {
-        const int count = audioProcessor.getFactoryPresetBank().getNumPresets();
-        if (count > 0) {
-            const int nextIdx = (audioProcessor.getCurrentProgram() + 1) % count;
-            audioProcessor.loadFactoryPreset(nextIdx);
-            presetBox.setSelectedId(nextIdx + 1, juce::dontSendNotification);
-            wave3DScope.setStatusBanner("PRESET: " + audioProcessor.getActivePresetName());
+        if (audioProcessor.stepActivePreset(+1, presetBrowser.getActiveFilter())) {
+            refreshPresetMenu();
+            refreshWaveformMenu();
+            presetBrowser.refreshAll();
+            wave3DScope.setStatusBanner("PRESET: " + audioProcessor.getActivePresetName()
+                                        + " [" + audioProcessor.getActiveBankName() + "]");
         }
     };
     addAndMakeVisible(prevPresetBtn);
     addAndMakeVisible(nextPresetBtn);
 
-    const auto presetNames = audioProcessor.getFactoryPresetBank().getAllPresetNames();
-    presetBox.addItemList(presetNames, 1);
-    presetBox.setTextWhenNothingSelected(audioProcessor.getActivePresetName());
     presetBox.onChange = [this] {
-        const int selId = presetBox.getSelectedId();
-        if (selId > 0) {
-            audioProcessor.loadFactoryPreset(selId - 1);
-            wave3DScope.setStatusBanner("PRESET: " + audioProcessor.getActivePresetName());
+        const int selIdx = presetBox.getSelectedId() - 1;
+        if (selIdx >= 0 && selIdx < static_cast<int>(topBarPresets.size())) {
+            if (audioProcessor.loadPresetById(topBarPresets[static_cast<size_t>(selIdx)].id)) {
+                refreshWaveformMenu();
+                presetBrowser.refreshAll();
+                wave3DScope.setStatusBanner("PRESET: " + audioProcessor.getActivePresetName()
+                                            + " [" + audioProcessor.getActiveBankName() + "]");
+            }
         }
     };
     addAndMakeVisible(presetBox);
-
-    const int initProg = audioProcessor.getCurrentProgram();
-    if (initProg >= 0 && initProg < presetNames.size()
-        && presetNames[initProg] == audioProcessor.getActivePresetName()) {
-        presetBox.setSelectedId(initProg + 1, juce::dontSendNotification);
-    } else {
-        presetBox.setText(audioProcessor.getActivePresetName(), juce::dontSendNotification);
-    }
+    refreshPresetMenu();
 
     importPatchBtn.onClick = [this] { openImportPatchChooser(); };
     savePresetBtn.onClick  = [this] { openSavePresetChooser(); };
@@ -456,7 +467,7 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
     setModFxTab(0);
     setTimeFxTab(0);
     setDynFxTab(0);
-    setMatrixOverlayVisible(false);
+    setActiveView(ActiveView::SignalFlow);
 
     setSize(1340, 750);
     startTimerHz(30);
@@ -472,6 +483,7 @@ void HyperION16AudioProcessorEditor::syncHeaderLabelColours() {
     themeLabel.setColour(juce::Label::textColourId, pal.accentPrimary);
     animate1Label.setColour(juce::Label::textColourId, pal.accentPrimary);
     animate2Label.setColour(juce::Label::textColourId, pal.accentSecondary);
+    presetBrowser.applyThemeColours();
 }
 
 void HyperION16AudioProcessorEditor::timerCallback() {
@@ -486,12 +498,7 @@ void HyperION16AudioProcessorEditor::timerCallback() {
     // Sync active preset display if changed by host automation / state restore
     const auto activeName = audioProcessor.getActivePresetName();
     if (activeName.isNotEmpty() && presetBox.getText() != activeName) {
-        const auto allNames = audioProcessor.getFactoryPresetBank().getAllPresetNames();
-        const int matchIdx = allNames.indexOf(activeName);
-        if (matchIdx >= 0)
-            presetBox.setSelectedId(matchIdx + 1, juce::dontSendNotification);
-        else
-            presetBox.setText(activeName, juce::dontSendNotification);
+        refreshPresetMenu();
     }
 
     // Update dual filter routing button highlights only when changed
@@ -576,12 +583,42 @@ void HyperION16AudioProcessorEditor::timerCallback() {
     }
 }
 
-void HyperION16AudioProcessorEditor::setMatrixOverlayVisible(bool showMatrix) {
-    showingMatrixOverlay = showMatrix;
-    synthViewBtn.setToggleState(!showMatrix, juce::dontSendNotification);
-    matrixViewBtn.setToggleState(showMatrix, juce::dontSendNotification);
+void HyperION16AudioProcessorEditor::refreshPresetMenu() {
+    Redtails::Synth::PresetManager::FilterQuery q;
+    q.bankFilter = audioProcessor.getActiveBankName();
+    topBarPresets = audioProcessor.getPresetManager().getFilteredPresets(q);
 
-    const bool showMain = !showMatrix;
+    presetBox.clear(juce::dontSendNotification);
+    const auto curId = audioProcessor.getActivePresetId();
+    int matchId = 0;
+
+    for (size_t i = 0; i < topBarPresets.size(); ++i) {
+        presetBox.addItem(topBarPresets[i].name, static_cast<int>(i) + 1);
+        if (topBarPresets[i].id == curId)
+            matchId = static_cast<int>(i) + 1;
+    }
+
+    if (matchId > 0)
+        presetBox.setSelectedId(matchId, juce::dontSendNotification);
+    else
+        presetBox.setText(audioProcessor.getActivePresetName(), juce::dontSendNotification);
+}
+
+void HyperION16AudioProcessorEditor::setActiveView(ActiveView newView) {
+    activeView = newView;
+    const bool showMain   = (activeView == ActiveView::SignalFlow);
+    const bool showMatrix = (activeView == ActiveView::ModMatrix);
+    const bool showPreset = (activeView == ActiveView::PresetBrowser);
+
+    showingMatrixOverlay = !showMain;
+
+    synthViewBtn .setToggleState(showMain,   juce::dontSendNotification);
+    matrixViewBtn.setToggleState(showMatrix, juce::dontSendNotification);
+    presetViewBtn.setToggleState(showPreset, juce::dontSendNotification);
+
+    presetBrowser.setVisible(showPreset);
+    if (showPreset)
+        presetBrowser.refreshAll();
 
     // Column 01
     wave3DScope.setVisible(showMain);
@@ -854,10 +891,12 @@ void HyperION16AudioProcessorEditor::openImportPatchChooser() {
     fileChooser->launchAsync(chooserFlags, [this](const juce::FileChooser& chooser) {
         const auto file = chooser.getResult();
         if (file.existsAsFile()) {
-            const auto res = audioProcessor.importExternalPatchFile(file);
-            wave3DScope.setStatusBanner(res.message);
-            if (res.success) {
-                presetBox.setText(audioProcessor.getActivePresetName(), juce::dontSendNotification);
+            const auto report = audioProcessor.importPatchFileToBank(file, {});
+            wave3DScope.setStatusBanner(report.message);
+            if (report.success) {
+                presetBrowser.selectBankByName(report.targetBank);
+                presetBrowser.refreshAll();
+                refreshPresetMenu();
                 refreshWaveformMenu();
                 const int bankIdx = static_cast<int>(audioProcessor.apvts.getRawParameterValue("osc1Bank")->load());
                 syncThemeToSelectedBank(bankIdx);
@@ -873,7 +912,7 @@ void HyperION16AudioProcessorEditor::openSavePresetChooser() {
 
     fileChooser = std::make_unique<juce::FileChooser>(
         "Save Native HyperION16 Preset (.h16)",
-        juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile(defaultName + ".h16"),
+        audioProcessor.getPresetManager().getPresetsRootDirectory().getChildFile("User").getChildFile(defaultName + ".h16"),
         "*.h16");
 
     constexpr int chooserFlags = juce::FileBrowserComponent::saveMode
@@ -884,7 +923,8 @@ void HyperION16AudioProcessorEditor::openSavePresetChooser() {
         if (file != juce::File{}) {
             const juce::String name = file.getFileNameWithoutExtension();
             if (audioProcessor.saveNativePresetFile(file, name)) {
-                presetBox.setText(audioProcessor.getActivePresetName(), juce::dontSendNotification);
+                presetBrowser.refreshAll();
+                refreshPresetMenu();
                 wave3DScope.setStatusBanner("SAVED PRESET: " + name + ".h16");
             } else {
                 wave3DScope.setStatusBanner("ERROR: Failed to save " + file.getFileName());
@@ -905,9 +945,14 @@ void HyperION16AudioProcessorEditor::openBatchConvertChooser() {
     fileChooser->launchAsync(chooserFlags, [this](const juce::FileChooser& chooser) {
         const auto files = chooser.getResults();
         if (!files.isEmpty()) {
-            const auto outDir = files[0].getParentDirectory().getChildFile("HyperION16_Converted");
-            const auto batchRes = audioProcessor.batchConvertPatchFiles(files, outDir);
-            wave3DScope.setStatusBanner(batchRes.summary + " -> " + outDir.getFileName());
+            const auto report = audioProcessor.batchImportPatchFilesToBank(files, "Batch Imported");
+            wave3DScope.setStatusBanner(report.message);
+            if (report.success) {
+                presetBrowser.selectBankByName(report.targetBank);
+                presetBrowser.refreshAll();
+                refreshPresetMenu();
+                refreshWaveformMenu();
+            }
         }
     });
 }
@@ -959,7 +1004,11 @@ void HyperION16AudioProcessorEditor::paint(juce::Graphics& g) {
 
     auto body = bounds.reduced(12.0f, 10.0f).withTrimmedTop(62.0f);
 
-    if (showingMatrixOverlay) {
+    if (activeView == ActiveView::PresetBrowser) {
+        return;
+    }
+
+    if (activeView == ActiveView::ModMatrix) {
         g.setColour(pal.moduleBg);
         g.fillRoundedRectangle(body, 6.0f);
         g.setColour(pal.borderGlow);
@@ -1129,13 +1178,15 @@ void HyperION16AudioProcessorEditor::resized() {
     auto header = bounds.removeFromTop(54).reduced(10, 5);
     header.removeFromLeft(292); // Title & status pill
 
-    // View Switcher Buttons (Signal Flow vs Mod Matrix 16)
-    auto viewArea = header.removeFromLeft(206).reduced(3, 6);
-    synthViewBtn .setBounds(viewArea.removeFromLeft(viewArea.getWidth() / 2).reduced(2, 0));
-    matrixViewBtn.setBounds(viewArea.reduced(2, 0));
+    // View Switcher Buttons (Signal Flow / Mod Matrix / Preset Browser)
+    auto viewArea = header.removeFromLeft(264).reduced(3, 6);
+    const int vBtnW = viewArea.getWidth() / 3;
+    synthViewBtn .setBounds(viewArea.removeFromLeft(vBtnW).reduced(2, 0));
+    matrixViewBtn.setBounds(viewArea.removeFromLeft(vBtnW).reduced(2, 0));
+    presetViewBtn.setBounds(viewArea.reduced(2, 0));
 
-    // Factory Preset & Patch Translator Browser
-    auto presetArea = header.removeFromLeft(388).reduced(4, 1);
+    // Bank-Aware Preset & Patch Translator Browser
+    auto presetArea = header.removeFromLeft(330).reduced(4, 1);
     auto presetTop = presetArea.removeFromTop(21);
     prevPresetBtn.setBounds(presetTop.removeFromLeft(22).reduced(1, 0));
     nextPresetBtn.setBounds(presetTop.removeFromRight(22).reduced(1, 0));
@@ -1169,8 +1220,14 @@ void HyperION16AudioProcessorEditor::resized() {
 
     bounds.removeFromTop(8);
 
+    // If Preset Browser page is active, fill the full main body area
+    if (activeView == ActiveView::PresetBrowser) {
+        presetBrowser.setBounds(bounds);
+        return;
+    }
+
     // If Mod Matrix Overlay is active, lay out the 16 slots across 2 columns
-    if (showingMatrixOverlay) {
+    if (activeView == ActiveView::ModMatrix) {
         auto matrixBody = bounds.reduced(14, 34);
         const int halfW = matrixBody.getWidth() / 2;
         auto leftCol  = matrixBody.removeFromLeft(halfW).reduced(6, 2);

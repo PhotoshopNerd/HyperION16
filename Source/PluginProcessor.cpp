@@ -1065,29 +1065,97 @@ void HyperION16AudioProcessor::setCurrentProgram(int index) {
 }
 
 const juce::String HyperION16AudioProcessor::getProgramName(int index) {
-    return factoryPresets.getPresetName(index);
+    return presetManager.getFactoryBank().getPresetName(index);
 }
 
 void HyperION16AudioProcessor::loadFactoryPreset(int index) {
-    const int numPresets = factoryPresets.getNumPresets();
+    const int numPresets = presetManager.getFactoryBank().getNumPresets();
     if (numPresets <= 0)
         return;
 
     const int clamped = std::clamp(index, 0, numPresets - 1);
-    currentProgramIndex.store(clamped, std::memory_order_relaxed);
-    factoryPresets.applyPreset(clamped, apvts);
-    {
+    if (presetManager.loadFactoryPreset(clamped, apvts)) {
+        currentProgramIndex.store(clamped, std::memory_order_relaxed);
         const juce::SpinLock::ScopedLockType lock(stateStringLock);
-        activePresetName = factoryPresets.getPresetName(clamped);
+        activePresetId   = presetManager.getCurrentPresetId();
+        activePresetName = presetManager.getCurrentPresetName();
+        activeBankName   = presetManager.getCurrentBankName();
     }
 }
 
-Redtails::Synth::PatchTranslator::TranslationResult HyperION16AudioProcessor::importExternalPatchFile(const juce::File& file) {
-    auto res = Redtails::Synth::PatchTranslator::importFromFile(file, apvts);
-    if (res.success && res.presetName.isNotEmpty()) {
+bool HyperION16AudioProcessor::loadPresetById(const juce::String& id) {
+    if (!presetManager.loadPresetById(id, apvts))
+        return false;
+
+    Redtails::Synth::PresetManager::PresetEntry entry;
+    if (presetManager.getCurrentPresetEntry(entry) && entry.isFactory)
+        currentProgramIndex.store(entry.factoryIndex, std::memory_order_relaxed);
+
+    const juce::SpinLock::ScopedLockType lock(stateStringLock);
+    activePresetId   = presetManager.getCurrentPresetId();
+    activePresetName = presetManager.getCurrentPresetName();
+    activeBankName   = presetManager.getCurrentBankName();
+    return true;
+}
+
+bool HyperION16AudioProcessor::stepActivePreset(
+    int delta,
+    const Redtails::Synth::PresetManager::FilterQuery& filter)
+{
+    auto effectiveFilter = filter;
+    if (effectiveFilter.bankFilter.isEmpty() && !effectiveFilter.favoritesOnly)
+        effectiveFilter.bankFilter = presetManager.getCurrentBankName();
+
+    if (!presetManager.stepPreset(delta, effectiveFilter, apvts))
+        return false;
+
+    Redtails::Synth::PresetManager::PresetEntry entry;
+    if (presetManager.getCurrentPresetEntry(entry) && entry.isFactory)
+        currentProgramIndex.store(entry.factoryIndex, std::memory_order_relaxed);
+
+    const juce::SpinLock::ScopedLockType lock(stateStringLock);
+    activePresetId   = presetManager.getCurrentPresetId();
+    activePresetName = presetManager.getCurrentPresetName();
+    activeBankName   = presetManager.getCurrentBankName();
+    return true;
+}
+
+Redtails::Synth::PresetManager::ImportReport HyperION16AudioProcessor::importPatchFileToBank(
+    const juce::File& file,
+    const juce::String& targetBankOverride)
+{
+    auto report = presetManager.importFileToBank(file, targetBankOverride, apvts);
+    if (report.success) {
         const juce::SpinLock::ScopedLockType lock(stateStringLock);
-        activePresetName = res.presetName;
+        activePresetId   = presetManager.getCurrentPresetId();
+        activePresetName = presetManager.getCurrentPresetName();
+        activeBankName   = presetManager.getCurrentBankName();
     }
+    return report;
+}
+
+Redtails::Synth::PresetManager::ImportReport HyperION16AudioProcessor::batchImportPatchFilesToBank(
+    const juce::Array<juce::File>& files,
+    const juce::String& targetBankName)
+{
+    auto report = presetManager.batchImportFilesToBank(files, targetBankName, apvts);
+    if (report.success) {
+        const juce::SpinLock::ScopedLockType lock(stateStringLock);
+        activePresetId   = presetManager.getCurrentPresetId();
+        activePresetName = presetManager.getCurrentPresetName();
+        activeBankName   = presetManager.getCurrentBankName();
+    }
+    return report;
+}
+
+Redtails::Synth::PatchTranslator::TranslationResult HyperION16AudioProcessor::importExternalPatchFile(const juce::File& file) {
+    auto report = importPatchFileToBank(file, {});
+    Redtails::Synth::PatchTranslator::TranslationResult res;
+    res.success        = report.success;
+    res.presetName     = report.firstLoadedPresetName;
+    res.sourceFormat   = report.targetBank;
+    res.message        = report.message;
+    res.extractedCount = report.importedPatches;
     return res;
 }
 
@@ -1097,8 +1165,13 @@ bool HyperION16AudioProcessor::saveNativePresetFile(const juce::File& file, cons
         : file.getFileNameWithoutExtension();
 
     if (Redtails::Synth::PatchTranslator::exportNativeH16(file, effectiveName, apvts)) {
+        presetManager.rescanAllBanks();
         const juce::SpinLock::ScopedLockType lock(stateStringLock);
         activePresetName = effectiveName;
+        if (file.isAChildOf(presetManager.getPresetsRootDirectory())) {
+            activePresetId = file.getFullPathName();
+            activeBankName = file.getParentDirectory().getFileName();
+        }
         return true;
     }
     return false;
@@ -1108,7 +1181,13 @@ Redtails::Synth::PatchTranslator::BatchResult HyperION16AudioProcessor::batchCon
     const juce::Array<juce::File>& files,
     const juce::File& outputDir)
 {
-    return Redtails::Synth::PatchTranslator::batchConvertToH16(files, outputDir, apvts);
+    auto res = Redtails::Synth::PatchTranslator::batchConvertToH16(files, outputDir, apvts);
+    if (outputDir.isAChildOf(presetManager.getPresetsRootDirectory())
+        || outputDir == presetManager.getPresetsRootDirectory())
+    {
+        presetManager.rescanAllBanks();
+    }
+    return res;
 }
 
 Redtails::Synth::RawWavLoader::LoadResult HyperION16AudioProcessor::loadCustomWavFile(const juce::File& file) {
@@ -1133,6 +1212,8 @@ void HyperION16AudioProcessor::getStateInformation(juce::MemoryBlock& destData) 
         const juce::SpinLock::ScopedLockType lock(stateStringLock);
         state.setProperty("customWavPath", lastCustomWavPath, nullptr);
         state.setProperty("activePresetName", activePresetName, nullptr);
+        state.setProperty("activePresetId", activePresetId, nullptr);
+        state.setProperty("activeBankName", activeBankName, nullptr);
     }
     state.setProperty("currentProgramIndex", currentProgramIndex.load(std::memory_order_relaxed), nullptr);
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
@@ -1150,9 +1231,13 @@ void HyperION16AudioProcessor::setStateInformation(const void* data, int sizeInB
                 loadCustomWavFile(f);
         }
         const auto savedPreset = tree.getProperty("activePresetName").toString();
-        if (savedPreset.isNotEmpty()) {
+        const auto savedId     = tree.getProperty("activePresetId").toString();
+        const auto savedBank   = tree.getProperty("activeBankName").toString();
+        {
             const juce::SpinLock::ScopedLockType lock(stateStringLock);
-            activePresetName = savedPreset;
+            if (savedPreset.isNotEmpty()) activePresetName = savedPreset;
+            if (savedId.isNotEmpty())     activePresetId   = savedId;
+            if (savedBank.isNotEmpty())   activeBankName   = savedBank;
         }
         currentProgramIndex.store(static_cast<int>(tree.getProperty("currentProgramIndex", 0)), std::memory_order_relaxed);
         apvts.replaceState(tree);

@@ -36,6 +36,75 @@ juce::String PatchTranslator::sanitizeFileName(const juce::String& rawName)
     return clean.isEmpty() ? juce::String("Translated_Patch") : clean;
 }
 
+juce::String PatchTranslator::inferCategoryFromName(const juce::String& patchName)
+{
+    const juce::String lower = patchName.toLowerCase();
+    if (lower.contains("init"))                                          return "Init";
+    if (lower.contains("bass") || lower.contains("bs ") || lower.startsWith("bs")
+        || lower.contains("sub") || lower.contains("303") || lower.contains("reese"))
+                                                                         return "Bass";
+    if (lower.contains("lead") || lower.contains("ld ") || lower.startsWith("ld")
+        || lower.contains("solo") || lower.contains("sync"))
+                                                                         return "Lead";
+    if (lower.contains("pad") || lower.contains("pd ") || lower.startsWith("pd")
+        || lower.contains("string") || lower.contains("choir") || lower.contains("warm"))
+                                                                         return "Pad";
+    if (lower.contains("brass") || lower.contains("br ") || lower.startsWith("br")
+        || lower.contains("horn") || lower.contains("cs-80"))
+                                                                         return "Brass";
+    if (lower.contains("pluck") || lower.contains("pl ") || lower.startsWith("pl")
+        || lower.contains("bell") || lower.contains("mallet") || lower.contains("harp"))
+                                                                         return "Pluck";
+    if (lower.contains("key") || lower.contains("piano") || lower.contains("organ")
+        || lower.contains("ep ") || lower.contains("clav"))
+                                                                         return "Keys";
+    if (lower.contains("arp") || lower.contains("seq") || lower.contains("gate")
+        || lower.contains("step") || lower.contains("pulse"))
+                                                                         return "Arp / Seq";
+    if (lower.contains("fx") || lower.contains("sfx") || lower.contains("atmos")
+        || lower.contains("drone") || lower.contains("sweep") || lower.contains("noise")
+        || lower.contains("riser") || lower.contains("hit"))
+                                                                         return "FX / Atmos";
+    return "Uncategorized";
+}
+
+void PatchTranslator::extractAllSysExFrames(const uint8_t* data,
+                                            size_t numBytes,
+                                            std::vector<std::vector<uint8_t>>& outFrames)
+{
+    outFrames.clear();
+    if (data == nullptr || numBytes < 6)
+        return;
+
+    size_t pos = 0;
+    while (pos < numBytes) {
+        while (pos < numBytes && data[pos] != 0xF0)
+            ++pos;
+        if (pos >= numBytes)
+            break;
+
+        const size_t start = pos;
+        ++pos;
+        while (pos < numBytes && data[pos] != 0xF7 && data[pos] != 0xF0)
+            ++pos;
+
+        if (pos < numBytes && data[pos] == 0xF7) {
+            const size_t end = pos;
+            if ((end - start) >= 5) {
+                outFrames.emplace_back(data + start, data + end + 1);
+            }
+            ++pos;
+        } else {
+            // Unterminated SysEx frame (e.g. raw buffer ending without 0xF7)
+            if ((pos - start) >= 5) {
+                std::vector<uint8_t> framed(data + start, data + pos);
+                framed.push_back(0xF7);
+                outFrames.push_back(std::move(framed));
+            }
+        }
+    }
+}
+
 PatchTranslator::TranslationResult PatchTranslator::importFromFile(
     const juce::File& file,
     juce::AudioProcessorValueTreeState& apvts)
@@ -60,15 +129,237 @@ PatchTranslator::TranslationResult PatchTranslator::importFromFile(
     return res;
 }
 
+PatchTranslator::TranslationResult PatchTranslator::extractPatchesFromFile(
+    const juce::File& file,
+    juce::AudioProcessorValueTreeState& apvts,
+    std::vector<ExtractedPatch>& outPatches)
+{
+    outPatches.clear();
+    TranslationResult res;
+
+    if (!file.existsAsFile()) {
+        res.message = "Patch file does not exist: " + file.getFullPathName();
+        return res;
+    }
+
+    const juce::String ext = file.getFileExtension().toLowerCase();
+    const auto savedState = apvts.copyState();
+
+    // Preserve UI theme settings across temporary APVTS staging
+    const float savedTheme = apvts.getRawParameterValue("uiTheme")->load();
+    const float savedAuto  = apvts.getRawParameterValue("autoTheme")->load();
+
+    auto restoreState = [&]() {
+        apvts.replaceState(savedState);
+        setParamPlain(apvts, "uiTheme", savedTheme);
+        setParamPlain(apvts, "autoTheme", savedAuto);
+    };
+
+    if (ext == ".h16" || ext == ".xml") {
+        PatchMetadata meta;
+        res = importNativeH16(file, apvts, &meta);
+        if (res.success) {
+            ExtractedPatch ep;
+            ep.metadata = meta;
+            ep.sourceFormat = res.sourceFormat;
+            ep.stateTree = apvts.copyState();
+            outPatches.push_back(std::move(ep));
+            res.extractedCount = 1;
+        }
+        restoreState();
+        return res;
+    }
+
+    if (ext == ".h2p") {
+        PatchMetadata meta;
+        res = importUheH2P(file, apvts, &meta);
+        if (res.success) {
+            ExtractedPatch ep;
+            ep.metadata = meta;
+            ep.sourceFormat = res.sourceFormat;
+            ep.stateTree = apvts.copyState();
+            outPatches.push_back(std::move(ep));
+            res.extractedCount = 1;
+        }
+        restoreState();
+        return res;
+    }
+
+    if (ext == ".syx") {
+        res.sourceFormat = "MIDI SysEx (.syx)";
+        juce::MemoryBlock mb;
+        if (!file.loadFileAsData(mb) || mb.getSize() == 0) {
+            res.message = "Could not read SysEx bytes from " + file.getFileName();
+            restoreState();
+            return res;
+        }
+
+        std::vector<std::vector<uint8_t>> frames;
+        extractAllSysExFrames(static_cast<const uint8_t*>(mb.getData()), mb.getSize(), frames);
+
+        const juce::String baseName = file.getFileNameWithoutExtension();
+        for (size_t idx = 0; idx < frames.size(); ++idx) {
+            const juce::String fallback = (frames.size() == 1)
+                ? baseName
+                : (baseName + " " + juce::String(static_cast<int>(idx) + 1).paddedLeft('0', 3));
+
+            PatchMetadata meta;
+            auto tr = importSysExBytes(frames[idx].data(), frames[idx].size(),
+                                       fallback, "MIDI SysEx (.syx)", apvts, &meta);
+            if (tr.success) {
+                ExtractedPatch ep;
+                ep.metadata = meta;
+                ep.sourceFormat = tr.sourceFormat;
+                ep.stateTree = apvts.copyState();
+                outPatches.push_back(std::move(ep));
+            }
+        }
+
+        restoreState();
+
+        if (!outPatches.empty()) {
+            res.success = true;
+            res.extractedCount = static_cast<int>(outPatches.size());
+            res.presetName = outPatches.front().metadata.name;
+            res.message = "Extracted " + juce::String(res.extractedCount)
+                        + " SysEx patch(es) from " + file.getFileName();
+        } else {
+            res.message = "No valid SysEx patch frames found in " + file.getFileName();
+        }
+        return res;
+    }
+
+    if (ext == ".mid" || ext == ".midi") {
+        res.sourceFormat = "Standard MIDI (.mid)";
+        res.presetName = file.getFileNameWithoutExtension();
+
+        juce::FileInputStream stream(file);
+        if (!stream.openedOk()) {
+            res.message = "Unable to open MIDI file " + file.getFileName();
+            restoreState();
+            return res;
+        }
+
+        juce::MidiFile midiFile;
+        if (!midiFile.readFrom(stream)) {
+            res.message = "Invalid Standard MIDI File: " + file.getFileName();
+            restoreState();
+            return res;
+        }
+
+        // Collect ALL SysEx messages across ALL tracks (fixes single-SysEx early exit)
+        std::vector<std::vector<uint8_t>> sysExMessages;
+        for (int t = 0; t < midiFile.getNumTracks(); ++t) {
+            if (const auto* track = midiFile.getTrack(t)) {
+                for (int i = 0; i < track->getNumEvents(); ++i) {
+                    const auto& msg = track->getEventPointer(i)->message;
+                    if (msg.isSysEx() && msg.getSysExDataSize() >= 5) {
+                        std::vector<uint8_t> framed;
+                        framed.reserve(static_cast<size_t>(msg.getSysExDataSize()) + 2);
+                        framed.push_back(0xF0);
+                        const uint8_t* raw = msg.getSysExData();
+                        framed.insert(framed.end(), raw, raw + msg.getSysExDataSize());
+                        framed.push_back(0xF7);
+                        sysExMessages.push_back(std::move(framed));
+                    }
+                }
+            }
+        }
+
+        const juce::String baseName = file.getFileNameWithoutExtension();
+        if (!sysExMessages.empty()) {
+            for (size_t idx = 0; idx < sysExMessages.size(); ++idx) {
+                const juce::String fallback = (sysExMessages.size() == 1)
+                    ? baseName
+                    : (baseName + " " + juce::String(static_cast<int>(idx) + 1).paddedLeft('0', 3));
+
+                PatchMetadata meta;
+                auto tr = importSysExBytes(sysExMessages[idx].data(), sysExMessages[idx].size(),
+                                           fallback, "MIDI SysEx (.mid)", apvts, &meta);
+                if (tr.success) {
+                    ExtractedPatch ep;
+                    ep.metadata = meta;
+                    ep.sourceFormat = tr.sourceFormat;
+                    ep.stateTree = apvts.copyState();
+                    outPatches.push_back(std::move(ep));
+                }
+            }
+
+            restoreState();
+
+            if (!outPatches.empty()) {
+                res.success = true;
+                res.extractedCount = static_cast<int>(outPatches.size());
+                res.presetName = outPatches.front().metadata.name;
+                res.sourceFormat = "MIDI SysEx (.mid)";
+                res.message = "Extracted " + juce::String(res.extractedCount)
+                            + " SysEx patch(es) from " + file.getFileName();
+                return res;
+            }
+        }
+
+        // Fallback: extract initial MIDI CC snapshot if no SysEx patches existed
+        auto ccRes = importMidiFile(file, apvts);
+        if (ccRes.success) {
+            ExtractedPatch ep;
+            ep.metadata.name = ccRes.presetName;
+            ep.metadata.category = inferCategoryFromName(ccRes.presetName);
+            ep.metadata.author = "MIDI Import";
+            ep.metadata.tags.addIfNotAlreadyThere("MIDI CC");
+            ep.sourceFormat = ccRes.sourceFormat;
+            ep.stateTree = apvts.copyState();
+            outPatches.push_back(std::move(ep));
+            ccRes.extractedCount = 1;
+        }
+
+        restoreState();
+        return ccRes;
+    }
+
+    restoreState();
+    res.message = "Unsupported patch extension '" + ext + "'. Supported: .h16, .h2p, .syx, .mid";
+    return res;
+}
+
 bool PatchTranslator::exportNativeH16(const juce::File& file,
                                       const juce::String& presetName,
                                       juce::AudioProcessorValueTreeState& apvts)
 {
-    auto root = std::make_unique<juce::XmlElement>("HyperION16Patch");
-    root->setAttribute("name", presetName.isNotEmpty() ? presetName : file.getFileNameWithoutExtension());
-    root->setAttribute("formatVersion", "0.6.0");
+    PatchMetadata meta;
+    meta.name = presetName.isNotEmpty() ? presetName : file.getFileNameWithoutExtension();
+    meta.bank = "User";
+    meta.category = inferCategoryFromName(meta.name);
+    meta.author = "User";
+    return exportNativeH16WithMetadata(file, meta, apvts.copyState());
+}
 
-    auto stateTree = apvts.copyState();
+bool PatchTranslator::exportNativeH16WithMetadata(const juce::File& file,
+                                                  const PatchMetadata& metadata,
+                                                  const juce::ValueTree& stateTree)
+{
+    auto root = std::make_unique<juce::XmlElement>("HyperION16Patch");
+    const juce::String finalName = metadata.name.isNotEmpty()
+        ? metadata.name
+        : file.getFileNameWithoutExtension();
+
+    root->setAttribute("name", finalName);
+    root->setAttribute("formatVersion", "0.7.0");
+    root->setAttribute("bank", metadata.bank.isNotEmpty() ? metadata.bank : "User");
+    root->setAttribute("category", metadata.category.isNotEmpty() ? metadata.category : "Uncategorized");
+    root->setAttribute("author", metadata.author.isNotEmpty() ? metadata.author : "User");
+    root->setAttribute("favorite", metadata.favorite ? "1" : "0");
+    if (metadata.notes.isNotEmpty())
+        root->setAttribute("notes", metadata.notes);
+
+    juce::StringArray cleanTags;
+    for (const auto& t : metadata.tags) {
+        const auto trimmed = t.trim();
+        if (trimmed.isNotEmpty())
+            cleanTags.addIfNotAlreadyThere(trimmed);
+    }
+    if (!cleanTags.isEmpty())
+        root->setAttribute("tags", cleanTags.joinIntoString(","));
+
     if (auto stateXml = stateTree.createXml())
         root->addChildElement(stateXml.release());
 
@@ -76,7 +367,40 @@ bool PatchTranslator::exportNativeH16(const juce::File& file,
     if (!target.hasFileExtension(".h16"))
         target = target.withFileExtension(".h16");
 
+    if (!target.getParentDirectory().exists())
+        target.getParentDirectory().createDirectory();
+
     return root->writeTo(target);
+}
+
+bool PatchTranslator::readNativeH16Metadata(const juce::File& file, PatchMetadata& outMetadata)
+{
+    if (!file.existsAsFile())
+        return false;
+
+    auto xml = juce::XmlDocument::parse(file);
+    if (xml == nullptr)
+        return false;
+
+    outMetadata = PatchMetadata{};
+    outMetadata.name     = xml->getStringAttribute("name", file.getFileNameWithoutExtension());
+    outMetadata.bank     = xml->getStringAttribute("bank", file.getParentDirectory().getFileName());
+    outMetadata.category = xml->getStringAttribute("category", inferCategoryFromName(outMetadata.name));
+    outMetadata.author   = xml->getStringAttribute("author", "User");
+    outMetadata.notes    = xml->getStringAttribute("notes", "");
+    outMetadata.favorite = xml->getBoolAttribute("favorite", false);
+
+    const juce::String tagCsv = xml->getStringAttribute("tags", "");
+    if (tagCsv.isNotEmpty()) {
+        juce::StringArray tokens;
+        tokens.addTokens(tagCsv, ",", "\"");
+        for (const auto& tok : tokens) {
+            const auto trimmed = tok.trim();
+            if (trimmed.isNotEmpty())
+                outMetadata.tags.addIfNotAlreadyThere(trimmed);
+        }
+    }
+    return true;
 }
 
 PatchTranslator::BatchResult PatchTranslator::batchConvertToH16(
@@ -95,29 +419,38 @@ PatchTranslator::BatchResult PatchTranslator::batchConvertToH16(
     if (!outputDir.exists())
         outputDir.createDirectory();
 
-    const auto savedState = apvts.copyState();
-
     for (const auto& srcFile : files) {
-        auto tr = importFromFile(srcFile, apvts);
-        if (!tr.success) {
+        std::vector<ExtractedPatch> extracted;
+        auto tr = extractPatchesFromFile(srcFile, apvts, extracted);
+        if (!tr.success || extracted.empty()) {
             ++batch.failed;
             continue;
         }
 
-        const juce::String outName = sanitizeFileName(
-            tr.presetName.isNotEmpty() ? tr.presetName : srcFile.getFileNameWithoutExtension());
-        const juce::File outFile = outputDir.getNonexistentChildFile(outName, ".h16", false);
+        int writtenForFile = 0;
+        for (auto& patch : extracted) {
+            if (patch.metadata.bank.isEmpty())
+                patch.metadata.bank = outputDir.getFileName();
 
-        if (exportNativeH16(outFile, tr.presetName, apvts))
+            const juce::String outName = sanitizeFileName(
+                patch.metadata.name.isNotEmpty() ? patch.metadata.name : srcFile.getFileNameWithoutExtension());
+            const juce::File outFile = outputDir.getNonexistentChildFile(outName, ".h16", false);
+
+            if (exportNativeH16WithMetadata(outFile, patch.metadata, patch.stateTree)) {
+                ++writtenForFile;
+                ++batch.totalPatchesExtracted;
+            }
+        }
+
+        if (writtenForFile > 0)
             ++batch.succeeded;
         else
             ++batch.failed;
     }
 
-    apvts.replaceState(savedState);
-
-    batch.summary = "Batch converted " + juce::String(batch.succeeded) + " / "
-                  + juce::String(batch.totalFiles) + " patches to .h16";
+    batch.summary = "Batch converted " + juce::String(batch.totalPatchesExtracted)
+                  + " patch(es) from " + juce::String(batch.succeeded) + " / "
+                  + juce::String(batch.totalFiles) + " file(s) to .h16";
     if (batch.failed > 0)
         batch.summary += " (" + juce::String(batch.failed) + " failed)";
 
@@ -126,7 +459,8 @@ PatchTranslator::BatchResult PatchTranslator::batchConvertToH16(
 
 PatchTranslator::TranslationResult PatchTranslator::importNativeH16(
     const juce::File& file,
-    juce::AudioProcessorValueTreeState& apvts)
+    juce::AudioProcessorValueTreeState& apvts,
+    PatchMetadata* outMeta)
 {
     TranslationResult res;
     res.sourceFormat = "HyperION16 Native (.h16)";
@@ -139,6 +473,11 @@ PatchTranslator::TranslationResult PatchTranslator::importNativeH16(
 
     res.presetName = xml->getStringAttribute("name", file.getFileNameWithoutExtension());
 
+    if (outMeta != nullptr) {
+        readNativeH16Metadata(file, *outMeta);
+        outMeta->name = res.presetName;
+    }
+
     if (auto* paramsXml = xml->getChildByName(apvts.state.getType().toString())) {
         auto tree = juce::ValueTree::fromXml(*paramsXml);
         if (tree.isValid()) {
@@ -148,6 +487,7 @@ PatchTranslator::TranslationResult PatchTranslator::importNativeH16(
             setParamPlain(apvts, "uiTheme", currentTheme);
             setParamPlain(apvts, "autoTheme", currentAuto);
             res.success = true;
+            res.extractedCount = 1;
             res.message = "Loaded native preset '" + res.presetName + "'";
             return res;
         }
@@ -158,6 +498,7 @@ PatchTranslator::TranslationResult PatchTranslator::importNativeH16(
         if (tree.isValid()) {
             apvts.replaceState(tree);
             res.success = true;
+            res.extractedCount = 1;
             res.message = "Loaded preset '" + res.presetName + "'";
             return res;
         }
@@ -178,6 +519,7 @@ PatchTranslator::TranslationResult PatchTranslator::importNativeH16(
 
     if (appliedCount > 0) {
         res.success = true;
+        res.extractedCount = 1;
         res.message = "Loaded " + juce::String(appliedCount) + " parameters from '" + res.presetName + "'";
     } else {
         res.message = "No valid HyperION16 parameter tree found in " + file.getFileName();
@@ -187,7 +529,8 @@ PatchTranslator::TranslationResult PatchTranslator::importNativeH16(
 
 PatchTranslator::TranslationResult PatchTranslator::importUheH2P(
     const juce::File& file,
-    juce::AudioProcessorValueTreeState& apvts)
+    juce::AudioProcessorValueTreeState& apvts,
+    PatchMetadata* outMeta)
 {
     TranslationResult res;
     res.sourceFormat = "u-he H2P (.h2p)";
@@ -202,9 +545,10 @@ PatchTranslator::TranslationResult PatchTranslator::importUheH2P(
 
     FactoryPresetBank::resetToDefaults(apvts);
 
-    // Default u-he style character: Diva Circuit + Jupiter LP24 unless overridden
     int detectedBank = 4; // Diva Circuit
     int detectedFilter = 0; // Jupiter LP 24dB
+    juce::String detectedTag = "Diva";
+    juce::String detectedAuthor = "u-he Import";
     int mappedCount = 0;
 
     auto normFromUheVal = [](float v) noexcept -> float {
@@ -229,16 +573,21 @@ PatchTranslator::TranslationResult PatchTranslator::importUheH2P(
             if (lower.contains("jupiter")) {
                 detectedBank = 1;
                 detectedFilter = 0;
+                detectedTag = "Jupiter-8";
             } else if (lower.contains("oberheim") || lower.contains("sem")) {
                 detectedBank = 2;
                 detectedFilter = 2;
+                detectedTag = "Oberheim";
             } else if (lower.contains("prophet") || lower.contains("sequential")) {
                 detectedBank = 2;
                 detectedFilter = 0;
+                detectedTag = "Sequential";
             } else if (lower.contains("virus")) {
                 detectedBank = 0;
+                detectedTag = "Virus TI";
             } else if (lower.contains("peak")) {
                 detectedBank = 3;
+                detectedTag = "Novation Peak";
             }
             continue;
         }
@@ -256,11 +605,16 @@ PatchTranslator::TranslationResult PatchTranslator::importUheH2P(
                 res.presetName = cleaned;
             continue;
         }
+        if (key == "author") {
+            const juce::String cleaned = valStr.unquoted().trim();
+            if (cleaned.isNotEmpty())
+                detectedAuthor = cleaned;
+            continue;
+        }
 
         const float rawVal = valStr.getFloatValue();
         const float normVal = normFromUheVal(rawVal);
 
-        // Oscillator & Unison mappings
         if (key == "detune" || key == "unison_detune" || key == "osc_detune") {
             setParamNormalized(apvts, "unisonDetune", normVal);
             ++mappedCount;
@@ -279,9 +633,7 @@ PatchTranslator::TranslationResult PatchTranslator::importUheH2P(
         } else if (key == "wavepos" || key == "wavetable" || key == "shape") {
             setParamNormalized(apvts, "wavePos", normVal);
             ++mappedCount;
-        }
-        // Filter mappings
-        else if (key == "cut" || key == "cutoff" || key == "vcf_cutoff" || key == "f1cutoff") {
+        } else if (key == "cut" || key == "cutoff" || key == "vcf_cutoff" || key == "f1cutoff") {
             if (rawVal > 127.0f)
                 setParamPlain(apvts, "filter1Cutoff", std::clamp(rawVal, 20.0f, 18000.0f));
             else
@@ -298,9 +650,7 @@ PatchTranslator::TranslationResult PatchTranslator::importUheH2P(
                                                   : std::clamp(normVal, -1.0f, 1.0f);
             setParamPlain(apvts, "filter1EnvAmt", bipolar);
             ++mappedCount;
-        }
-        // Envelopes
-        else if (key == "atk" || key == "attack" || key == "env1_a") {
+        } else if (key == "atk" || key == "attack" || key == "env1_a") {
             setParamNormalized(apvts, "env1A", normVal);
             ++mappedCount;
         } else if (key == "dec" || key == "decay" || key == "env1_d") {
@@ -312,9 +662,7 @@ PatchTranslator::TranslationResult PatchTranslator::importUheH2P(
         } else if (key == "rel" || key == "release" || key == "env1_r") {
             setParamNormalized(apvts, "env1R", normVal);
             ++mappedCount;
-        }
-        // Phase 6C Master FX: Phaser, Chorus, Delay, Reverb, Glue Compressor & Limiter
-        else if (key == "phasermix" || key == "phsmix" || key == "phaser" || key == "phaser_mix" || key == "phaserwet") {
+        } else if (key == "phasermix" || key == "phsmix" || key == "phaser" || key == "phaser_mix" || key == "phaserwet") {
             setParamNormalized(apvts, "phaserMix", normVal);
             ++mappedCount;
         } else if (key == "phaserrate" || key == "phsrate" || key == "phaser_rate") {
@@ -392,7 +740,16 @@ PatchTranslator::TranslationResult PatchTranslator::importUheH2P(
     setParamPlain(apvts, "osc1Bank", static_cast<float>(detectedBank));
     setParamPlain(apvts, "filter1Model", static_cast<float>(detectedFilter));
 
+    if (outMeta != nullptr) {
+        outMeta->name     = res.presetName;
+        outMeta->category = inferCategoryFromName(res.presetName);
+        outMeta->author   = detectedAuthor;
+        outMeta->tags.addIfNotAlreadyThere(detectedTag);
+        outMeta->tags.addIfNotAlreadyThere("H2P Import");
+    }
+
     res.success = true;
+    res.extractedCount = 1;
     res.message = "Translated .h2p patch '" + res.presetName + "' (" + juce::String(mappedCount) + " mapped parameters)";
     return res;
 }
@@ -402,7 +759,8 @@ PatchTranslator::TranslationResult PatchTranslator::importSysExBytes(
     size_t numBytes,
     const juce::String& fallbackName,
     const juce::String& formatLabel,
-    juce::AudioProcessorValueTreeState& apvts)
+    juce::AudioProcessorValueTreeState& apvts,
+    PatchMetadata* outMeta)
 {
     TranslationResult res;
     res.sourceFormat = formatLabel;
@@ -413,7 +771,6 @@ PatchTranslator::TranslationResult PatchTranslator::importSysExBytes(
         return res;
     }
 
-    // Locate 0xF0 start and 0xF7 end if present
     size_t start = 0;
     while (start < numBytes && data[start] != 0xF0)
         ++start;
@@ -436,46 +793,72 @@ PatchTranslator::TranslationResult PatchTranslator::importSysExBytes(
 
     FactoryPresetBank::resetToDefaults(apvts);
 
-    // Identify hardware manufacturer ID
     int targetBank = 0; // Default Virus TI
     int targetFilter = 0;
     juce::String synthFamily = "Hardware Synth";
+    juce::String synthTag = "SysEx";
 
     if (payloadLen >= 3 && payload[0] == 0x00 && payload[1] == 0x20 && payload[2] == 0x33) {
-        targetBank = 0; // Access Virus TI
+        targetBank = 0;
         synthFamily = "Access Virus";
+        synthTag = "Virus TI";
     } else if (payload[0] == 0x41) {
-        targetBank = 1; // Roland Jupiter / JX
+        targetBank = 1;
         synthFamily = "Roland";
+        synthTag = "Jupiter-8";
     } else if (payload[0] == 0x01) {
-        targetBank = 2; // Sequential Prophet
+        targetBank = 2;
         synthFamily = "Sequential";
+        synthTag = "Sequential";
     } else if (payload[0] == 0x10) {
-        targetBank = 2; // Oberheim
+        targetBank = 2;
         targetFilter = 2;
         synthFamily = "Oberheim";
+        synthTag = "Oberheim";
     } else if (payloadLen >= 3 && payload[0] == 0x00 && payload[1] == 0x20 && payload[2] == 0x29) {
-        targetBank = 3; // Novation Peak / Nova
+        targetBank = 3;
         synthFamily = "Novation";
+        synthTag = "Novation Peak";
     }
 
     setParamPlain(apvts, "osc1Bank", static_cast<float>(targetBank));
     setParamPlain(apvts, "filter1Model", static_cast<float>(targetFilter));
 
-    // Scan tail or header for an embedded 8..16 char ASCII patch name
+    // Scan for an embedded readable ASCII patch name (prefer alphanumeric runs)
     juce::String bestAscii;
+    int bestScore = -1;
     juce::String currentRun;
-    for (size_t i = 3; i < payloadLen; ++i) {
+
+    auto scoreCandidate = [](const juce::String& cand) -> int {
+        const juce::String trimmed = cand.trim();
+        const int len = trimmed.length();
+        if (len < 4 || len > 24)
+            return -1;
+        int alphaNum = 0;
+        for (int i = 0; i < len; ++i) {
+            const auto ch = trimmed[i];
+            if (juce::CharacterFunctions::isLetterOrDigit(ch))
+                ++alphaNum;
+        }
+        if (alphaNum < 3)
+            return -1;
+        return alphaNum * 4 + len;
+    };
+
+    for (size_t i = 6; i < payloadLen; ++i) {
         const uint8_t b = payload[i];
         if (b >= 32 && b <= 126) {
             currentRun += static_cast<char>(b);
         } else {
-            if (currentRun.trim().length() >= 5 && currentRun.trim().length() <= 24)
+            const int sc = scoreCandidate(currentRun);
+            if (sc >= bestScore) {
+                bestScore = sc;
                 bestAscii = currentRun.trim();
+            }
             currentRun.clear();
         }
     }
-    if (currentRun.trim().length() >= 5 && currentRun.trim().length() <= 24)
+    if (scoreCandidate(currentRun) >= bestScore)
         bestAscii = currentRun.trim();
 
     if (bestAscii.isNotEmpty())
@@ -502,7 +885,6 @@ PatchTranslator::TranslationResult PatchTranslator::importSysExBytes(
         setParamNormalized(apvts, "env1S",         byteNorm(bodyOffset + 10, 0.78f));
         setParamNormalized(apvts, "env1R",         byteNorm(bodyOffset + 11, 0.32f) * 0.65f);
 
-        // Phase 6C Master FX & Dynamics mappings from SysEx FX block
         setParamNormalized(apvts, "phaserMix",     byteNorm(bodyOffset + 12, 0.0f) * 0.65f);
         setParamNormalized(apvts, "chorusMix",     byteNorm(bodyOffset + 13, 0.32f) * 0.75f);
         setParamNormalized(apvts, "delayMix",      byteNorm(bodyOffset + 14, 0.20f) * 0.65f);
@@ -513,7 +895,16 @@ PatchTranslator::TranslationResult PatchTranslator::importSysExBytes(
         setParamPlain(apvts, "glueThresh", -4.0f - glueNorm * 16.0f);
     }
 
+    if (outMeta != nullptr) {
+        outMeta->name     = res.presetName;
+        outMeta->category = inferCategoryFromName(res.presetName);
+        outMeta->author   = synthFamily + " Import";
+        outMeta->tags.addIfNotAlreadyThere(synthTag);
+        outMeta->tags.addIfNotAlreadyThere("SysEx");
+    }
+
     res.success = true;
+    res.extractedCount = 1;
     res.message = "Imported " + synthFamily + " SysEx patch '" + res.presetName + "'";
     return res;
 }
@@ -557,7 +948,7 @@ PatchTranslator::TranslationResult PatchTranslator::importMidiFile(
         return res;
     }
 
-    // First look for embedded SysEx patch dump messages
+    // Look for embedded SysEx patch dump messages
     for (int t = 0; t < midiFile.getNumTracks(); ++t) {
         if (const auto* track = midiFile.getTrack(t)) {
             for (int i = 0; i < track->getNumEvents(); ++i) {
@@ -604,6 +995,7 @@ PatchTranslator::TranslationResult PatchTranslator::importMidiFile(
 
     if (ccMapped > 0) {
         res.success = true;
+        res.extractedCount = 1;
         res.message = "Imported MIDI CC snapshot '" + res.presetName + "' (" + juce::String(ccMapped) + " CCs)";
     } else {
         res.message = "No SysEx patch dump or synth CCs found in " + file.getFileName();

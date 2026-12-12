@@ -5,6 +5,7 @@
 #include "UI/CyberThemeEngine.h"
 #include "UI/CyberLookAndFeel.h"
 #include "UI/CyberVisualizers.h"
+#include "UI/PresetBrowserView.h"
 
 class HyperION16AudioProcessorEditor : public juce::AudioProcessorEditor,
                                        private juce::Timer {
@@ -17,7 +18,9 @@ public:
 
 private:
     void timerCallback() override;
-    void setMatrixOverlayVisible(bool showMatrix);
+    enum class ActiveView { SignalFlow = 0, ModMatrix = 1, PresetBrowser = 2 };
+    void setActiveView(ActiveView newView);
+    void refreshPresetMenu();
     void setSelectedLfoTab(int lfoIndex);
     void setModFxTab(int tabIndex);
     void setTimeFxTab(int tabIndex);
@@ -41,7 +44,9 @@ private:
     Redtails::UI::EnvLfoVisualizer      envLfoScope;
     Redtails::UI::StereoLevelMeter      stereoMeter;
 
+    ActiveView activeView = ActiveView::SignalFlow;
     bool showingMatrixOverlay = false;
+    std::vector<Redtails::Synth::PresetManager::PresetEntry> topBarPresets;
     int  selectedLfoTab = 0;
     int  modFxTab = 0;  // 0 = CHORUS, 1 = PHASER
     int  timeFxTab = 0; // 0 = DELAY,  1 = REVERB
@@ -61,6 +66,8 @@ private:
     // =====================================================================
     juce::TextButton synthViewBtn  { "SIGNAL FLOW" };
     juce::TextButton matrixViewBtn { "MOD MATRIX (16)" };
+    juce::TextButton presetViewBtn { "PRESETS" };
+    Redtails::UI::PresetBrowserView presetBrowser;
 
     juce::ComboBox     themeBox;
     juce::Label        themeLabel;

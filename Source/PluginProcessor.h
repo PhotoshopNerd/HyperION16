@@ -17,6 +17,7 @@
 #include "Synth/MasterDynamicsStage.h"
 #include "Synth/PatchTranslator.h"
 #include "Synth/FactoryPresetBank.h"
+#include "Synth/PresetManager.h"
 
 class HyperION16AudioProcessor : public juce::AudioProcessor {
 public:
@@ -138,7 +139,7 @@ public:
     double getTailLengthSeconds() const override { return 4.0; }
 
     // DAW Host Program / Factory Preset Interface
-    int getNumPrograms() override { return factoryPresets.getNumPresets(); }
+    int getNumPrograms() override { return presetManager.getFactoryBank().getNumPresets(); }
     int getCurrentProgram() override { return currentProgramIndex.load(std::memory_order_relaxed); }
     void setCurrentProgram(int index) override;
     const juce::String getProgramName(int index) override;
@@ -155,13 +156,34 @@ public:
         return lastCustomWavPath;
     }
 
-    // Factory Preset & External Patch Translation (.h16 / .h2p / .syx / .mid) API
-    const Redtails::Synth::FactoryPresetBank& getFactoryPresetBank() const noexcept { return factoryPresets; }
+    // Preset Manager, Bank & External Patch Translation (.h16 / .h2p / .syx / .mid) API
+    Redtails::Synth::PresetManager& getPresetManager() noexcept { return presetManager; }
+    const Redtails::Synth::PresetManager& getPresetManager() const noexcept { return presetManager; }
+    const Redtails::Synth::FactoryPresetBank& getFactoryPresetBank() const noexcept { return presetManager.getFactoryBank(); }
+
     juce::String getActivePresetName() const {
         const juce::SpinLock::ScopedLockType lock(stateStringLock);
         return activePresetName;
     }
+    juce::String getActivePresetId() const {
+        const juce::SpinLock::ScopedLockType lock(stateStringLock);
+        return activePresetId;
+    }
+    juce::String getActiveBankName() const {
+        const juce::SpinLock::ScopedLockType lock(stateStringLock);
+        return activeBankName;
+    }
+
     void loadFactoryPreset(int index);
+    bool loadPresetById(const juce::String& id);
+    bool stepActivePreset(int delta, const Redtails::Synth::PresetManager::FilterQuery& filter = {});
+
+    Redtails::Synth::PresetManager::ImportReport importPatchFileToBank(
+        const juce::File& file, const juce::String& targetBankOverride = {});
+    Redtails::Synth::PresetManager::ImportReport batchImportPatchFilesToBank(
+        const juce::Array<juce::File>& files, const juce::String& targetBankName = {});
+
+    // Legacy compatibility wrappers (routed through PresetManager)
     Redtails::Synth::PatchTranslator::TranslationResult importExternalPatchFile(const juce::File& file);
     bool saveNativePresetFile(const juce::File& file, const juce::String& presetName);
     Redtails::Synth::PatchTranslator::BatchResult batchConvertPatchFiles(
@@ -185,7 +207,7 @@ private:
 
     Redtails::Synth::WavetableBank wavetableBank;
     Redtails::Synth::AnalogDriftEngine driftEngine;
-    Redtails::Synth::FactoryPresetBank factoryPresets;
+    Redtails::Synth::PresetManager presetManager;
     juce::Synthesiser synth;
 
     SingleSuite::FX::PhaserEngine phaserEngine;
@@ -202,6 +224,8 @@ private:
     mutable juce::SpinLock stateStringLock;
     juce::String lastCustomWavPath;
     juce::String activePresetName { "TI Cyber HyperSaw" };
+    juce::String activePresetId   { "factory::0" };
+    juce::String activeBankName   { "Factory" };
     std::atomic<int> currentProgramIndex { 0 };
 
     std::atomic<double> hostBpm         { 120.0 };

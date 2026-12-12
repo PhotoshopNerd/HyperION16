@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(HyperION16 VERSION 0.6.0)
+project(HyperION16 VERSION 0.7.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -41,6 +41,7 @@ target_sources(HyperION16 PRIVATE
     Source/Synth/WavetableBank.cpp
     Source/Synth/RawWavLoader.cpp
     Source/Synth/PatchTranslator.cpp
+    Source/Synth/PresetManager.cpp
 )
 
 target_compile_definitions(HyperION16
@@ -61,9 +62,4 @@ target_link_libraries(HyperION16
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags
-)
-
-target_compile_options(HyperION16 PRIVATE
-    $<$<AND:$<CXX_COMPILER_ID:MSVC>,$<CONFIG:Release>>:/O2 /Oi /Ot /fp:fast>
-    $<$<AND:$<OR:$<CXX_COMPILER_ID:Clang>,$<CXX_COMPILER_ID:AppleClang>,$<CXX_COMPILER_ID:GNU>>,$<CONFIG:Release>>:-O3 -fno-math-errno -fno-trapping-math -fno-signed-zeros -freciprocal-math>
 )
