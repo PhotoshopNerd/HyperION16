@@ -181,7 +181,7 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
     osc3WaveBox.addItemList(defaultWaveItems, 1);
 
     setupCombo(unisonBox, unisonLabel, "UNISON");
-    unisonBox.addItemList({ "1 Voice", "3 Voices", "5 Voices", "7 HyperSaw" }, 1);
+    unisonBox.addItemList({ "1 Voice", "3 Voices", "5 Voices", "7 SuperSaw", "9 HyperSaw" }, 1);
 
     setupCombo(subShapeBox, subShapeLabel, "SUB SHAPE");
     subShapeBox.addItemList({ "Sine", "Triangle", "Pulse" }, 1);

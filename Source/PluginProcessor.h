@@ -35,6 +35,7 @@ public:
         std::atomic<float>* unisonVoices  = nullptr;
         std::atomic<float>* unisonDetune  = nullptr;
         std::atomic<float>* unisonSpread  = nullptr;
+        std::atomic<float>* unisonMix     = nullptr;
 
         std::atomic<float>* osc2Wave      = nullptr;
         std::atomic<float>* osc2Mix       = nullptr;
