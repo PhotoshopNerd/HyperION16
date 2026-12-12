@@ -830,7 +830,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
             juce::NormalisableRange<float>(-1.0f, 1.0f, 0.001f), kDefaultSlots[s].amt));
     }
 
-    // Master FX & Output
+    // Master FX & Output (Step 3: stronger default mix levels for Chorus, Delay & Reverb)
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "phaserMix", "Phaser Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.0f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
@@ -841,21 +841,21 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
         "phaserFeedback", "Phaser Feedback", juce::NormalisableRange<float>(0.0f, 0.88f, 0.001f), 0.40f));
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        "chorusMix", "Chorus Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.35f));
+        "chorusMix", "Chorus Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.50f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "chorusRate", "Chorus Rate", juce::NormalisableRange<float>(0.05f, 5.0f, 0.01f, 0.45f), 0.65f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "chorusDepth", "Chorus Depth", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.55f));
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        "delayMix", "Delay Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.20f));
+        "delayMix", "Delay Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.35f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "delayTime", "Delay Time", juce::NormalisableRange<float>(40.0f, 1200.0f, 1.0f, 0.45f), 380.0f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "delayFeedback", "Delay Feedback", juce::NormalisableRange<float>(0.0f, 0.90f, 0.001f), 0.38f));
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        "reverbMix", "Reverb Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.22f));
+        "reverbMix", "Reverb Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.42f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "reverbDecay", "Reverb Decay", juce::NormalisableRange<float>(0.3f, 12.0f, 0.01f, 0.45f), 2.4f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
@@ -866,10 +866,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "masterGain", "Master Gain", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.80f));
 
+    // Step 3: Slightly gentler glue threshold & ratio so dry peaks don't over-clamp wet tails
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        "glueThresh", "Glue Threshold", juce::NormalisableRange<float>(-30.0f, 0.0f, 0.1f), -10.0f));
+        "glueThresh", "Glue Threshold", juce::NormalisableRange<float>(-30.0f, 0.0f, 0.1f), -6.0f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        "glueRatio", "Glue Ratio", juce::NormalisableRange<float>(1.5f, 10.0f, 0.1f), 3.0f));
+        "glueRatio", "Glue Ratio", juce::NormalisableRange<float>(1.5f, 10.0f, 0.1f), 2.0f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "glueMakeup", "Glue Makeup", juce::NormalisableRange<float>(0.0f, 12.0f, 0.1f), 1.5f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
