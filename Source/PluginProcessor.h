@@ -14,6 +14,8 @@
 #include "Synth/TempoSyncLFO.h"
 #include "Synth/PolyModMatrix.h"
 #include "Synth/MasterDynamicsStage.h"
+#include "Synth/PatchTranslator.h"
+#include "Synth/FactoryPresetBank.h"
 
 class HyperION16AudioProcessor : public juce::AudioProcessor {
 public:
@@ -35,10 +37,11 @@ public:
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 4.0; }
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram(int) override {}
-    const juce::String getProgramName(int) override { return "Init"; }
+    // DAW Host Program / Factory Preset Interface
+    int getNumPrograms() override { return factoryPresets.getNumPresets(); }
+    int getCurrentProgram() override { return currentProgramIndex; }
+    void setCurrentProgram(int index) override;
+    const juce::String getProgramName(int index) override;
     void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock& destData) override;
@@ -48,6 +51,15 @@ public:
     Redtails::Synth::RawWavLoader::LoadResult loadCustomWavFile(const juce::File& file);
     const Redtails::Synth::WavetableBank& getWavetableBank() const noexcept { return wavetableBank; }
     juce::String getLastLoadedWavPath() const { return lastCustomWavPath; }
+
+    // Factory Preset & External Patch Translation (.h16 / .h2p / .syx / .mid) API
+    const Redtails::Synth::FactoryPresetBank& getFactoryPresetBank() const noexcept { return factoryPresets; }
+    juce::String getActivePresetName() const { return activePresetName; }
+    void loadFactoryPreset(int index);
+    Redtails::Synth::PatchTranslator::TranslationResult importExternalPatchFile(const juce::File& file);
+    bool saveNativePresetFile(const juce::File& file, const juce::String& presetName);
+    Redtails::Synth::PatchTranslator::BatchResult batchConvertPatchFiles(
+        const juce::Array<juce::File>& files, const juce::File& outputDir);
 
     // Real-time host, MIDI & output metering telemetry
     double getCurrentHostBpm()   const noexcept { return hostBpm.load(std::memory_order_relaxed); }
@@ -63,6 +75,7 @@ public:
 private:
     Redtails::Synth::WavetableBank wavetableBank;
     Redtails::Synth::AnalogDriftEngine driftEngine;
+    Redtails::Synth::FactoryPresetBank factoryPresets;
     juce::Synthesiser synth;
 
     SingleSuite::FX::PhaserEngine phaserEngine;
@@ -72,6 +85,8 @@ private:
     Redtails::Synth::MasterDynamicsStage masterDynamics;
 
     juce::String lastCustomWavPath;
+    juce::String activePresetName { "TI Cyber HyperSaw" };
+    int currentProgramIndex = 0;
 
     std::atomic<double> hostBpm         { 120.0 };
     std::atomic<float>  modWheelValue   { 0.0f };

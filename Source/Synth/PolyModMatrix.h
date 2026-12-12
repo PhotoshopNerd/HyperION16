@@ -56,7 +56,10 @@ enum class ModDest : int {
     LFO2Rate = 17,      // +/- 3.0 octaves
     ChorusMix = 18,     // +/- 1.0 normalized
     DelayMix = 19,      // +/- 1.0 normalized
-    NumDests = 20
+    PhaserMix = 20,     // +/- 1.0 normalized
+    ReverbMix = 21,     // +/- 1.0 normalized
+    MasterGain = 22,    // +/- 1.0 normalized
+    NumDests = 23
 };
 
 struct ModSlot {

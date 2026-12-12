@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(HyperION16 VERSION 0.4.1)
+project(HyperION16 VERSION 0.6.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -40,6 +40,7 @@ target_sources(HyperION16 PRIVATE
     Source/PluginEditor.cpp
     Source/Synth/WavetableBank.cpp
     Source/Synth/RawWavLoader.cpp
+    Source/Synth/PatchTranslator.cpp
 )
 
 target_compile_definitions(HyperION16

@@ -12,13 +12,64 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
     setLookAndFeel(&lookAndFeel);
 
     // =====================================================================
-    // TOP HEADER BAR (View Toggle, 5-Theme Selector & Animate 1/2 Macros)
+    // TOP HEADER BAR (View Toggle, Preset Browser, Theme + Auto-Sync, Animate 1/2)
     // =====================================================================
     synthViewBtn.onClick  = [this] { setMatrixOverlayVisible(false); };
     matrixViewBtn.onClick = [this] { setMatrixOverlayVisible(true); };
     addAndMakeVisible(synthViewBtn);
     addAndMakeVisible(matrixViewBtn);
 
+    // Factory Preset & External Patch Translator Browser
+    prevPresetBtn.onClick = [this] {
+        const int count = audioProcessor.getFactoryPresetBank().getNumPresets();
+        if (count > 0) {
+            const int prevIdx = (audioProcessor.getCurrentProgram() - 1 + count) % count;
+            audioProcessor.loadFactoryPreset(prevIdx);
+            presetBox.setSelectedId(prevIdx + 1, juce::dontSendNotification);
+            wave3DScope.setStatusBanner("PRESET: " + audioProcessor.getActivePresetName());
+        }
+    };
+    nextPresetBtn.onClick = [this] {
+        const int count = audioProcessor.getFactoryPresetBank().getNumPresets();
+        if (count > 0) {
+            const int nextIdx = (audioProcessor.getCurrentProgram() + 1) % count;
+            audioProcessor.loadFactoryPreset(nextIdx);
+            presetBox.setSelectedId(nextIdx + 1, juce::dontSendNotification);
+            wave3DScope.setStatusBanner("PRESET: " + audioProcessor.getActivePresetName());
+        }
+    };
+    addAndMakeVisible(prevPresetBtn);
+    addAndMakeVisible(nextPresetBtn);
+
+    const auto presetNames = audioProcessor.getFactoryPresetBank().getAllPresetNames();
+    presetBox.addItemList(presetNames, 1);
+    presetBox.setTextWhenNothingSelected(audioProcessor.getActivePresetName());
+    presetBox.onChange = [this] {
+        const int selId = presetBox.getSelectedId();
+        if (selId > 0) {
+            audioProcessor.loadFactoryPreset(selId - 1);
+            wave3DScope.setStatusBanner("PRESET: " + audioProcessor.getActivePresetName());
+        }
+    };
+    addAndMakeVisible(presetBox);
+
+    const int initProg = audioProcessor.getCurrentProgram();
+    if (initProg >= 0 && initProg < presetNames.size()
+        && presetNames[initProg] == audioProcessor.getActivePresetName()) {
+        presetBox.setSelectedId(initProg + 1, juce::dontSendNotification);
+    } else {
+        presetBox.setText(audioProcessor.getActivePresetName(), juce::dontSendNotification);
+    }
+
+    importPatchBtn.onClick = [this] { openImportPatchChooser(); };
+    savePresetBtn.onClick  = [this] { openSavePresetChooser(); };
+    batchPatchBtn.onClick  = [this] { openBatchConvertChooser(); };
+    savePresetBtn.getProperties().set("secondaryAccent", true);
+    addAndMakeVisible(importPatchBtn);
+    addAndMakeVisible(savePresetBtn);
+    addAndMakeVisible(batchPatchBtn);
+
+    // 5-Theme Selector + Auto-Sync Toggle
     themeBox.addItemList({ "TI Polar", "Virus Indigo", "Solar Flare", "Acid Matrix", "Chroma Flow" }, 1);
     themeBox.onChange = [this] {
         const int idx = std::clamp(themeBox.getSelectedId() - 1, 0, 4);
@@ -29,11 +80,22 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
     addAndMakeVisible(themeBox);
     themeAtt = std::make_unique<ComboAtt>(audioProcessor.apvts, "uiTheme", themeBox);
 
-    themeLabel.setText("COLOR THEME", juce::dontSendNotification);
-    themeLabel.setFont(juce::FontOptions(9.0f, juce::Font::bold));
+    themeLabel.setText("THEME", juce::dontSendNotification);
+    themeLabel.setFont(juce::FontOptions(8.5f, juce::Font::bold));
     themeLabel.setJustificationType(juce::Justification::centredLeft);
     addAndMakeVisible(themeLabel);
 
+    autoThemeToggle.setButtonText("AUTO");
+    autoThemeToggle.onClick = [this] {
+        if (autoThemeToggle.getToggleState()) {
+            const int bankIdx = static_cast<int>(audioProcessor.apvts.getRawParameterValue("osc1Bank")->load());
+            syncThemeToSelectedBank(bankIdx);
+        }
+    };
+    addAndMakeVisible(autoThemeToggle);
+    autoThemeAtt = std::make_unique<ButtonAtt>(audioProcessor.apvts, "autoTheme", autoThemeToggle);
+
+    // Dual Animate 1 & 2 Performance Macros
     auto setupAnimate = [this](juce::Slider& s, juce::Label& l, const juce::String& text, bool secondary) {
         s.setSliderStyle(juce::Slider::LinearHorizontal);
         s.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
@@ -41,7 +103,7 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
         addAndMakeVisible(s);
 
         l.setText(text, juce::dontSendNotification);
-        l.setFont(juce::FontOptions(9.5f, juce::Font::bold));
+        l.setFont(juce::FontOptions(9.0f, juce::Font::bold));
         l.setJustificationType(juce::Justification::centred);
         addAndMakeVisible(l);
     };
@@ -63,6 +125,14 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
                 if (res.success)
                     refreshWaveformMenu();
                 break;
+            } else if (f.hasFileExtension("h16;h2p;syx;mid;midi")) {
+                const auto res = audioProcessor.importExternalPatchFile(f);
+                wave3DScope.setStatusBanner(res.message);
+                if (res.success) {
+                    presetBox.setText(audioProcessor.getActivePresetName(), juce::dontSendNotification);
+                    refreshWaveformMenu();
+                }
+                break;
             }
         }
     };
@@ -70,13 +140,17 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
     auto setupCombo = [this](juce::ComboBox& box, juce::Label& lbl, const juce::String& text) {
         addAndMakeVisible(box);
         lbl.setText(text, juce::dontSendNotification);
-        lbl.setFont(juce::FontOptions(9.0f, juce::Font::bold));
+        lbl.setFont(juce::FontOptions(8.5f, juce::Font::bold));
         addAndMakeVisible(lbl);
     };
 
     setupCombo(bankBox,   bankLabel,   "BANK");
     bankBox.addItemList({ "Virus TI", "Jupiter-8", "Sequential / OB", "Novation Peak", "Diva Circuit", "User Custom WAV" }, 1);
-    bankBox.onChange = [this] { refreshWaveformMenu(); };
+    bankBox.onChange = [this] {
+        refreshWaveformMenu();
+        const int bankIdx = std::clamp(bankBox.getSelectedId() - 1, 0, 5);
+        syncThemeToSelectedBank(bankIdx);
+    };
 
     setupCombo(waveBox,   waveLabel,   "WAVEFORM");
     waveBox.addItemList({ "Wave 1", "Wave 2", "Wave 3", "Wave 4" }, 1);
@@ -236,52 +310,71 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
     }
 
     // =====================================================================
-    // COLUMN 04: EXPANDED FX RACK, ANALOG DRIFT, MASTER DYNAMICS & METERS
+    // COLUMN 04: TABBED FX RACK, ANALOG DRIFT, MASTER DYNAMICS & METERS
     // =====================================================================
-    auto configureMasterKnob = [this](juce::Slider& s, juce::Label& l, const juce::String& text, bool secondary) {
-        configureKnob(s, l, text, secondary, 44, 11, 8.0f);
-    };
+    chorusTabBtn.onClick = [this] { setModFxTab(0); };
+    phaserTabBtn.onClick = [this] { setModFxTab(1); };
+    phaserTabBtn.getProperties().set("secondaryAccent", true);
+    addAndMakeVisible(chorusTabBtn);
+    addAndMakeVisible(phaserTabBtn);
 
-    // Sub-card 1: Phaser (secondaryAccent = false)
-    configureMasterKnob(phaserMixSlider,      phaserMixLabel,      "PHASER MIX", false);
-    configureMasterKnob(phaserRateSlider,     phaserRateLabel,     "RATE",       false);
-    configureMasterKnob(phaserDepthSlider,    phaserDepthLabel,    "SWEEP",      false);
-    configureMasterKnob(phaserFeedbackSlider, phaserFeedbackLabel, "FEEDBACK",   false);
+    delayTabBtn.onClick  = [this] { setTimeFxTab(0); };
+    reverbTabBtn.onClick = [this] { setTimeFxTab(1); };
+    reverbTabBtn.getProperties().set("secondaryAccent", true);
+    addAndMakeVisible(delayTabBtn);
+    addAndMakeVisible(reverbTabBtn);
 
-    // Sub-card 2: Chorus
-    configureMasterKnob(chorusMixSlider,   chorusMixLabel,   "CHORUS MIX",  false);
-    configureMasterKnob(chorusRateSlider,  chorusRateLabel,  "CHORUS RATE", false);
-    configureMasterKnob(chorusDepthSlider, chorusDepthLabel, "DEPTH",       false);
+    driftTabBtn.onClick = [this] { setDynFxTab(0); };
+    glueTabBtn.onClick  = [this] { setDynFxTab(1); };
+    glueTabBtn.getProperties().set("secondaryAccent", true);
+    addAndMakeVisible(driftTabBtn);
+    addAndMakeVisible(glueTabBtn);
 
-    // Sub-card 3: Delay
-    configureMasterKnob(delayMixSlider,      delayMixLabel,      "DELAY MIX", false);
-    configureMasterKnob(delayTimeSlider,     delayTimeLabel,     "TIME (MS)", false);
-    configureMasterKnob(delayFeedbackSlider, delayFeedbackLabel, "FEEDBACK",  false);
+    // Card 1: Chorus & Phaser
+    configureKnob(chorusMixSlider,   chorusMixLabel,   "MIX",   false);
+    configureKnob(chorusRateSlider,  chorusRateLabel,  "RATE",  false);
+    configureKnob(chorusDepthSlider, chorusDepthLabel, "DEPTH", false);
 
-    // Sub-card 4: Reverb (secondaryAccent = true)
-    configureMasterKnob(reverbMixSlider,   reverbMixLabel,   "REVERB MIX", true);
-    configureMasterKnob(reverbDecaySlider, reverbDecayLabel, "DECAY",      true);
-    configureMasterKnob(reverbSizeSlider,  reverbSizeLabel,  "SIZE",       true);
-    configureMasterKnob(reverbDampSlider,  reverbDampLabel,  "DAMPING",    true);
+    configureKnob(phaserMixSlider,      phaserMixLabel,      "MIX",      true);
+    configureKnob(phaserRateSlider,     phaserRateLabel,     "RATE",     true);
+    configureKnob(phaserDepthSlider,    phaserDepthLabel,    "SWEEP",    true);
+    configureKnob(phaserFeedbackSlider, phaserFeedbackLabel, "FEEDBACK", true);
 
-    // Sub-card 5: Analog & Master (2-row grid)
-    configureMasterKnob(vintageSlider,    vintageLabel,    "VINTAGE DRIFT", true);
-    configureMasterKnob(spreadSlider,     spreadLabel,     "VOICE SPREAD",  true);
-    configureMasterKnob(masterGainSlider, masterGainLabel, "MASTER GAIN",   false);
+    // Card 2: Delay & Reverb
+    configureKnob(delayMixSlider,      delayMixLabel,      "MIX",      false);
+    configureKnob(delayTimeSlider,     delayTimeLabel,     "TIME",     false);
+    configureKnob(delayFeedbackSlider, delayFeedbackLabel, "FEEDBACK", false);
 
-    configureMasterKnob(glueThreshSlider,     glueThreshLabel,     "GLUE THR", false);
-    configureMasterKnob(glueRatioSlider,      glueRatioLabel,      "RATIO",    false);
-    configureMasterKnob(glueMakeupSlider,     glueMakeupLabel,     "MAKEUP",   false);
-    configureMasterKnob(limiterCeilingSlider, limiterCeilingLabel, "CEILING",  false);
+    configureKnob(reverbMixSlider,   reverbMixLabel,   "MIX",     true);
+    configureKnob(reverbDecaySlider, reverbDecayLabel, "DECAY",   true);
+    configureKnob(reverbSizeSlider,  reverbSizeLabel,  "SIZE",    true);
+    configureKnob(reverbDampSlider,  reverbDampLabel,  "DAMPING", true);
+
+    // Card 3: Analog Drift & Mastering Glue / Limiter
+    configureKnob(vintageSlider, vintageLabel, "VINTAGE DRIFT", false);
+    configureKnob(spreadSlider,  spreadLabel,  "VOICE SPREAD",  false);
+
+    configureKnob(glueThreshSlider,     glueThreshLabel,     "GLUE THR", true);
+    configureKnob(glueRatioSlider,      glueRatioLabel,      "RATIO",    true);
+    configureKnob(glueMakeupSlider,     glueMakeupLabel,     "MAKEUP",   true);
+    configureKnob(limiterCeilingSlider, limiterCeilingLabel, "CEILING",  true);
+
+    // Card 4: Master Gain & Gain Reduction Readout
+    configureKnob(masterGainSlider, masterGainLabel, "MASTER GAIN", false);
+
+    grReadoutLabel.setText("GR: 0.0 dB", juce::dontSendNotification);
+    grReadoutLabel.setFont(juce::FontOptions(9.0f, juce::Font::bold));
+    grReadoutLabel.setJustificationType(juce::Justification::centred);
+    addAndMakeVisible(grReadoutLabel);
+
+    chorusMixAtt      = std::make_unique<SliderAtt>(audioProcessor.apvts, "chorusMix",      chorusMixSlider);
+    chorusRateAtt     = std::make_unique<SliderAtt>(audioProcessor.apvts, "chorusRate",     chorusRateSlider);
+    chorusDepthAtt    = std::make_unique<SliderAtt>(audioProcessor.apvts, "chorusDepth",    chorusDepthSlider);
 
     phaserMixAtt      = std::make_unique<SliderAtt>(audioProcessor.apvts, "phaserMix",      phaserMixSlider);
     phaserRateAtt     = std::make_unique<SliderAtt>(audioProcessor.apvts, "phaserRate",     phaserRateSlider);
     phaserDepthAtt    = std::make_unique<SliderAtt>(audioProcessor.apvts, "phaserDepth",    phaserDepthSlider);
     phaserFeedbackAtt = std::make_unique<SliderAtt>(audioProcessor.apvts, "phaserFeedback", phaserFeedbackSlider);
-
-    chorusMixAtt      = std::make_unique<SliderAtt>(audioProcessor.apvts, "chorusMix",      chorusMixSlider);
-    chorusRateAtt     = std::make_unique<SliderAtt>(audioProcessor.apvts, "chorusRate",     chorusRateSlider);
-    chorusDepthAtt    = std::make_unique<SliderAtt>(audioProcessor.apvts, "chorusDepth",    chorusDepthSlider);
 
     delayMixAtt       = std::make_unique<SliderAtt>(audioProcessor.apvts, "delayMix",       delayMixSlider);
     delayTimeAtt      = std::make_unique<SliderAtt>(audioProcessor.apvts, "delayTime",      delayTimeSlider);
@@ -294,17 +387,18 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
 
     vintageAtt        = std::make_unique<SliderAtt>(audioProcessor.apvts, "vintageDrift",   vintageSlider);
     spreadAtt         = std::make_unique<SliderAtt>(audioProcessor.apvts, "voiceSpread",    spreadSlider);
-    masterGainAtt     = std::make_unique<SliderAtt>(audioProcessor.apvts, "masterGain",     masterGainSlider);
 
     glueThreshAtt     = std::make_unique<SliderAtt>(audioProcessor.apvts, "glueThresh",     glueThreshSlider);
     glueRatioAtt      = std::make_unique<SliderAtt>(audioProcessor.apvts, "glueRatio",      glueRatioSlider);
     glueMakeupAtt     = std::make_unique<SliderAtt>(audioProcessor.apvts, "glueMakeup",     glueMakeupSlider);
     limiterCeilingAtt = std::make_unique<SliderAtt>(audioProcessor.apvts, "limiterCeiling", limiterCeilingSlider);
 
+    masterGainAtt     = std::make_unique<SliderAtt>(audioProcessor.apvts, "masterGain",     masterGainSlider);
+
     addAndMakeVisible(stereoMeter);
 
     // =====================================================================
-    // MODULATION MATRIX OVERLAY (16 SLOTS)
+    // MODULATION MATRIX OVERLAY (16 SLOTS — 23 DESTINATIONS)
     // =====================================================================
     const juce::StringArray modSrcNames {
         "Off", "Env 1 (Amp)", "Env 2 (Filter)", "Env 3 (Mod)",
@@ -318,7 +412,8 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
         "Unison Detune", "Osc 2 Mix", "Osc 3 Mix", "Sub Mix",
         "Filter 1 Cutoff", "Filter 1 Res", "Filter 1 Drive", "SEM Morph",
         "Filter 2 Cutoff", "Filter 2 Res", "Voice Spread",
-        "LFO 1 Rate", "LFO 2 Rate", "Chorus Mix", "Delay Mix"
+        "LFO 1 Rate", "LFO 2 Rate", "Chorus Mix", "Delay Mix",
+        "Phaser Mix", "Reverb Mix", "Master Gain"
     };
 
     for (int s = 0; s < 16; ++s) {
@@ -351,6 +446,9 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
 
     refreshWaveformMenu();
     setSelectedLfoTab(0);
+    setModFxTab(0);
+    setTimeFxTab(0);
+    setDynFxTab(0);
     setMatrixOverlayVisible(false);
 
     setSize(1340, 750);
@@ -369,17 +467,33 @@ void HyperION16AudioProcessorEditor::timerCallback() {
         lookAndFeel.syncColours();
     }
 
+    // Sync active preset display if changed by host automation / state restore
+    const auto activeName = audioProcessor.getActivePresetName();
+    if (activeName.isNotEmpty() && presetBox.getText() != activeName) {
+        const auto allNames = audioProcessor.getFactoryPresetBank().getAllPresetNames();
+        const int matchIdx = allNames.indexOf(activeName);
+        if (matchIdx >= 0)
+            presetBox.setSelectedId(matchIdx + 1, juce::dontSendNotification);
+        else
+            presetBox.setText(activeName, juce::dontSendNotification);
+    }
+
     // Update dual filter routing button highlights
     const int routing = static_cast<int>(audioProcessor.apvts.getRawParameterValue("filterRouting")->load());
     routeSerialBtn.setToggleState(routing == 0, juce::dontSendNotification);
     routeParallelBtn.setToggleState(routing == 1, juce::dontSendNotification);
     routeSplitBtn.setToggleState(routing == 2, juce::dontSendNotification);
 
-    // Update stereo peak meter & master gain reduction meter
+    // Update stereo peak meter & master gain reduction readout
     stereoMeter.setLevels(audioProcessor.getOutputPeakLeft(), audioProcessor.getOutputPeakRight());
 
-    const float rawGrDb = std::max(0.0f, audioProcessor.getGainReductionDb());
-    currentGainReductionDb = std::max(rawGrDb, currentGainReductionDb * 0.84f);
+    const float grDb = std::max(0.0f, audioProcessor.getGainReductionDb());
+    const auto pal = themeEngine.getCurrentPalette();
+    grReadoutLabel.setColour(juce::Label::textColourId, grDb > 0.25f ? pal.accentSecondary : pal.textMuted);
+    grReadoutLabel.setText(grDb > 0.05f
+        ? ("GR -" + juce::String(grDb, 1) + " dB")
+        : "GR 0.0 dB",
+        juce::dontSendNotification);
 
     repaint();
 }
@@ -452,34 +566,46 @@ void HyperION16AudioProcessorEditor::setMatrixOverlayVisible(bool showMatrix) {
         lfoRateLabels[idx].setVisible(isLfoVisible);
     }
 
-    // Column 04 (Expanded Master FX Rack & Dynamics)
-    phaserMixSlider.setVisible(showMain);      phaserMixLabel.setVisible(showMain);
-    phaserRateSlider.setVisible(showMain);     phaserRateLabel.setVisible(showMain);
-    phaserDepthSlider.setVisible(showMain);    phaserDepthLabel.setVisible(showMain);
-    phaserFeedbackSlider.setVisible(showMain); phaserFeedbackLabel.setVisible(showMain);
+    // Column 04 (Tabbed Sub-Cards & Master Output)
+    chorusTabBtn.setVisible(showMain);
+    phaserTabBtn.setVisible(showMain);
+    delayTabBtn.setVisible(showMain);
+    reverbTabBtn.setVisible(showMain);
+    driftTabBtn.setVisible(showMain);
+    glueTabBtn.setVisible(showMain);
 
-    chorusMixSlider.setVisible(showMain);      chorusMixLabel.setVisible(showMain);
-    chorusRateSlider.setVisible(showMain);     chorusRateLabel.setVisible(showMain);
-    chorusDepthSlider.setVisible(showMain);    chorusDepthLabel.setVisible(showMain);
+    const bool showChorus = showMain && (modFxTab == 0);
+    const bool showPhaser = showMain && (modFxTab == 1);
+    chorusMixSlider.setVisible(showChorus);      chorusMixLabel.setVisible(showChorus);
+    chorusRateSlider.setVisible(showChorus);     chorusRateLabel.setVisible(showChorus);
+    chorusDepthSlider.setVisible(showChorus);    chorusDepthLabel.setVisible(showChorus);
+    phaserMixSlider.setVisible(showPhaser);      phaserMixLabel.setVisible(showPhaser);
+    phaserRateSlider.setVisible(showPhaser);     phaserRateLabel.setVisible(showPhaser);
+    phaserDepthSlider.setVisible(showPhaser);    phaserDepthLabel.setVisible(showPhaser);
+    phaserFeedbackSlider.setVisible(showPhaser); phaserFeedbackLabel.setVisible(showPhaser);
 
-    delayMixSlider.setVisible(showMain);       delayMixLabel.setVisible(showMain);
-    delayTimeSlider.setVisible(showMain);      delayTimeLabel.setVisible(showMain);
-    delayFeedbackSlider.setVisible(showMain);  delayFeedbackLabel.setVisible(showMain);
+    const bool showDelay  = showMain && (timeFxTab == 0);
+    const bool showReverb = showMain && (timeFxTab == 1);
+    delayMixSlider.setVisible(showDelay);        delayMixLabel.setVisible(showDelay);
+    delayTimeSlider.setVisible(showDelay);       delayTimeLabel.setVisible(showDelay);
+    delayFeedbackSlider.setVisible(showDelay);   delayFeedbackLabel.setVisible(showDelay);
+    reverbMixSlider.setVisible(showReverb);      reverbMixLabel.setVisible(showReverb);
+    reverbDecaySlider.setVisible(showReverb);    reverbDecayLabel.setVisible(showReverb);
+    reverbSizeSlider.setVisible(showReverb);     reverbSizeLabel.setVisible(showReverb);
+    reverbDampSlider.setVisible(showReverb);     reverbDampLabel.setVisible(showReverb);
 
-    reverbMixSlider.setVisible(showMain);      reverbMixLabel.setVisible(showMain);
-    reverbDecaySlider.setVisible(showMain);    reverbDecayLabel.setVisible(showMain);
-    reverbSizeSlider.setVisible(showMain);     reverbSizeLabel.setVisible(showMain);
-    reverbDampSlider.setVisible(showMain);     reverbDampLabel.setVisible(showMain);
+    const bool showDrift = showMain && (dynFxTab == 0);
+    const bool showGlue  = showMain && (dynFxTab == 1);
+    vintageSlider.setVisible(showDrift);         vintageLabel.setVisible(showDrift);
+    spreadSlider.setVisible(showDrift);          spreadLabel.setVisible(showDrift);
+    glueThreshSlider.setVisible(showGlue);       glueThreshLabel.setVisible(showGlue);
+    glueRatioSlider.setVisible(showGlue);        glueRatioLabel.setVisible(showGlue);
+    glueMakeupSlider.setVisible(showGlue);       glueMakeupLabel.setVisible(showGlue);
+    limiterCeilingSlider.setVisible(showGlue);   limiterCeilingLabel.setVisible(showGlue);
 
-    vintageSlider.setVisible(showMain);        vintageLabel.setVisible(showMain);
-    spreadSlider.setVisible(showMain);         spreadLabel.setVisible(showMain);
-    masterGainSlider.setVisible(showMain);     masterGainLabel.setVisible(showMain);
-
-    glueThreshSlider.setVisible(showMain);     glueThreshLabel.setVisible(showMain);
-    glueRatioSlider.setVisible(showMain);      glueRatioLabel.setVisible(showMain);
-    glueMakeupSlider.setVisible(showMain);     glueMakeupLabel.setVisible(showMain);
-    limiterCeilingSlider.setVisible(showMain); limiterCeilingLabel.setVisible(showMain);
-
+    masterGainSlider.setVisible(showMain);
+    masterGainLabel.setVisible(showMain);
+    grReadoutLabel.setVisible(showMain);
     stereoMeter.setVisible(showMain);
 
     // Matrix Overlay
@@ -511,19 +637,79 @@ void HyperION16AudioProcessorEditor::setSelectedLfoTab(int lfoIndex) {
     repaint();
 }
 
+void HyperION16AudioProcessorEditor::setModFxTab(int tabIndex) {
+    modFxTab = std::clamp(tabIndex, 0, 1);
+    chorusTabBtn.setToggleState(modFxTab == 0, juce::dontSendNotification);
+    phaserTabBtn.setToggleState(modFxTab == 1, juce::dontSendNotification);
+
+    const bool showChorus = (!showingMatrixOverlay) && (modFxTab == 0);
+    const bool showPhaser = (!showingMatrixOverlay) && (modFxTab == 1);
+
+    chorusMixSlider.setVisible(showChorus);      chorusMixLabel.setVisible(showChorus);
+    chorusRateSlider.setVisible(showChorus);     chorusRateLabel.setVisible(showChorus);
+    chorusDepthSlider.setVisible(showChorus);    chorusDepthLabel.setVisible(showChorus);
+
+    phaserMixSlider.setVisible(showPhaser);      phaserMixLabel.setVisible(showPhaser);
+    phaserRateSlider.setVisible(showPhaser);     phaserRateLabel.setVisible(showPhaser);
+    phaserDepthSlider.setVisible(showPhaser);    phaserDepthLabel.setVisible(showPhaser);
+    phaserFeedbackSlider.setVisible(showPhaser); phaserFeedbackLabel.setVisible(showPhaser);
+
+    resized();
+    repaint();
+}
+
+void HyperION16AudioProcessorEditor::setTimeFxTab(int tabIndex) {
+    timeFxTab = std::clamp(tabIndex, 0, 1);
+    delayTabBtn.setToggleState(timeFxTab == 0, juce::dontSendNotification);
+    reverbTabBtn.setToggleState(timeFxTab == 1, juce::dontSendNotification);
+
+    const bool showDelay  = (!showingMatrixOverlay) && (timeFxTab == 0);
+    const bool showReverb = (!showingMatrixOverlay) && (timeFxTab == 1);
+
+    delayMixSlider.setVisible(showDelay);        delayMixLabel.setVisible(showDelay);
+    delayTimeSlider.setVisible(showDelay);       delayTimeLabel.setVisible(showDelay);
+    delayFeedbackSlider.setVisible(showDelay);   delayFeedbackLabel.setVisible(showDelay);
+
+    reverbMixSlider.setVisible(showReverb);      reverbMixLabel.setVisible(showReverb);
+    reverbDecaySlider.setVisible(showReverb);    reverbDecayLabel.setVisible(showReverb);
+    reverbSizeSlider.setVisible(showReverb);     reverbSizeLabel.setVisible(showReverb);
+    reverbDampSlider.setVisible(showReverb);     reverbDampLabel.setVisible(showReverb);
+
+    resized();
+    repaint();
+}
+
+void HyperION16AudioProcessorEditor::setDynFxTab(int tabIndex) {
+    dynFxTab = std::clamp(tabIndex, 0, 1);
+    driftTabBtn.setToggleState(dynFxTab == 0, juce::dontSendNotification);
+    glueTabBtn.setToggleState(dynFxTab == 1, juce::dontSendNotification);
+
+    const bool showDrift = (!showingMatrixOverlay) && (dynFxTab == 0);
+    const bool showGlue  = (!showingMatrixOverlay) && (dynFxTab == 1);
+
+    vintageSlider.setVisible(showDrift);         vintageLabel.setVisible(showDrift);
+    spreadSlider.setVisible(showDrift);          spreadLabel.setVisible(showDrift);
+
+    glueThreshSlider.setVisible(showGlue);       glueThreshLabel.setVisible(showGlue);
+    glueRatioSlider.setVisible(showGlue);        glueRatioLabel.setVisible(showGlue);
+    glueMakeupSlider.setVisible(showGlue);       glueMakeupLabel.setVisible(showGlue);
+    limiterCeilingSlider.setVisible(showGlue);   limiterCeilingLabel.setVisible(showGlue);
+
+    resized();
+    repaint();
+}
+
 void HyperION16AudioProcessorEditor::configureKnob(juce::Slider& slider, juce::Label& label,
-                                                   const juce::String& text, bool secondaryAccent,
-                                                   int textBoxWidth, int textBoxHeight,
-                                                   float labelFontSize)
+                                                   const juce::String& text, bool secondaryAccent)
 {
     slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-    slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, textBoxWidth, textBoxHeight);
+    slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 46, 11);
     slider.getProperties().set("secondaryAccent", secondaryAccent);
     addAndMakeVisible(slider);
 
     label.setText(text, juce::dontSendNotification);
     label.setJustificationType(juce::Justification::centred);
-    label.setFont(juce::FontOptions(labelFontSize, juce::Font::bold));
+    label.setFont(juce::FontOptions(8.0f, juce::Font::bold));
     addAndMakeVisible(label);
 }
 
@@ -541,6 +727,27 @@ void HyperION16AudioProcessorEditor::refreshWaveformMenu() {
     waveBox.setSelectedId(safeIdx + 1, juce::dontSendNotification);
 }
 
+void HyperION16AudioProcessorEditor::syncThemeToSelectedBank(int bankIdx) {
+    if (audioProcessor.apvts.getRawParameterValue("autoTheme")->load() <= 0.5f)
+        return;
+
+    int targetTheme = 0;
+    switch (bankIdx) {
+        case 0: targetTheme = static_cast<int>(Redtails::UI::CyberThemeId::TIPolar);     break; // Virus TI
+        case 1: targetTheme = static_cast<int>(Redtails::UI::CyberThemeId::SolarFlare);  break; // Jupiter-8
+        case 2: targetTheme = static_cast<int>(Redtails::UI::CyberThemeId::VirusIndigo); break; // Sequential / OB
+        case 3: targetTheme = static_cast<int>(Redtails::UI::CyberThemeId::AcidMatrix);  break; // Novation Peak
+        case 4: targetTheme = static_cast<int>(Redtails::UI::CyberThemeId::SolarFlare);  break; // Diva Circuit
+        case 5: targetTheme = static_cast<int>(Redtails::UI::CyberThemeId::ChromaFlow);  break; // User Custom WAV
+        default: break;
+    }
+
+    if (auto* themeParam = audioProcessor.apvts.getParameter("uiTheme")) {
+        const float norm = themeParam->convertTo0to1(static_cast<float>(targetTheme));
+        themeParam->setValueNotifyingHost(norm);
+    }
+}
+
 void HyperION16AudioProcessorEditor::openWavFileChooser() {
     fileChooser = std::make_unique<juce::FileChooser>(
         "Select Raw Synth Single-Cycle or Multi-Frame WAV",
@@ -555,6 +762,74 @@ void HyperION16AudioProcessorEditor::openWavFileChooser() {
             wave3DScope.setStatusBanner(res.message);
             if (res.success)
                 refreshWaveformMenu();
+        }
+    });
+}
+
+void HyperION16AudioProcessorEditor::openImportPatchChooser() {
+    fileChooser = std::make_unique<juce::FileChooser>(
+        "Import HyperION16 / u-he / SysEx / MIDI Patch (.h16, .h2p, .syx, .mid)",
+        juce::File{},
+        "*.h16;*.h2p;*.syx;*.mid;*.midi;*.xml");
+
+    constexpr int chooserFlags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
+    fileChooser->launchAsync(chooserFlags, [this](const juce::FileChooser& chooser) {
+        const auto file = chooser.getResult();
+        if (file.existsAsFile()) {
+            const auto res = audioProcessor.importExternalPatchFile(file);
+            wave3DScope.setStatusBanner(res.message);
+            if (res.success) {
+                presetBox.setText(audioProcessor.getActivePresetName(), juce::dontSendNotification);
+                refreshWaveformMenu();
+                const int bankIdx = static_cast<int>(audioProcessor.apvts.getRawParameterValue("osc1Bank")->load());
+                syncThemeToSelectedBank(bankIdx);
+            }
+        }
+    });
+}
+
+void HyperION16AudioProcessorEditor::openSavePresetChooser() {
+    const juce::String defaultName = audioProcessor.getActivePresetName().isNotEmpty()
+        ? audioProcessor.getActivePresetName()
+        : "HyperION16_Patch";
+
+    fileChooser = std::make_unique<juce::FileChooser>(
+        "Save Native HyperION16 Preset (.h16)",
+        juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile(defaultName + ".h16"),
+        "*.h16");
+
+    constexpr int chooserFlags = juce::FileBrowserComponent::saveMode
+                               | juce::FileBrowserComponent::canSelectFiles
+                               | juce::FileBrowserComponent::warnAboutOverwriting;
+    fileChooser->launchAsync(chooserFlags, [this](const juce::FileChooser& chooser) {
+        const auto file = chooser.getResult();
+        if (file != juce::File{}) {
+            const juce::String name = file.getFileNameWithoutExtension();
+            if (audioProcessor.saveNativePresetFile(file, name)) {
+                presetBox.setText(audioProcessor.getActivePresetName(), juce::dontSendNotification);
+                wave3DScope.setStatusBanner("SAVED PRESET: " + name + ".h16");
+            } else {
+                wave3DScope.setStatusBanner("ERROR: Failed to save " + file.getFileName());
+            }
+        }
+    });
+}
+
+void HyperION16AudioProcessorEditor::openBatchConvertChooser() {
+    fileChooser = std::make_unique<juce::FileChooser>(
+        "Select Patch Files to Batch Convert to .h16 (.h2p, .syx, .mid, .h16)",
+        juce::File{},
+        "*.h2p;*.syx;*.mid;*.midi;*.h16");
+
+    constexpr int chooserFlags = juce::FileBrowserComponent::openMode
+                               | juce::FileBrowserComponent::canSelectFiles
+                               | juce::FileBrowserComponent::canSelectMultipleItems;
+    fileChooser->launchAsync(chooserFlags, [this](const juce::FileChooser& chooser) {
+        const auto files = chooser.getResults();
+        if (!files.isEmpty()) {
+            const auto outDir = files[0].getParentDirectory().getChildFile("HyperION16_Converted");
+            const auto batchRes = audioProcessor.batchConvertPatchFiles(files, outDir);
+            wave3DScope.setStatusBanner(batchRes.summary + " -> " + outDir.getFileName());
         }
     });
 }
@@ -581,27 +856,27 @@ void HyperION16AudioProcessorEditor::paint(juce::Graphics& g) {
     g.drawRoundedRectangle(headerArea, 6.0f, 1.0f);
 
     // HYPERION16 Glowing Title & Status Pill
-    auto titleBox = headerArea.reduced(12.0f, 5.0f).removeFromLeft(365.0f);
+    auto titleBox = headerArea.reduced(10.0f, 4.0f).removeFromLeft(288.0f);
     g.setColour(pal.accentPrimary.withAlpha(0.28f));
-    g.setFont(juce::FontOptions(23.0f, juce::Font::bold));
-    g.drawText("HYPERION16", titleBox.withTrimmedTop(0.0f).removeFromTop(24.0f).translated(1.0f, 1.0f), juce::Justification::centredLeft);
+    g.setFont(juce::FontOptions(21.0f, juce::Font::bold));
+    g.drawText("HYPERION16", titleBox.withTrimmedTop(0.0f).removeFromTop(22.0f).translated(1.0f, 1.0f), juce::Justification::centredLeft);
 
     g.setColour(pal.accentPrimary);
-    g.drawText("HYPERION16", titleBox.removeFromTop(24.0f), juce::Justification::centredLeft);
+    g.drawText("HYPERION16", titleBox.removeFromTop(22.0f), juce::Justification::centredLeft);
 
     g.setColour(pal.textMuted);
-    g.setFont(juce::FontOptions(9.5f, juce::Font::bold));
-    g.drawText("HYPERANALOG SYNTHESIZER // REDTAILS AUDIO LAB", titleBox.removeFromTop(12.0f), juce::Justification::centredLeft);
+    g.setFont(juce::FontOptions(8.5f, juce::Font::bold));
+    g.drawText("HYPERANALOG SYNTHESIZER // v0.6.0", titleBox.removeFromTop(11.0f), juce::Justification::centredLeft);
 
     // Neon Status Pill
-    auto pill = titleBox.withTrimmedTop(2.0f).removeFromLeft(280.0f);
+    auto pill = titleBox.withTrimmedTop(1.0f).removeFromLeft(268.0f);
     g.setColour(pal.accentPrimary.withAlpha(0.14f));
     g.fillRoundedRectangle(pill, 3.0f);
     g.setColour(pal.accentPrimary.withAlpha(0.55f));
     g.drawRoundedRectangle(pill, 3.0f, 0.9f);
     g.setColour(pal.accentPrimary);
-    g.setFont(juce::FontOptions(8.8f, juce::Font::bold));
-    g.drawText("MODE: " + pal.tag + " [16-VOICE]", pill, juce::Justification::centred);
+    g.setFont(juce::FontOptions(8.2f, juce::Font::bold));
+    g.drawText("MODE: " + pal.tag + " [16V]", pill, juce::Justification::centred);
 
     // Sync label text colours dynamically to current theme
     themeLabel.setColour(juce::Label::textColourId, pal.accentPrimary);
@@ -658,7 +933,7 @@ void HyperION16AudioProcessorEditor::paint(juce::Graphics& g) {
         g.setFont(juce::FontOptions(10.5f, juce::Font::bold));
         g.drawText(colTitles[c], modHeader.reduced(10.0f, 0.0f), juce::Justification::centredLeft);
 
-        // Signal-flow arrow between columns
+        // Signal-flow connector dot between columns
         if (c < 3) {
             const float arrowX = curX + colWidths[c] + gap * 0.5f;
             const float arrowY = body.getY() + 12.0f;
@@ -666,10 +941,9 @@ void HyperION16AudioProcessorEditor::paint(juce::Graphics& g) {
             g.fillEllipse(arrowX - 2.5f, arrowY - 2.5f, 5.0f, 5.0f);
         }
 
-        // Draw inner sub-cards per column for authentic Virus / Hive-2 hardware grouping
         auto innerCol = colRect.reduced(6.0f, 6.0f);
         if (c == 0) {
-            innerCol.removeFromTop(168.0f); // Scope + selector row
+            innerCol.removeFromTop(168.0f);
             auto drawRowTag = [&](juce::Rectangle<float> r, const juce::String& tag, juce::Colour col) {
                 g.setColour(pal.subCardBg.withAlpha(0.75f));
                 g.fillRoundedRectangle(r, 4.0f);
@@ -688,7 +962,7 @@ void HyperION16AudioProcessorEditor::paint(juce::Graphics& g) {
             innerCol.removeFromTop(4.0f);
             drawRowTag(innerCol, "POLY-MOD", pal.accentSecondary);
         } else if (c == 1) {
-            innerCol.removeFromTop(160.0f); // Dual filter scope + routing bar
+            innerCol.removeFromTop(160.0f);
             const float f1H = innerCol.getHeight() * 0.56f;
             auto f1Card = innerCol.removeFromTop(f1H);
             g.setColour(pal.subCardBg.withAlpha(0.75f));
@@ -703,7 +977,7 @@ void HyperION16AudioProcessorEditor::paint(juce::Graphics& g) {
             g.setColour(pal.accentSecondary);
             g.drawText("FILTER 2", innerCol.reduced(6.0f, 4.0f).removeFromTop(14.0f), juce::Justification::centredLeft);
         } else if (c == 2) {
-            innerCol.removeFromTop(128.0f); // Env + LFO scope
+            innerCol.removeFromTop(128.0f);
             const float eH = 84.0f;
             const char* eTags[3] = { "ENV 1\n(AMP)", "ENV 2\n(FLT)", "ENV 3\n(MOD)" };
             for (int e = 0; e < 3; ++e) {
@@ -719,44 +993,55 @@ void HyperION16AudioProcessorEditor::paint(juce::Graphics& g) {
             g.setColour(pal.subCardBg.withAlpha(0.75f));
             g.fillRoundedRectangle(innerCol, 4.0f);
         } else if (c == 3) {
-            // 5 compact stacked sub-cards next to the 6 px GR bar + 22 px stereo meter
-            auto leftSub = innerCol.withTrimmedRight(32.0f);
-            const char* fxTitles[5] = { "PHASER", "CHORUS", "DELAY", "REVERB", "ANALOG & MASTER" };
-            constexpr float cardGap = 4.0f;
-            const float unitH = (leftSub.getHeight() - cardGap * 4.0f) / 6.0f;
+            // 4 tabbed sub-cards next to slim 6 px GR bar + 22 px stereo level meter
+            auto meterStrip = innerCol.removeFromRight(32.0f);
+            meterStrip.removeFromLeft(2.0f);
+            auto grRect = meterStrip.removeFromLeft(6.0f).reduced(0.5f, 1.0f);
 
-            for (int k = 0; k < 5; ++k) {
-                const float h = (k == 4) ? (unitH * 2.0f) : unitH;
-                auto card = (k == 4) ? leftSub : leftSub.removeFromTop(h);
-                g.setColour(pal.subCardBg.withAlpha(0.75f));
-                g.fillRoundedRectangle(card, 4.0f);
-                g.setColour((k == 3) ? pal.accentSecondary : pal.accentPrimary);
-                g.setFont(juce::FontOptions(8.2f, juce::Font::bold));
-                g.drawText(fxTitles[k], card.reduced(5.0f, 1.0f).removeFromTop(12.0f), juce::Justification::centredLeft);
-                if (k < 4)
-                    leftSub.removeFromTop(cardGap);
+            // Slim 6 px Gain Reduction Bar
+            g.setColour(pal.scopeBg);
+            g.fillRoundedRectangle(grRect, 2.5f);
+            const auto grInner = grRect.reduced(1.2f, 3.0f);
+            const float rawGrDb = std::max(0.0f, audioProcessor.getGainReductionDb());
+            const float grNorm = std::clamp(rawGrDb / 18.0f, 0.0f, 1.0f);
+            if (grNorm > 0.002f) {
+                const float fillH = grInner.getHeight() * grNorm;
+                auto fillRect = grInner.withHeight(fillH);
+                g.setColour(pal.accentSecondary.withAlpha(0.30f));
+                g.fillRoundedRectangle(fillRect.expanded(0.5f, 0.0f), 1.5f);
+                g.setColour(pal.accentSecondary);
+                g.fillRoundedRectangle(fillRect, 1.5f);
             }
+            g.setColour(pal.borderSubtle);
+            g.drawRoundedRectangle(grRect, 2.5f, 0.8f);
 
-            // Slim 6 px Gain Reduction bar next to Stereo Level Meter
-            if (!grMeterBounds.isEmpty()) {
-                const auto grRect = grMeterBounds.toFloat().reduced(0.5f, 1.0f);
-                g.setColour(pal.scopeBg);
-                g.fillRoundedRectangle(grRect, 2.5f);
+            auto leftSub = innerCol;
+            constexpr float cardGap = 5.0f;
+            const float availH = leftSub.getHeight() - cardGap * 3.0f;
+            const float card1H = availH * 0.24f;
+            const float card2H = availH * 0.24f;
+            const float card3H = availH * 0.29f;
 
-                const auto grInner = grRect.reduced(1.2f, 3.0f);
-                const float grNorm = std::clamp(currentGainReductionDb / 18.0f, 0.0f, 1.0f);
-                if (grNorm > 0.002f) {
-                    const float fillH = grInner.getHeight() * grNorm;
-                    auto fillRect = grInner.withHeight(fillH);
-                    g.setColour(pal.accentSecondary.withAlpha(0.30f));
-                    g.fillRoundedRectangle(fillRect.expanded(0.5f, 0.0f), 1.5f);
-                    g.setColour(pal.accentSecondary);
-                    g.fillRoundedRectangle(fillRect, 1.5f);
-                }
+            auto c1 = leftSub.removeFromTop(card1H);
+            g.setColour(pal.subCardBg.withAlpha(0.75f));
+            g.fillRoundedRectangle(c1, 4.0f);
+            leftSub.removeFromTop(cardGap);
 
-                g.setColour(pal.borderSubtle);
-                g.drawRoundedRectangle(grRect, 2.5f, 0.8f);
-            }
+            auto c2 = leftSub.removeFromTop(card2H);
+            g.setColour(pal.subCardBg.withAlpha(0.75f));
+            g.fillRoundedRectangle(c2, 4.0f);
+            leftSub.removeFromTop(cardGap);
+
+            auto c3 = leftSub.removeFromTop(card3H);
+            g.setColour(pal.subCardBg.withAlpha(0.75f));
+            g.fillRoundedRectangle(c3, 4.0f);
+            leftSub.removeFromTop(cardGap);
+
+            g.setColour(pal.subCardBg.withAlpha(0.75f));
+            g.fillRoundedRectangle(leftSub, 4.0f);
+            g.setColour(pal.accentPrimary);
+            g.setFont(juce::FontOptions(8.2f, juce::Font::bold));
+            g.drawText("MASTER OUTPUT", leftSub.reduced(5.0f, 2.0f).removeFromTop(12.0f), juce::Justification::centredLeft);
         }
 
         curX += colWidths[c] + gap;
@@ -767,27 +1052,44 @@ void HyperION16AudioProcessorEditor::resized() {
     auto bounds = getLocalBounds().reduced(12, 10);
 
     // Top Header Bar
-    auto header = bounds.removeFromTop(54).reduced(10, 6);
-    header.removeFromLeft(375); // Title & status pill
+    auto header = bounds.removeFromTop(54).reduced(10, 5);
+    header.removeFromLeft(292); // Title & status pill
 
     // View Switcher Buttons (Signal Flow vs Mod Matrix 16)
-    auto viewArea = header.removeFromLeft(240).reduced(4, 5);
+    auto viewArea = header.removeFromLeft(206).reduced(3, 6);
     synthViewBtn .setBounds(viewArea.removeFromLeft(viewArea.getWidth() / 2).reduced(2, 0));
     matrixViewBtn.setBounds(viewArea.reduced(2, 0));
 
-    // 5-Theme Selector
-    auto themeArea = header.removeFromLeft(155).reduced(6, 2);
-    themeLabel.setBounds(themeArea.removeFromTop(13));
-    themeBox.setBounds(themeArea.removeFromTop(24));
+    // Factory Preset & Patch Translator Browser
+    auto presetArea = header.removeFromLeft(388).reduced(4, 1);
+    auto presetTop = presetArea.removeFromTop(21);
+    prevPresetBtn.setBounds(presetTop.removeFromLeft(22).reduced(1, 0));
+    nextPresetBtn.setBounds(presetTop.removeFromRight(22).reduced(1, 0));
+    presetBox.setBounds(presetTop.reduced(2, 0));
+
+    presetArea.removeFromTop(2);
+    auto presetBot = presetArea.removeFromTop(19);
+    const int pBtnW = presetBot.getWidth() / 3;
+    importPatchBtn.setBounds(presetBot.removeFromLeft(pBtnW).reduced(2, 0));
+    savePresetBtn .setBounds(presetBot.removeFromLeft(pBtnW).reduced(2, 0));
+    batchPatchBtn .setBounds(presetBot.reduced(2, 0));
+
+    // 5-Theme Selector + Auto-Sync Toggle
+    auto themeArea = header.removeFromLeft(166).reduced(4, 1);
+    auto themeTop = themeArea.removeFromTop(16);
+    autoThemeToggle.setBounds(themeTop.removeFromRight(46).reduced(1, 0));
+    themeLabel.setBounds(themeTop);
+    themeArea.removeFromTop(2);
+    themeBox.setBounds(themeArea.removeFromTop(22));
 
     // Dual Animate 1 & 2 Performance Macros on top-right
-    auto animArea = header.reduced(6, 2);
+    auto animArea = header.reduced(4, 2);
     const int halfAnimW = animArea.getWidth() / 2;
-    auto a1Box = animArea.removeFromLeft(halfAnimW).reduced(4, 0);
+    auto a1Box = animArea.removeFromLeft(halfAnimW).reduced(3, 0);
     animate1Label.setBounds(a1Box.removeFromTop(14));
     animate1Slider.setBounds(a1Box);
 
-    auto a2Box = animArea.reduced(4, 0);
+    auto a2Box = animArea.reduced(3, 0);
     animate2Label.setBounds(a2Box.removeFromTop(14));
     animate2Slider.setBounds(a2Box);
 
@@ -998,67 +1300,90 @@ void HyperION16AudioProcessorEditor::resized() {
     }
 
     // =====================================================================
-    // COLUMN 04 LAYOUT: 5 STACKED MASTER FX SUB-CARDS + GR & STEREO METERS
+    // COLUMN 04 LAYOUT: TABBED FX SUB-CARDS, MASTER GAIN, GR & STEREO METERS
     // =====================================================================
     {
         auto inner = col4.withTrimmedTop(24).reduced(6, 6);
 
-        // Right strip: 22 px stereoMeter + 2 px gap + 6 px Gain Reduction bar
+        // Right strip: 22 px stereoMeter + 10 px reserved for 6 px GR bar & gap
         stereoMeter.setBounds(inner.removeFromRight(22));
-        inner.removeFromRight(2);
-        grMeterBounds = inner.removeFromRight(6);
-        inner.removeFromRight(2);
+        inner.removeFromRight(10);
 
-        constexpr int cardGap = 4;
-        const int unitH = (inner.getHeight() - cardGap * 4) / 6;
+        constexpr int cardGap = 5;
+        const int availH = inner.getHeight() - cardGap * 3;
+        const int card1H = static_cast<int>(availH * 0.24f);
+        const int card2H = static_cast<int>(availH * 0.24f);
+        const int card3H = static_cast<int>(availH * 0.29f);
 
-        // Card 1: Phaser (4 knobs)
-        auto c1 = inner.removeFromTop(unitH).withTrimmedTop(12).reduced(1, 1);
-        const int w4 = c1.getWidth() / 4;
-        placeKnob(c1.removeFromLeft(w4), phaserMixSlider,      phaserMixLabel,      10);
-        placeKnob(c1.removeFromLeft(w4), phaserRateSlider,     phaserRateLabel,     10);
-        placeKnob(c1.removeFromLeft(w4), phaserDepthSlider,    phaserDepthLabel,    10);
-        placeKnob(c1,                    phaserFeedbackSlider, phaserFeedbackLabel, 10);
+        // Sub-Card 1: CHORUS / PHASER
+        auto c1 = inner.removeFromTop(card1H).reduced(4, 4);
+        auto c1Tabs = c1.removeFromTop(20);
+        chorusTabBtn.setBounds(c1Tabs.removeFromLeft(c1Tabs.getWidth() / 2).reduced(1, 0));
+        phaserTabBtn.setBounds(c1Tabs.reduced(1, 0));
+        c1.removeFromTop(3);
+
+        if (modFxTab == 0) {
+            const int w3 = c1.getWidth() / 3;
+            placeKnob(c1.removeFromLeft(w3), chorusMixSlider,   chorusMixLabel,   11);
+            placeKnob(c1.removeFromLeft(w3), chorusRateSlider,  chorusRateLabel,  11);
+            placeKnob(c1,                    chorusDepthSlider, chorusDepthLabel, 11);
+        } else {
+            const int w4 = c1.getWidth() / 4;
+            placeKnob(c1.removeFromLeft(w4), phaserMixSlider,      phaserMixLabel,      11);
+            placeKnob(c1.removeFromLeft(w4), phaserRateSlider,     phaserRateLabel,     11);
+            placeKnob(c1.removeFromLeft(w4), phaserDepthSlider,    phaserDepthLabel,    11);
+            placeKnob(c1,                    phaserFeedbackSlider, phaserFeedbackLabel, 11);
+        }
         inner.removeFromTop(cardGap);
 
-        // Card 2: Chorus (3 knobs)
-        auto c2 = inner.removeFromTop(unitH).withTrimmedTop(12).reduced(1, 1);
-        const int w3 = c2.getWidth() / 3;
-        placeKnob(c2.removeFromLeft(w3), chorusMixSlider,   chorusMixLabel,   10);
-        placeKnob(c2.removeFromLeft(w3), chorusRateSlider,  chorusRateLabel,  10);
-        placeKnob(c2,                    chorusDepthSlider, chorusDepthLabel, 10);
+        // Sub-Card 2: DELAY / REVERB
+        auto c2 = inner.removeFromTop(card2H).reduced(4, 4);
+        auto c2Tabs = c2.removeFromTop(20);
+        delayTabBtn .setBounds(c2Tabs.removeFromLeft(c2Tabs.getWidth() / 2).reduced(1, 0));
+        reverbTabBtn.setBounds(c2Tabs.reduced(1, 0));
+        c2.removeFromTop(3);
+
+        if (timeFxTab == 0) {
+            const int w3 = c2.getWidth() / 3;
+            placeKnob(c2.removeFromLeft(w3), delayMixSlider,      delayMixLabel,      11);
+            placeKnob(c2.removeFromLeft(w3), delayTimeSlider,     delayTimeLabel,     11);
+            placeKnob(c2,                    delayFeedbackSlider, delayFeedbackLabel, 11);
+        } else {
+            const int w4 = c2.getWidth() / 4;
+            placeKnob(c2.removeFromLeft(w4), reverbMixSlider,   reverbMixLabel,   11);
+            placeKnob(c2.removeFromLeft(w4), reverbDecaySlider, reverbDecayLabel, 11);
+            placeKnob(c2.removeFromLeft(w4), reverbSizeSlider,  reverbSizeLabel,  11);
+            placeKnob(c2,                    reverbDampSlider,  reverbDampLabel,  11);
+        }
         inner.removeFromTop(cardGap);
 
-        // Card 3: Delay (3 knobs)
-        auto c3 = inner.removeFromTop(unitH).withTrimmedTop(12).reduced(1, 1);
-        placeKnob(c3.removeFromLeft(w3), delayMixSlider,      delayMixLabel,      10);
-        placeKnob(c3.removeFromLeft(w3), delayTimeSlider,     delayTimeLabel,     10);
-        placeKnob(c3,                    delayFeedbackSlider, delayFeedbackLabel, 10);
+        // Sub-Card 3: DRIFT / GLUE & LIMITER
+        auto c3 = inner.removeFromTop(card3H).reduced(4, 4);
+        auto c3Tabs = c3.removeFromTop(20);
+        driftTabBtn.setBounds(c3Tabs.removeFromLeft(c3Tabs.getWidth() / 2).reduced(1, 0));
+        glueTabBtn .setBounds(c3Tabs.reduced(1, 0));
+        c3.removeFromTop(3);
+
+        if (dynFxTab == 0) {
+            const int w2 = c3.getWidth() / 2;
+            placeKnob(c3.removeFromLeft(w2), vintageSlider, vintageLabel, 12);
+            placeKnob(c3,                    spreadSlider,  spreadLabel,  12);
+        } else {
+            const int halfH = c3.getHeight() / 2;
+            auto topRow = c3.removeFromTop(halfH);
+            const int w2 = topRow.getWidth() / 2;
+            placeKnob(topRow.removeFromLeft(w2), glueThreshSlider, glueThreshLabel, 10);
+            placeKnob(topRow,                    glueRatioSlider,  glueRatioLabel,  10);
+
+            auto botRow = c3;
+            placeKnob(botRow.removeFromLeft(w2), glueMakeupSlider,     glueMakeupLabel,     10);
+            placeKnob(botRow,                    limiterCeilingSlider, limiterCeilingLabel, 10);
+        }
         inner.removeFromTop(cardGap);
 
-        // Card 4: Reverb (4 knobs)
-        auto c4 = inner.removeFromTop(unitH).withTrimmedTop(12).reduced(1, 1);
-        placeKnob(c4.removeFromLeft(w4), reverbMixSlider,   reverbMixLabel,   10);
-        placeKnob(c4.removeFromLeft(w4), reverbDecaySlider, reverbDecayLabel, 10);
-        placeKnob(c4.removeFromLeft(w4), reverbSizeSlider,  reverbSizeLabel,  10);
-        placeKnob(c4,                    reverbDampSlider,  reverbDampLabel,  10);
-        inner.removeFromTop(cardGap);
-
-        // Card 5: Analog & Master (2-row grid: Vintage Drift, Voice Spread, Master Gain / Glue Thr, Ratio, Makeup, Ceiling)
-        auto c5 = inner.withTrimmedTop(12).reduced(1, 1);
-        const int halfC5H = c5.getHeight() / 2;
-
-        auto c5Row1 = c5.removeFromTop(halfC5H);
-        const int r1W = c5Row1.getWidth() / 3;
-        placeKnob(c5Row1.removeFromLeft(r1W), vintageSlider,    vintageLabel,    10);
-        placeKnob(c5Row1.removeFromLeft(r1W), spreadSlider,     spreadLabel,     10);
-        placeKnob(c5Row1,                     masterGainSlider, masterGainLabel, 10);
-
-        auto c5Row2 = c5;
-        const int r2W = c5Row2.getWidth() / 4;
-        placeKnob(c5Row2.removeFromLeft(r2W), glueThreshSlider,     glueThreshLabel,     10);
-        placeKnob(c5Row2.removeFromLeft(r2W), glueRatioSlider,      glueRatioLabel,      10);
-        placeKnob(c5Row2.removeFromLeft(r2W), glueMakeupSlider,     glueMakeupLabel,     10);
-        placeKnob(c5Row2,                     limiterCeilingSlider, limiterCeilingLabel, 10);
+        // Sub-Card 4: Master Output Gain & Gain Reduction Readout
+        auto c4 = inner.withTrimmedTop(14).reduced(6, 3);
+        grReadoutLabel.setBounds(c4.removeFromBottom(14));
+        placeKnob(c4, masterGainSlider, masterGainLabel, 12);
     }
 }

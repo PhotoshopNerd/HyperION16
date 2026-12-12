@@ -19,11 +19,16 @@ private:
     void timerCallback() override;
     void setMatrixOverlayVisible(bool showMatrix);
     void setSelectedLfoTab(int lfoIndex);
-    void configureKnob(juce::Slider& slider, juce::Label& label, const juce::String& text,
-                       bool secondaryAccent = false, int textBoxWidth = 52, int textBoxHeight = 13,
-                       float labelFontSize = 8.8f);
+    void setModFxTab(int tabIndex);
+    void setTimeFxTab(int tabIndex);
+    void setDynFxTab(int tabIndex);
+    void configureKnob(juce::Slider& slider, juce::Label& label, const juce::String& text, bool secondaryAccent = false);
     void refreshWaveformMenu();
     void openWavFileChooser();
+    void openImportPatchChooser();
+    void openSavePresetChooser();
+    void openBatchConvertChooser();
+    void syncThemeToSelectedBank(int bankIdx);
 
     HyperION16AudioProcessor& audioProcessor;
     Redtails::UI::CyberThemeEngine themeEngine;
@@ -35,21 +40,32 @@ private:
     Redtails::UI::EnvLfoVisualizer      envLfoScope;
     Redtails::UI::StereoLevelMeter      stereoMeter;
 
-    bool  showingMatrixOverlay    = false;
-    int   selectedLfoTab          = 0;
-    float currentGainReductionDb  = 0.0f;
-    juce::Rectangle<int> grMeterBounds;
+    bool showingMatrixOverlay = false;
+    int  selectedLfoTab = 0;
+    int  modFxTab = 0;  // 0 = CHORUS, 1 = PHASER
+    int  timeFxTab = 0; // 0 = DELAY,  1 = REVERB
+    int  dynFxTab = 0;  // 0 = DRIFT,  1 = MASTER DYNAMICS
 
     // =====================================================================
-    // TOP HEADER BAR (View Toggle, Theme Selector, Animate 1/2 Macros)
+    // TOP HEADER BAR (View Toggle, Theme + Auto-Sync, Animate 1/2, Preset Browser)
     // =====================================================================
     juce::TextButton synthViewBtn  { "SIGNAL FLOW" };
     juce::TextButton matrixViewBtn { "MOD MATRIX (16)" };
-    juce::ComboBox   themeBox;
-    juce::Label      themeLabel;
+
+    juce::ComboBox     themeBox;
+    juce::Label        themeLabel;
+    juce::ToggleButton autoThemeToggle { "AUTO" };
 
     juce::Slider animate1Slider, animate2Slider;
     juce::Label  animate1Label,  animate2Label;
+
+    // Factory Preset & Patch Translator Browser
+    juce::TextButton prevPresetBtn  { "<" };
+    juce::TextButton nextPresetBtn  { ">" };
+    juce::ComboBox   presetBox;
+    juce::TextButton importPatchBtn { "IMPORT" };
+    juce::TextButton savePresetBtn  { "SAVE" };
+    juce::TextButton batchPatchBtn  { "BATCH" };
 
     // =====================================================================
     // COLUMN 01: OSCILLATORS, UNISON, SUB & POLY-MOD
@@ -104,13 +120,19 @@ private:
     std::array<juce::Label, 3>        lfoRateLabels;
 
     // =====================================================================
-    // COLUMN 04: AMP, ANALOG DRIFT & EXPANDED MASTER FX RACK
+    // COLUMN 04: AMP, ANALOG DRIFT, MASTER FX & MASTERING DYNAMICS
     // =====================================================================
-    juce::Slider phaserMixSlider, phaserRateSlider, phaserDepthSlider, phaserFeedbackSlider;
-    juce::Label  phaserMixLabel,  phaserRateLabel,  phaserDepthLabel,  phaserFeedbackLabel;
+    juce::TextButton chorusTabBtn { "CHORUS" };
+    juce::TextButton phaserTabBtn { "PHASER" };
 
     juce::Slider chorusMixSlider, chorusRateSlider, chorusDepthSlider;
     juce::Label  chorusMixLabel,  chorusRateLabel,  chorusDepthLabel;
+
+    juce::Slider phaserMixSlider, phaserRateSlider, phaserDepthSlider, phaserFeedbackSlider;
+    juce::Label  phaserMixLabel,  phaserRateLabel,  phaserDepthLabel,  phaserFeedbackLabel;
+
+    juce::TextButton delayTabBtn  { "DELAY" };
+    juce::TextButton reverbTabBtn { "REVERB" };
 
     juce::Slider delayMixSlider, delayTimeSlider, delayFeedbackSlider;
     juce::Label  delayMixLabel,  delayTimeLabel,  delayFeedbackLabel;
@@ -118,11 +140,18 @@ private:
     juce::Slider reverbMixSlider, reverbDecaySlider, reverbSizeSlider, reverbDampSlider;
     juce::Label  reverbMixLabel,  reverbDecayLabel,  reverbSizeLabel,  reverbDampLabel;
 
-    juce::Slider vintageSlider, spreadSlider, masterGainSlider;
-    juce::Label  vintageLabel,  spreadLabel,  masterGainLabel;
+    juce::TextButton driftTabBtn { "DRIFT" };
+    juce::TextButton glueTabBtn  { "GLUE / LIM" };
+
+    juce::Slider vintageSlider, spreadSlider;
+    juce::Label  vintageLabel,  spreadLabel;
 
     juce::Slider glueThreshSlider, glueRatioSlider, glueMakeupSlider, limiterCeilingSlider;
     juce::Label  glueThreshLabel,  glueRatioLabel,  glueMakeupLabel,  limiterCeilingLabel;
+
+    juce::Slider masterGainSlider;
+    juce::Label  masterGainLabel;
+    juce::Label  grReadoutLabel;
 
     // =====================================================================
     // MODULATION MATRIX OVERLAY (16 SLOTS)
@@ -140,6 +169,7 @@ private:
     using ButtonAtt = juce::AudioProcessorValueTreeState::ButtonAttachment;
 
     std::unique_ptr<ComboAtt>  themeAtt;
+    std::unique_ptr<ButtonAtt> autoThemeAtt;
     std::unique_ptr<SliderAtt> animate1Att, animate2Att;
 
     std::unique_ptr<ComboAtt>  bankAtt, waveAtt, unisonAtt, subShapeAtt;
@@ -158,12 +188,13 @@ private:
     std::array<std::unique_ptr<ButtonAtt>, 3>  lfoSyncAtts, lfoRetrigAtts;
     std::array<std::unique_ptr<SliderAtt>, 3>  lfoRateAtts;
 
-    std::unique_ptr<SliderAtt> phaserMixAtt, phaserRateAtt, phaserDepthAtt, phaserFeedbackAtt;
     std::unique_ptr<SliderAtt> chorusMixAtt, chorusRateAtt, chorusDepthAtt;
+    std::unique_ptr<SliderAtt> phaserMixAtt, phaserRateAtt, phaserDepthAtt, phaserFeedbackAtt;
     std::unique_ptr<SliderAtt> delayMixAtt, delayTimeAtt, delayFeedbackAtt;
     std::unique_ptr<SliderAtt> reverbMixAtt, reverbDecayAtt, reverbSizeAtt, reverbDampAtt;
-    std::unique_ptr<SliderAtt> vintageAtt, spreadAtt, masterGainAtt;
+    std::unique_ptr<SliderAtt> vintageAtt, spreadAtt;
     std::unique_ptr<SliderAtt> glueThreshAtt, glueRatioAtt, glueMakeupAtt, limiterCeilingAtt;
+    std::unique_ptr<SliderAtt> masterGainAtt;
 
     std::array<std::unique_ptr<ComboAtt>, 16>  modSrcAtts, modDstAtts;
     std::array<std::unique_ptr<SliderAtt>, 16> modAmtAtts;
