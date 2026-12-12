@@ -1,0 +1,225 @@
+#include <JuceHeader.h>
+#include <cmath>
+#include <array>
+#include <iostream>
+
+#include "../Source/Synth/SIMDVoiceKernels.h"
+#include "../Source/Synth/ControlRateModulator.h"
+#include "../Source/Synth/MultiPerformanceSerializer.h"
+
+namespace Redtails::Tests {
+
+// =========================================================================
+// 1. Legacy v0.7.0 Monotimbral Preset Migration & .h16m Round-Trip Tests
+// =========================================================================
+class PresetMigrationTests final : public juce::UnitTest {
+public:
+    PresetMigrationTests() : juce::UnitTest("HyperION16 Preset Migration & .h16m Serializer") {}
+
+    void runTest() override {
+        beginTest("v0.7.0 Legacy Monotimbral XML auto-migrates into Part 1 (Omni)");
+        {
+            juce::ValueTree legacyPatch("HyperION16Patch");
+            legacyPatch.setProperty("filter1Cutoff", 1420.5f, nullptr);
+            legacyPatch.setProperty("unisonDetune", 0.37f, nullptr);
+
+            Redtails::Synth::MultiTimbralEngine engine;
+            // Enable another part beforehand to ensure migration cleanly disables Parts 2..16
+            engine.getPart(3).routing.enabled = true;
+
+            const bool ok = Redtails::Synth::MultiPerformanceSerializer::deserializeMultiOrMigrateLegacy(legacyPatch, engine);
+            expect(ok, "Legacy migration should return true");
+            expect(engine.getActiveEditPart() == 0, "Active edit part should default to Part 0");
+            expect(engine.getPart(0).routing.enabled, "Part 0 should be enabled");
+            expect(engine.getPart(0).routing.midiChannel == 0, "Part 0 should default to Omni (0) for backward compat");
+            expect(engine.getPart(0).routing.outputBusIndex == 0, "Part 0 should route to Main Out 1/2");
+            expectWithinAbsoluteError(
+                static_cast<float>(engine.getPart(0).patchState.getProperty("filter1Cutoff", 0.0f)),
+                1420.5f, 1.0e-3f);
+
+            for (int p = 1; p < Redtails::Synth::MultiTimbralEngine::kNumParts; ++p)
+                expect(!engine.getPart(p).routing.enabled, "Parts 2..16 must be disabled after v0.7.0 migration");
+        }
+
+        beginTest(".h16m 16-Part Multi Performance full XML round-trip");
+        {
+            Redtails::Synth::MultiTimbralEngine src;
+            src.setActiveEditPart(2);
+
+            auto& p2 = src.getPart(2);
+            p2.routing.enabled = true;
+            p2.routing.partName = "Virus Acid Lead";
+            p2.routing.midiChannel = 3;
+            p2.routing.lowKey = 36;
+            p2.routing.highKey = 96;
+            p2.routing.outputBusIndex = 4; // Out 9/10
+            p2.routing.reverbSend = 0.42f;
+            p2.arpConfig.mode = Redtails::Synth::ArpMode::UpDown;
+            p2.arpConfig.numSteps = 16;
+            p2.arpConfig.swing01 = 0.35f;
+            p2.arpeggiator.getStep(5).tie = true;
+            p2.arpeggiator.getStep(5).velocity = 121;
+            p2.softKnobs.getAssignment(0).customLabel = "Bite";
+            p2.softKnobs.getAssignment(0).targetParamId = "satDrive";
+
+            const auto tree = Redtails::Synth::MultiPerformanceSerializer::serializeMultiPerformance(src, "Live Set 01");
+            auto xml = tree.createXml();
+            expect(xml != nullptr, "XML creation must succeed");
+
+            const auto restoredTree = juce::ValueTree::fromXml(*xml);
+            Redtails::Synth::MultiTimbralEngine dst;
+            expect(Redtails::Synth::MultiPerformanceSerializer::deserializeMultiOrMigrateLegacy(restoredTree, dst));
+
+            expectEquals(dst.getActiveEditPart(), 2);
+            const auto& r2 = dst.getPart(2);
+            expect(r2.routing.enabled);
+            expectEquals(r2.routing.partName, juce::String("Virus Acid Lead"));
+            expectEquals(r2.routing.midiChannel, 3);
+            expectEquals(r2.routing.lowKey, 36);
+            expectEquals(r2.routing.highKey, 96);
+            expectEquals(r2.routing.outputBusIndex, 4);
+            expectWithinAbsoluteError(r2.routing.reverbSend, 0.42f, 1.0e-4f);
+            expect(r2.arpConfig.mode == Redtails::Synth::ArpMode::UpDown);
+            expect(r2.arpeggiator.getStep(5).tie);
+            expectEquals(static_cast<int>(r2.arpeggiator.getStep(5).velocity), 121);
+            expectEquals(r2.softKnobs.getAssignment(0).customLabel, juce::String("Bite"));
+            expectEquals(r2.softKnobs.getAssignment(0).targetParamId, juce::String("satDrive"));
+        }
+    }
+};
+
+// =========================================================================
+// 2. SIMD Wavetable & SVF Filter Numerical Parity Tests
+// =========================================================================
+class SIMDKernelTests final : public juce::UnitTest {
+public:
+    SIMDKernelTests() : juce::UnitTest("HyperION16 SIMD Wavetable & SVF Parity") {}
+
+    void runTest() override {
+        using Kernel = Redtails::Synth::SIMDWavetableKernel;
+        using Vec = Kernel::Vec;
+        constexpr size_t kLanes = Kernel::kLanes;
+
+        beginTest("SIMD Wavetable matches analytical sine wave");
+        {
+            std::array<float, Kernel::kTableSize + 4> sineTable {};
+            for (int i = 0; i < Kernel::kTableSize + 4; ++i) {
+                sineTable[i] = std::sin(6.28318530718f * static_cast<float>(i % Kernel::kTableSize)
+                                        / static_cast<float>(Kernel::kTableSize));
+            }
+
+            alignas(32) float initPhases[kLanes];
+            alignas(32) float incs[kLanes];
+            for (size_t l = 0; l < kLanes; ++l) {
+                initPhases[l] = 0.1f * static_cast<float>(l);
+                incs[l] = 440.0f / 48000.0f;
+            }
+
+            Vec phases = Vec::fromRawArray(initPhases);
+            const Vec incVec = Vec::fromRawArray(incs);
+
+            for (int n = 0; n < 256; ++n) {
+                const Vec out = Kernel::renderCubicLanes(sineTable.data(), phases, incVec);
+                alignas(32) float outArr[kLanes];
+                out.copyToRawArray(outArr);
+
+                for (size_t l = 0; l < kLanes; ++l) {
+                    const float expected = std::sin(6.28318530718f * (initPhases[l] + static_cast<float>(n) * incs[l]));
+                    expectWithinAbsoluteError(outArr[l], expected, 1.0e-3f);
+                }
+            }
+        }
+
+        beginTest("SIMD SVF Filter Bank stability & LP attenuation");
+        {
+            Redtails::Synth::SIMDSVFFilterBank svf;
+            svf.prepare(48000.0);
+
+            std::array<float, kLanes> cutoffs {};
+            std::array<float, kLanes> res {};
+            cutoffs.fill(500.0f);
+            res.fill(0.2f);
+            svf.setCoefficients(cutoffs, res);
+
+            float maxOut = 0.0f;
+            for (int n = 0; n < 512; ++n) {
+                // Feed Nyquist alternating +1/-1 impulse train; 500 Hz LP must strongly attenuate it
+                const float nyquist = (n % 2 == 0) ? 1.0f : -1.0f;
+                const Vec y = svf.processSample(Vec::expand(nyquist),
+                                                Redtails::Synth::SIMDSVFFilterBank::Mode::LowPass, 1.0f);
+                alignas(32) float yArr[kLanes];
+                y.copyToRawArray(yArr);
+                for (size_t l = 0; l < kLanes; ++l) {
+                    expect(std::isfinite(yArr[l]), "SVF output must remain finite");
+                    if (n > 64) maxOut = std::max(maxOut, std::abs(yArr[l]));
+                }
+            }
+            expect(maxOut < 0.05f, "500 Hz LP filter should heavily attenuate Nyquist signal");
+        }
+    }
+};
+
+// =========================================================================
+// 3. 32-Sample Control-Rate Decimation Ramp Tests
+// =========================================================================
+class ControlRateDecimationTests final : public juce::UnitTest {
+public:
+    ControlRateDecimationTests() : juce::UnitTest("HyperION16 32-Sample Control-Rate Decimation") {}
+
+    void runTest() override {
+        beginTest("Arbitrary non-multiple block sizes split cleanly and interpolate without zippering");
+        {
+            Redtails::Synth::ControlRateModulator mod;
+            Redtails::Synth::ControlRateTargets init {};
+            init.cutoff1Hz = 200.0f;
+            mod.reset(init);
+
+            int totalSamplesProcessed = 0;
+            int controlTicks = 0;
+            float lastCutoff = 200.0f;
+
+            // Test odd block size (77 = 32 + 32 + 13)
+            constexpr int kBlockLen = 77;
+            Redtails::Synth::ControlRateModulator::processSubBlocks(
+                kBlockLen,
+                [&](int offset, int chunk) {
+                    ++controlTicks;
+                    Redtails::Synth::ControlRateTargets next = mod.getCurrent();
+                    next.cutoff1Hz = 200.0f + 10.0f * static_cast<float>(offset + chunk);
+                    mod.setNextSubBlockTarget(next, chunk);
+                },
+                [&](int /*offset*/, int chunk) {
+                    for (int i = 0; i < chunk; ++i) {
+                        const auto& t = mod.advanceSample();
+                        expect(t.cutoff1Hz >= lastCutoff - 1.0e-4f, "Ramp must be monotonically increasing");
+                        lastCutoff = t.cutoff1Hz;
+                        ++totalSamplesProcessed;
+                    }
+                });
+
+            expectEquals(controlTicks, 3);
+            expectEquals(totalSamplesProcessed, kBlockLen);
+            expectWithinAbsoluteError(lastCutoff, 200.0f + 10.0f * kBlockLen, 1.0e-2f);
+        }
+    }
+};
+
+static PresetMigrationTests presetMigrationTests;
+static SIMDKernelTests simdKernelTests;
+static ControlRateDecimationTests controlRateDecimationTests;
+
+} // namespace Redtails::Tests
+
+int main() {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    juce::UnitTestRunner runner;
+    runner.setAssertOnFailure(false);
+    runner.runAllTests();
+
+    int totalFailures = 0;
+    for (int i = 0; i < runner.getNumResults(); ++i) {
+        if (const auto* r = runner.getResult(i))
+            totalFailures += r->failures;
+    }
+    return (totalFailures == 0) ? 0 : 1;
+}
