@@ -16,10 +16,13 @@ class MultiMixerView : public juce::Component {
 public:
     enum class StripPage { Mixer = 0, Zones = 1 };
 
-    // Callbacks wired by PluginEditor for per-part patch selection
+    // Callbacks wired by PluginEditor for per-part patch selection & .h16m Multi Save/Load
     std::function<std::vector<Redtails::Synth::PresetManager::PresetEntry>()> getAllPresets;
     std::function<void(int partIndex, const juce::String& presetId)> onPartPatchSelected;
     std::function<void(int partIndex)> onOpenPresetBrowserForPart;
+    std::function<void()> onLoadMultiClicked;
+    std::function<void()> onSaveMultiClicked;
+    std::function<juce::String()> getMultiName;
 
     MultiMixerView(Redtails::Synth::MultiTimbralEngine& engineRef,
                    CyberThemeEngine& themeRef,
@@ -36,6 +39,21 @@ public:
         zonesPageBtn.setButtonText("KEY / VEL ZONES");
         zonesPageBtn.onClick = [this] { setStripPage(StripPage::Zones); };
         addAndMakeVisible(zonesPageBtn);
+
+        loadMultiBtn.setButtonText("LOAD .H16M");
+        loadMultiBtn.onClick = [this] {
+            if (onLoadMultiClicked)
+                onLoadMultiClicked();
+        };
+        addAndMakeVisible(loadMultiBtn);
+
+        saveMultiBtn.setButtonText("SAVE .H16M");
+        saveMultiBtn.getProperties().set("secondaryAccent", true);
+        saveMultiBtn.onClick = [this] {
+            if (onSaveMultiClicked)
+                onSaveMultiClicked();
+        };
+        addAndMakeVisible(saveMultiBtn);
 
         activePartLabel.setJustificationType(juce::Justification::centredRight);
         addAndMakeVisible(activePartLabel);
@@ -237,8 +255,11 @@ public:
 
         const auto& activePart    = engine.getPart(activeIdx);
         const auto& activeRouting = activePart.routing;
+        const juce::String multiTitle = (getMultiName && getMultiName().isNotEmpty())
+            ? getMultiName()
+            : juce::String("Init Multi");
         activePartLabel.setText(
-            "Editing Part " + juce::String(activeIdx + 1) + " [" + activePart.patchName + "]  |  Key: "
+            "MULTI: " + multiTitle + "  |  P" + juce::String(activeIdx + 1) + " [" + activePart.patchName + "]  |  Key: "
             + juce::MidiMessage::getMidiNoteName(activeRouting.lowKey, true, true, 3) + "-"
             + juce::MidiMessage::getMidiNoteName(activeRouting.highKey, true, true, 3)
             + "  |  Vel: " + juce::String(activeRouting.lowVelocity) + "-" + juce::String(activeRouting.highVelocity)
@@ -330,9 +351,14 @@ public:
 
         // Sub-header bar
         auto subHeader = area.removeFromTop(kSubHeaderHeight).reduced(4, 3);
-        mixerPageBtn.setBounds(subHeader.removeFromLeft(90));
-        subHeader.removeFromLeft(6);
-        zonesPageBtn.setBounds(subHeader.removeFromLeft(130));
+        mixerPageBtn.setBounds(subHeader.removeFromLeft(84));
+        subHeader.removeFromLeft(5);
+        zonesPageBtn.setBounds(subHeader.removeFromLeft(124));
+        subHeader.removeFromLeft(10);
+        loadMultiBtn.setBounds(subHeader.removeFromLeft(96));
+        subHeader.removeFromLeft(5);
+        saveMultiBtn.setBounds(subHeader.removeFromLeft(96));
+        subHeader.removeFromLeft(8);
         activePartLabel.setBounds(subHeader);
 
         // Reserve bottom visual key-split overview
@@ -453,7 +479,7 @@ private:
     std::function<void(int)> onPartSelected;
     StripPage currentPage = StripPage::Mixer;
 
-    juce::TextButton mixerPageBtn, zonesPageBtn;
+    juce::TextButton mixerPageBtn, zonesPageBtn, loadMultiBtn, saveMultiBtn;
     juce::Label activePartLabel;
     std::array<PartStrip, 16> strips;
 };

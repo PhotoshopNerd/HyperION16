@@ -1568,6 +1568,140 @@ Redtails::Synth::RawWavLoader::LoadResult HyperION16AudioProcessor::loadCustomWa
     return res;
 }
 
+juce::File HyperION16AudioProcessor::getMultiPerformancesDirectory() const {
+    auto dir = presetManager.getPresetsRootDirectory().getChildFile("MultiPerformances");
+    if (!dir.exists())
+        dir.createDirectory();
+    return dir;
+}
+
+bool HyperION16AudioProcessor::saveMultiPerformanceFile(const juce::File& file, const juce::String& multiName) {
+    if (file == juce::File{})
+        return false;
+
+    const juce::File targetFile = file.hasFileExtension(".h16m")
+        ? file
+        : file.withFileExtension(".h16m");
+
+    targetFile.getParentDirectory().createDirectory();
+
+    const juce::String effectiveName = multiName.trim().isNotEmpty()
+        ? multiName.trim()
+        : targetFile.getFileNameWithoutExtension();
+
+    syncActivePartFromProcessorState();
+
+    auto multiTree = Redtails::Synth::MultiPerformanceSerializer::serializeMultiPerformance(multiEngine, effectiveName);
+    multiTree.setProperty("multiName", effectiveName, nullptr);
+    multiTree.setProperty("formatVersion", 1, nullptr);
+    multiTree.setProperty("activeEditPart", multiEngine.getActiveEditPart(), nullptr);
+
+    // Store global Master FX & Mastering Dynamics parameters alongside the 16 parts
+    juce::ValueTree masterFxTree("MasterFXState");
+    static constexpr const char* kMasterFxIds[] = {
+        "phaserMix", "phaserRate", "phaserDepth", "phaserFeedback",
+        "chorusMix", "chorusRate", "chorusDepth",
+        "delayMix", "delayTime", "delayFeedback",
+        "reverbMix", "reverbDecay", "reverbSize", "reverbDamp",
+        "masterGain", "glueThresh", "glueRatio", "glueMakeup", "limiterCeiling"
+    };
+    for (const char* paramId : kMasterFxIds) {
+        if (auto* raw = apvts.getRawParameterValue(paramId))
+            masterFxTree.setProperty(paramId, raw->load(std::memory_order_relaxed), nullptr);
+    }
+    multiTree.appendChild(masterFxTree, nullptr);
+
+    std::unique_ptr<juce::XmlElement> xml(multiTree.createXml());
+    if (xml == nullptr)
+        return false;
+
+    if (!xml->writeTo(targetFile))
+        return false;
+
+    {
+        const juce::SpinLock::ScopedLockType lock(stateStringLock);
+        activeMultiName = effectiveName;
+    }
+    return true;
+}
+
+bool HyperION16AudioProcessor::loadMultiPerformanceFile(const juce::File& file) {
+    if (!file.existsAsFile())
+        return false;
+
+    std::unique_ptr<juce::XmlElement> xml(juce::XmlDocument::parse(file));
+    if (xml == nullptr)
+        return false;
+
+    auto rootTree = juce::ValueTree::fromXml(*xml);
+    if (!rootTree.isValid())
+        return false;
+
+    juce::ValueTree multiTree = rootTree.hasType("HyperION16MultiPerformance")
+        ? rootTree
+        : rootTree.getChildWithName("HyperION16MultiPerformance");
+
+    if (!multiTree.isValid())
+        return false;
+
+    // Silence any active voices before swapping all 16 parts
+    for (auto& ps : partSynths)
+        ps.allNotesOff(0, false);
+
+    Redtails::Synth::MultiPerformanceSerializer::deserializeMultiOrMigrateLegacy(multiTree, multiEngine);
+
+    for (int i = 0; i < Redtails::Synth::MultiTimbralEngine::kNumParts; ++i) {
+        auto& part = multiEngine.getPart(i);
+        if (part.patchState.isValid()) {
+            Redtails::Synth::PatchTranslator::migrateStateTree(part.patchState);
+            const auto pid   = part.patchState.getProperty("partPatchId").toString();
+            const auto pname = part.patchState.getProperty("partPatchName").toString();
+            const auto pbank = part.patchState.getProperty("partPatchBank").toString();
+            if (pid.isNotEmpty())   part.patchId   = pid;
+            if (pname.isNotEmpty()) part.patchName = pname;
+            if (pbank.isNotEmpty()) part.patchBank = pbank;
+            syncPartParamValuesFromTree(i, part.patchState);
+        }
+    }
+
+    const int savedEditPart = std::clamp(
+        static_cast<int>(multiTree.getProperty("activeEditPart", 0)),
+        0, Redtails::Synth::MultiTimbralEngine::kNumParts - 1);
+    multiEngine.setActiveEditPart(savedEditPart);
+
+    auto& activePart = multiEngine.getPart(savedEditPart);
+    if (activePart.patchState.isValid() && activePart.patchState.getNumChildren() > 0)
+        apvts.replaceState(activePart.patchState.createCopy());
+
+    // Restore global Master FX & Mastering Dynamics parameters if stored
+    auto masterFxTree = multiTree.getChildWithName("MasterFXState");
+    if (masterFxTree.isValid()) {
+        for (int i = 0; i < masterFxTree.getNumProperties(); ++i) {
+            const auto propName = masterFxTree.getPropertyName(i);
+            if (auto* param = apvts.getParameter(propName.toString())) {
+                const float val = static_cast<float>(masterFxTree.getProperty(propName));
+                param->setValueNotifyingHost(param->convertTo0to1(val));
+            }
+        }
+    }
+
+    syncActivePartParamValuesFromLiveAPVTS(savedEditPart);
+
+    const juce::String loadedMultiName = multiTree.getProperty("multiName").toString().trim().isNotEmpty()
+        ? multiTree.getProperty("multiName").toString().trim()
+        : file.getFileNameWithoutExtension();
+
+    {
+        const juce::SpinLock::ScopedLockType lock(stateStringLock);
+        activeMultiName  = loadedMultiName;
+        activePresetId   = activePart.patchId;
+        activePresetName = activePart.patchName;
+        activeBankName   = activePart.patchBank;
+    }
+
+    return true;
+}
+
 void HyperION16AudioProcessor::getStateInformation(juce::MemoryBlock& destData) {
     auto state = apvts.copyState();
     {
@@ -1576,6 +1710,7 @@ void HyperION16AudioProcessor::getStateInformation(juce::MemoryBlock& destData) 
         state.setProperty("activePresetName", activePresetName, nullptr);
         state.setProperty("activePresetId", activePresetId, nullptr);
         state.setProperty("activeBankName", activeBankName, nullptr);
+        state.setProperty("activeMultiName", activeMultiName, nullptr);
     }
     state.setProperty("currentProgramIndex", currentProgramIndex.load(std::memory_order_relaxed), nullptr);
     syncActivePartFromProcessorState();
@@ -1598,11 +1733,13 @@ void HyperION16AudioProcessor::setStateInformation(const void* data, int sizeInB
         const auto savedPreset = tree.getProperty("activePresetName").toString();
         const auto savedId     = tree.getProperty("activePresetId").toString();
         const auto savedBank   = tree.getProperty("activeBankName").toString();
+        const auto savedMulti  = tree.getProperty("activeMultiName").toString();
         {
             const juce::SpinLock::ScopedLockType lock(stateStringLock);
             if (savedPreset.isNotEmpty()) activePresetName = savedPreset;
             if (savedId.isNotEmpty())     activePresetId   = savedId;
             if (savedBank.isNotEmpty())   activeBankName   = savedBank;
+            if (savedMulti.isNotEmpty())  activeMultiName  = savedMulti;
         }
         currentProgramIndex.store(static_cast<int>(tree.getProperty("currentProgramIndex", 0)), std::memory_order_relaxed);
         auto multiTree = tree.getChildWithName("HyperION16MultiPerformance");

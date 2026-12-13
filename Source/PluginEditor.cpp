@@ -68,6 +68,11 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
         presetBrowser.refreshAll();
         setActiveView(ActiveView::PresetBrowser);
     };
+    multiMixerView.getMultiName = [this] {
+        return audioProcessor.getActiveMultiName();
+    };
+    multiMixerView.onLoadMultiClicked = [this] { openLoadMultiChooser(); };
+    multiMixerView.onSaveMultiClicked = [this] { openSaveMultiChooser(); };
 
     addChildComponent(multiMixerView);
     addChildComponent(arpGridView);
@@ -181,6 +186,20 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
                 wave3DScope.setStatusBanner(res.message);
                 if (res.success)
                     refreshWaveformMenu();
+                break;
+            } else if (f.hasFileExtension("h16m")) {
+                if (audioProcessor.loadMultiPerformanceFile(f)) {
+                    refreshPresetMenu();
+                    refreshWaveformMenu();
+                    presetBrowser.refreshAll();
+                    multiMixerView.refreshFromEngine();
+                    arpGridView.refreshFromEngine();
+                    const int bankIdx = static_cast<int>(audioProcessor.apvts.getRawParameterValue("osc1Bank")->load());
+                    syncThemeToSelectedBank(bankIdx);
+                    wave3DScope.setStatusBanner("LOADED MULTI: " + audioProcessor.getActiveMultiName());
+                } else {
+                    wave3DScope.setStatusBanner("ERROR: Failed to load " + f.getFileName());
+                }
                 break;
             } else if (f.hasFileExtension("h16;h2p;syx;mid;midi")) {
                 const auto res = audioProcessor.importExternalPatchFile(f);
@@ -1085,6 +1104,60 @@ void HyperION16AudioProcessorEditor::openBatchConvertChooser() {
                 presetBrowser.refreshAll();
                 refreshPresetMenu();
                 refreshWaveformMenu();
+            }
+        }
+    });
+}
+
+void HyperION16AudioProcessorEditor::openLoadMultiChooser() {
+    fileChooser = std::make_unique<juce::FileChooser>(
+        "Load HyperION16 Multi Performance (.h16m)",
+        audioProcessor.getMultiPerformancesDirectory(),
+        "*.h16m");
+
+    constexpr int chooserFlags = juce::FileBrowserComponent::openMode
+                               | juce::FileBrowserComponent::canSelectFiles;
+    fileChooser->launchAsync(chooserFlags, [this](const juce::FileChooser& chooser) {
+        const auto file = chooser.getResult();
+        if (file.existsAsFile()) {
+            if (audioProcessor.loadMultiPerformanceFile(file)) {
+                refreshPresetMenu();
+                refreshWaveformMenu();
+                presetBrowser.refreshAll();
+                multiMixerView.refreshFromEngine();
+                arpGridView.refreshFromEngine();
+                const int bankIdx = static_cast<int>(audioProcessor.apvts.getRawParameterValue("osc1Bank")->load());
+                syncThemeToSelectedBank(bankIdx);
+                wave3DScope.setStatusBanner("LOADED MULTI: " + audioProcessor.getActiveMultiName());
+            } else {
+                wave3DScope.setStatusBanner("ERROR: Failed to load " + file.getFileName());
+            }
+        }
+    });
+}
+
+void HyperION16AudioProcessorEditor::openSaveMultiChooser() {
+    const juce::String defaultName = audioProcessor.getActiveMultiName().isNotEmpty()
+        ? audioProcessor.getActiveMultiName()
+        : "HyperION16_Multi";
+
+    fileChooser = std::make_unique<juce::FileChooser>(
+        "Save HyperION16 Multi Performance (.h16m)",
+        audioProcessor.getMultiPerformancesDirectory().getChildFile(defaultName + ".h16m"),
+        "*.h16m");
+
+    constexpr int chooserFlags = juce::FileBrowserComponent::saveMode
+                               | juce::FileBrowserComponent::canSelectFiles
+                               | juce::FileBrowserComponent::warnAboutOverwriting;
+    fileChooser->launchAsync(chooserFlags, [this](const juce::FileChooser& chooser) {
+        const auto file = chooser.getResult();
+        if (file != juce::File{}) {
+            const juce::String name = file.getFileNameWithoutExtension();
+            if (audioProcessor.saveMultiPerformanceFile(file, name)) {
+                multiMixerView.refreshFromEngine();
+                wave3DScope.setStatusBanner("SAVED MULTI: " + name + ".h16m");
+            } else {
+                wave3DScope.setStatusBanner("ERROR: Failed to save " + file.getFileName());
             }
         }
     });

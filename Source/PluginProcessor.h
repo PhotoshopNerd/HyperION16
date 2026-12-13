@@ -226,6 +226,15 @@ public:
     void selectActiveEditPart(int newPartIndex);
     bool loadPresetForPart(int partIndex, const juce::String& presetId);
 
+    // .h16m Multi Performance Save / Load API
+    juce::File getMultiPerformancesDirectory() const;
+    bool saveMultiPerformanceFile(const juce::File& file, const juce::String& multiName = {});
+    bool loadMultiPerformanceFile(const juce::File& file);
+    juce::String getActiveMultiName() const {
+        const juce::SpinLock::ScopedLockType lock(stateStringLock);
+        return activeMultiName;
+    }
+
     // Raw WAV ingestion API called by the UI file chooser / drag-and-drop
     Redtails::Synth::RawWavLoader::LoadResult loadCustomWavFile(const juce::File& file);
     const Redtails::Synth::WavetableBank& getWavetableBank() const noexcept { return wavetableBank; }
@@ -309,6 +318,7 @@ private:
     juce::String activePresetName { "TI Cyber HyperSaw" };
     juce::String activePresetId   { "factory::0" };
     juce::String activeBankName   { "Factory" };
+    juce::String activeMultiName  { "Init Multi" };
     std::atomic<int> currentProgramIndex { 0 };
 
     std::atomic<double> hostBpm         { 120.0 };

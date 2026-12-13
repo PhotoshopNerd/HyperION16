@@ -33,6 +33,8 @@ private:
     void openImportPatchChooser();
     void openSavePresetChooser();
     void openBatchConvertChooser();
+    void openLoadMultiChooser();
+    void openSaveMultiChooser();
     void syncThemeToSelectedBank(int bankIdx);
     void syncHeaderLabelColours();
 
