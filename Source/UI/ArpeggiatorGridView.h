@@ -1,27 +1,39 @@
 #pragma once
 #include <JuceHeader.h>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include "CyberThemeEngine.h"
 #include "../Synth/MultiTimbralEngine.h"
 
 namespace Redtails::UI {
 
-// Virus TI2-Inspired 32-Step Programmable Arpeggiator Grid UI
-// Edits the currently active SynthPart's ArpConfig & 32-step pattern (Active, Tie, Velocity, Gate, Mod Matrix)
+// PEACH Polymetric-Inspired Hardware Rack Arpeggiator & Patch Parameter Sequencer
+// 7 Independent Polymetric Lanes: Gate, Hold/Tie, Octave, Velocity, + 3 Assignable Patch Param Lanes
 class ArpeggiatorGridView : public juce::Component,
                             private juce::Timer {
 public:
-    enum class EditLane { Velocity = 0, Gate = 1, ModMatrix = 2 };
-
     ArpeggiatorGridView(Redtails::Synth::MultiTimbralEngine& engineRef,
                         CyberThemeEngine& themeRef)
         : engine(engineRef),
           themeEngine(themeRef)
     {
-        // ---- Row 1: Transport & Arp Config Controls ----
+        setOpaque(false);
+
+        // ---- Top Rack Control Strip ----
         partHeaderLabel.setJustificationType(juce::Justification::centredLeft);
+        partHeaderLabel.setFont(juce::FontOptions(11.0f, juce::Font::bold));
         addAndMakeVisible(partHeaderLabel);
+
+        for (int i = 0; i < Redtails::Synth::ArpeggiatorEngine::kNumFactoryPatterns; ++i)
+            patternBox.addItem(Redtails::Synth::ArpeggiatorEngine::getFactoryPatternName(i), i + 1);
+        patternBox.onChange = [this] {
+            auto& part = getActivePart();
+            const int idx = std::max(0, patternBox.getSelectedId() - 1);
+            part.arpeggiator.loadFactoryPattern(idx, part.arpConfig);
+            refreshFromEngine();
+        };
+        addAndMakeVisible(patternBox);
 
         modeBox.addItem("Off", 1);
         modeBox.addItem("Up", 2);
@@ -30,6 +42,8 @@ public:
         modeBox.addItem("Random", 5);
         modeBox.addItem("Chord", 6);
         modeBox.addItem("As Played", 7);
+        modeBox.addItem("Converge", 8);
+        modeBox.addItem("Diverge", 9);
         modeBox.onChange = [this] {
             getActivePart().arpConfig.mode = static_cast<Redtails::Synth::ArpMode>(modeBox.getSelectedId() - 1);
             repaint();
@@ -42,6 +56,8 @@ public:
         rateBox.addItem("1/16", 4);
         rateBox.addItem("1/16T", 5);
         rateBox.addItem("1/32", 6);
+        rateBox.addItem("1/2", 7);
+        rateBox.addItem("1/4T", 8);
         rateBox.onChange = [this] {
             getActivePart().arpConfig.rate = static_cast<Redtails::Synth::ArpRateDivision>(rateBox.getSelectedId() - 1);
         };
@@ -56,14 +72,32 @@ public:
         };
         addAndMakeVisible(octaveBox);
 
-        stepsSlider.setSliderStyle(juce::Slider::LinearBar);
-        stepsSlider.setRange(1.0, 32.0, 1.0);
-        stepsSlider.textFromValueFunction = [](double v) { return "Steps: " + juce::String(static_cast<int>(v)); };
-        stepsSlider.onValueChange = [this] {
-            getActivePart().arpConfig.numSteps = std::clamp(static_cast<int>(stepsSlider.getValue()), 1, 32);
-            repaint();
+        static constexpr const char* kScaleNames[11] = {
+            "Chromatic", "Major", "Minor", "Dorian", "Phrygian",
+            "Lydian", "Mixolydian", "Pent Maj", "Pent Min", "Harm Min", "Blues"
         };
-        addAndMakeVisible(stepsSlider);
+        for (int i = 0; i < 11; ++i) scaleBox.addItem(kScaleNames[i], i + 1);
+        scaleBox.onChange = [this] {
+            getActivePart().arpConfig.scaleType = static_cast<Redtails::Synth::ArpScaleType>(scaleBox.getSelectedId() - 1);
+        };
+        addAndMakeVisible(scaleBox);
+
+        static constexpr const char* kRootNames[12] = {
+            "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
+        };
+        for (int i = 0; i < 12; ++i) rootBox.addItem(kRootNames[i], i + 1);
+        rootBox.onChange = [this] {
+            getActivePart().arpConfig.scaleRoot = std::clamp(rootBox.getSelectedId() - 1, 0, 11);
+        };
+        addAndMakeVisible(rootBox);
+
+        gateSlider.setSliderStyle(juce::Slider::LinearBar);
+        gateSlider.setRange(10.0, 99.0, 1.0);
+        gateSlider.textFromValueFunction = [](double v) { return "Gate: " + juce::String(static_cast<int>(v)) + "%"; };
+        gateSlider.onValueChange = [this] {
+            getActivePart().arpConfig.globalGate01 = static_cast<float>(gateSlider.getValue()) * 0.01f;
+        };
+        addAndMakeVisible(gateSlider);
 
         swingSlider.setSliderStyle(juce::Slider::LinearBar);
         swingSlider.setRange(0.0, 75.0, 1.0);
@@ -75,87 +109,123 @@ public:
 
         latchBtn.setButtonText("LATCH");
         latchBtn.setClickingTogglesState(true);
-        latchBtn.onClick = [this] {
-            getActivePart().arpConfig.holdLatch = latchBtn.getToggleState();
-        };
+        latchBtn.onClick = [this] { getActivePart().arpConfig.holdLatch = latchBtn.getToggleState(); };
         addAndMakeVisible(latchBtn);
 
-        syncBtn.setButtonText("HOST SYNC");
+        syncBtn.setButtonText("SYNC");
         syncBtn.setClickingTogglesState(true);
-        syncBtn.onClick = [this] {
-            getActivePart().arpConfig.syncToHost = syncBtn.getToggleState();
-        };
+        syncBtn.onClick = [this] { getActivePart().arpConfig.syncToHost = syncBtn.getToggleState(); };
         addAndMakeVisible(syncBtn);
 
-        // ---- Row 2: Lane Selector & Quick Pattern Generators ----
-        velLaneBtn.setButtonText("VELOCITY");
-        velLaneBtn.onClick = [this] { setEditLane(EditLane::Velocity); };
-        addAndMakeVisible(velLaneBtn);
-
-        gateLaneBtn.setButtonText("GATE LEN");
-        gateLaneBtn.onClick = [this] { setEditLane(EditLane::Gate); };
-        addAndMakeVisible(gateLaneBtn);
-
-        modLaneBtn.setButtonText("MOD MATRIX");
-        modLaneBtn.onClick = [this] { setEditLane(EditLane::ModMatrix); };
-        addAndMakeVisible(modLaneBtn);
-
-        fillAllBtn.setButtonText("ALL ON");
-        fillAllBtn.onClick = [this] {
-            auto& arp = getActivePart().arpeggiator;
-            for (int i = 0; i < Redtails::Synth::ArpeggiatorEngine::kMaxSteps; ++i) {
-                arp.getStep(i).active = true;
-                arp.getStep(i).tie = false;
-            }
-            repaint();
-        };
-        addAndMakeVisible(fillAllBtn);
-
-        clearBtn.setButtonText("CLEAR");
-        clearBtn.onClick = [this] {
-            auto& arp = getActivePart().arpeggiator;
-            for (int i = 0; i < Redtails::Synth::ArpeggiatorEngine::kMaxSteps; ++i) {
-                arp.getStep(i).active = false;
-                arp.getStep(i).tie = false;
-            }
-            repaint();
-        };
-        addAndMakeVisible(clearBtn);
-
-        rampBtn.setButtonText("RAMP");
-        rampBtn.onClick = [this] {
+        diceAllBtn.setButtonText("DICE ALL");
+        diceAllBtn.getProperties().set("secondaryAccent", true);
+        diceAllBtn.onClick = [this] {
             auto& part = getActivePart();
-            const int n = std::max(1, part.arpConfig.numSteps);
-            for (int i = 0; i < Redtails::Synth::ArpeggiatorEngine::kMaxSteps; ++i) {
-                const float frac = static_cast<float>(i % n) / static_cast<float>(std::max(1, n - 1));
-                auto& st = part.arpeggiator.getStep(i);
-                if (activeLane == EditLane::Velocity)
-                    st.velocity = static_cast<uint8_t>(std::clamp(40 + static_cast<int>(frac * 87.0f), 1, 127));
-                else if (activeLane == EditLane::Gate)
-                    st.gateLength01 = 0.15f + frac * 0.80f;
-                else
-                    st.modValue = frac;
-            }
+            for (int l = 0; l < kNumLanes; ++l)
+                part.arpeggiator.randomizeLane(l, part.arpConfig.lanes[static_cast<size_t>(l)].length);
             repaint();
         };
-        addAndMakeVisible(rampBtn);
+        addAndMakeVisible(diceAllBtn);
 
-        randomBtn.setButtonText("RANDOM");
-        randomBtn.onClick = [this] {
-            auto& arp = getActivePart().arpeggiator;
-            juce::Random rng;
-            for (int i = 0; i < Redtails::Synth::ArpeggiatorEngine::kMaxSteps; ++i) {
-                auto& st = arp.getStep(i);
-                if (activeLane == EditLane::Velocity)
-                    st.velocity = static_cast<uint8_t>(rng.nextInt(juce::Range<int>(45, 127)));
-                else if (activeLane == EditLane::Gate)
-                    st.gateLength01 = 0.15f + rng.nextFloat() * 0.80f;
-                else
-                    st.modValue = rng.nextFloat();
-            }
-            repaint();
+        // ---- Per-Lane Controls (7 Polymetric Lanes) ----
+        static constexpr const char* kModDestNames[23] = {
+            "Off",
+            "Osc 1 Pitch", "Osc 1 Wave Pos", "Osc 2 Pitch", "Osc 3 Pitch",
+            "Unison Detune", "Osc 2 Mix", "Osc 3 Mix", "Sub Mix",
+            "Filter 1 Cutoff", "Filter 1 Res", "Filter 1 Drive", "SEM Morph",
+            "Filter 2 Cutoff", "Filter 2 Res", "Voice Spread",
+            "LFO 1 Rate", "LFO 2 Rate", "Chorus Mix", "Delay Mix",
+            "Phaser Mix", "Reverb Mix", "Master Gain"
         };
-        addAndMakeVisible(randomBtn);
+
+        for (int l = 0; l < kNumLanes; ++l) {
+            auto& ctrl = laneControls[static_cast<size_t>(l)];
+
+            ctrl.enableBtn.setButtonText("ON");
+            ctrl.enableBtn.setClickingTogglesState(true);
+            ctrl.enableBtn.onClick = [this, l] {
+                getActivePart().arpConfig.lanes[static_cast<size_t>(l)].enabled = laneControls[static_cast<size_t>(l)].enableBtn.getToggleState();
+                repaint();
+            };
+            addAndMakeVisible(ctrl.enableBtn);
+
+            ctrl.lenSlider.setSliderStyle(juce::Slider::LinearBar);
+            ctrl.lenSlider.setRange(1.0, 32.0, 1.0);
+            ctrl.lenSlider.textFromValueFunction = [](double v) { return "L:" + juce::String(static_cast<int>(v)); };
+            ctrl.lenSlider.onValueChange = [this, l] {
+                auto& cfg = getActivePart().arpConfig;
+                const int len = std::clamp(static_cast<int>(laneControls[static_cast<size_t>(l)].lenSlider.getValue()), 1, 32);
+                cfg.lanes[static_cast<size_t>(l)].length = len;
+                if (l == 0) cfg.numSteps = len;
+                repaint();
+            };
+            addAndMakeVisible(ctrl.lenSlider);
+
+            ctrl.dirBox.addItem("FWD", 1);
+            ctrl.dirBox.addItem("REV", 2);
+            ctrl.dirBox.addItem("PND", 3);
+            ctrl.dirBox.addItem("RND", 4);
+            ctrl.dirBox.onChange = [this, l] {
+                getActivePart().arpConfig.lanes[static_cast<size_t>(l)].direction =
+                    static_cast<Redtails::Synth::ArpLaneDirection>(laneControls[static_cast<size_t>(l)].dirBox.getSelectedId() - 1);
+            };
+            addAndMakeVisible(ctrl.dirBox);
+
+            ctrl.shiftLeftBtn.setButtonText("<");
+            ctrl.shiftLeftBtn.onClick = [this, l] {
+                auto& part = getActivePart();
+                part.arpeggiator.shiftLane(l, -1, part.arpConfig.lanes[static_cast<size_t>(l)].length);
+                repaint();
+            };
+            addAndMakeVisible(ctrl.shiftLeftBtn);
+
+            ctrl.shiftRightBtn.setButtonText(">");
+            ctrl.shiftRightBtn.onClick = [this, l] {
+                auto& part = getActivePart();
+                part.arpeggiator.shiftLane(l, 1, part.arpConfig.lanes[static_cast<size_t>(l)].length);
+                repaint();
+            };
+            addAndMakeVisible(ctrl.shiftRightBtn);
+
+            ctrl.diceBtn.setButtonText("D");
+            ctrl.diceBtn.setTooltip("Randomize unlocked steps (Right-click any step to lock)");
+            ctrl.diceBtn.onClick = [this, l] {
+                auto& part = getActivePart();
+                part.arpeggiator.randomizeLane(l, part.arpConfig.lanes[static_cast<size_t>(l)].length);
+                repaint();
+            };
+            addAndMakeVisible(ctrl.diceBtn);
+        }
+
+        // 3 Assignable Patch Parameter Lane Controls (Dest + Depth + Bipolar)
+        for (int p = 0; p < 3; ++p) {
+            auto& pc = paramControls[static_cast<size_t>(p)];
+            for (int d = 0; d < 23; ++d)
+                pc.destBox.addItem(kModDestNames[d], d + 1);
+            pc.destBox.onChange = [this, p] {
+                getActivePart().arpConfig.paramLanes[static_cast<size_t>(p)].destIndex =
+                    std::clamp(paramControls[static_cast<size_t>(p)].destBox.getSelectedId() - 1, 0, 22);
+            };
+            addAndMakeVisible(pc.destBox);
+
+            pc.depthSlider.setSliderStyle(juce::Slider::LinearBar);
+            pc.depthSlider.setRange(-100.0, 100.0, 1.0);
+            pc.depthSlider.textFromValueFunction = [](double v) { return juce::String(static_cast<int>(v)) + "%"; };
+            pc.depthSlider.onValueChange = [this, p] {
+                getActivePart().arpConfig.paramLanes[static_cast<size_t>(p)].depth =
+                    static_cast<float>(paramControls[static_cast<size_t>(p)].depthSlider.getValue()) * 0.01f;
+            };
+            addAndMakeVisible(pc.depthSlider);
+
+            pc.bipolarBtn.setButtonText("BI");
+            pc.bipolarBtn.setClickingTogglesState(true);
+            pc.bipolarBtn.onClick = [this, p] {
+                getActivePart().arpConfig.paramLanes[static_cast<size_t>(p)].bipolar =
+                    paramControls[static_cast<size_t>(p)].bipolarBtn.getToggleState();
+                repaint();
+            };
+            addAndMakeVisible(pc.bipolarBtn);
+        }
 
         refreshFromEngine();
         startTimerHz(30);
@@ -165,201 +235,339 @@ public:
         stopTimer();
     }
 
-    void setEditLane(EditLane lane) {
-        activeLane = lane;
-        refreshFromEngine();
-    }
-
     void refreshFromEngine() {
         const int partIdx = engine.getActiveEditPart();
         const auto& part = engine.getPart(partIdx);
         const auto& cfg = part.arpConfig;
-        const auto pal = themeEngine.getCurrentPalette();
 
-        partHeaderLabel.setText("PART " + juce::String(partIdx + 1) + "  |  32-STEP ARP", juce::dontSendNotification);
+        partHeaderLabel.setText("PART " + juce::String(partIdx + 1) + " // POLYMETRIC ARP", juce::dontSendNotification);
+        patternBox.setSelectedId(std::clamp(cfg.activePatternIndex, 0, Redtails::Synth::ArpeggiatorEngine::kNumFactoryPatterns - 1) + 1, juce::dontSendNotification);
         modeBox.setSelectedId(static_cast<int>(cfg.mode) + 1, juce::dontSendNotification);
         rateBox.setSelectedId(static_cast<int>(cfg.rate) + 1, juce::dontSendNotification);
         octaveBox.setSelectedId(std::clamp(cfg.octaveRange, 1, 4), juce::dontSendNotification);
-        stepsSlider.setValue(cfg.numSteps, juce::dontSendNotification);
+        scaleBox.setSelectedId(static_cast<int>(cfg.scaleType) + 1, juce::dontSendNotification);
+        rootBox.setSelectedId(std::clamp(cfg.scaleRoot, 0, 11) + 1, juce::dontSendNotification);
+        gateSlider.setValue(cfg.globalGate01 * 100.0f, juce::dontSendNotification);
         swingSlider.setValue(cfg.swing01 * 100.0f, juce::dontSendNotification);
         latchBtn.setToggleState(cfg.holdLatch, juce::dontSendNotification);
         syncBtn.setToggleState(cfg.syncToHost, juce::dontSendNotification);
 
-        const auto inactiveCol = juce::Colour(0xff1a2230);
-        velLaneBtn.setColour(juce::TextButton::buttonColourId,  activeLane == EditLane::Velocity  ? pal.accentPrimary : inactiveCol);
-        gateLaneBtn.setColour(juce::TextButton::buttonColourId, activeLane == EditLane::Gate      ? pal.accentPrimary : inactiveCol);
-        modLaneBtn.setColour(juce::TextButton::buttonColourId,  activeLane == EditLane::ModMatrix ? pal.accentPrimary : inactiveCol);
+        for (int l = 0; l < kNumLanes; ++l) {
+            const auto& lCfg = cfg.lanes[static_cast<size_t>(l)];
+            auto& ctrl = laneControls[static_cast<size_t>(l)];
+            ctrl.enableBtn.setToggleState(lCfg.enabled, juce::dontSendNotification);
+            ctrl.lenSlider.setValue(lCfg.length, juce::dontSendNotification);
+            ctrl.dirBox.setSelectedId(static_cast<int>(lCfg.direction) + 1, juce::dontSendNotification);
+        }
+
+        for (int p = 0; p < 3; ++p) {
+            const auto& pCfg = cfg.paramLanes[static_cast<size_t>(p)];
+            auto& pc = paramControls[static_cast<size_t>(p)];
+            pc.destBox.setSelectedId(std::clamp(pCfg.destIndex, 0, 22) + 1, juce::dontSendNotification);
+            pc.depthSlider.setValue(pCfg.depth * 100.0f, juce::dontSendNotification);
+            pc.bipolarBtn.setToggleState(pCfg.bipolar, juce::dontSendNotification);
+        }
 
         repaint();
     }
 
     void paint(juce::Graphics& g) override {
         const auto pal = themeEngine.getCurrentPalette();
-        g.fillAll(pal.chassisTop);
+        partHeaderLabel.setColour(juce::Label::textColourId, pal.accentPrimary);
 
         const auto& part = getActivePart();
-        const int numActiveSteps = std::clamp(part.arpConfig.numSteps, 1, 32);
-        const int playheadStep = (part.arpConfig.mode != Redtails::Synth::ArpMode::Off)
-                                     ? part.arpeggiator.getCurrentStepIndex()
-                                     : -1;
+        const auto& cfg = part.arpConfig;
+        const bool isRunning = (cfg.mode != Redtails::Synth::ArpMode::Off);
 
-        const auto grid = getGridBounds();
-        if (grid.isEmpty()) return;
-
-        // Grid frame
-        g.setColour(juce::Colour(0xff0d121a));
-        g.fillRoundedRectangle(grid.toFloat(), 5.0f);
-        g.setColour(juce::Colour(0xff263244));
-        g.drawRoundedRectangle(grid.toFloat(), 5.0f, 1.0f);
-
-        const auto barArea    = getBarArea();
-        const auto activeRow  = getActiveRowArea();
-        const auto tieRow     = getTieRowArea();
-        const auto labelRow   = getStepNumberRowArea();
-
-        const float colW = static_cast<float>(barArea.getWidth()) / 32.0f;
-
-        // Horizontal reference lines (25%, 50%, 75%)
-        g.setColour(juce::Colour(0xff1d2736));
-        for (int q = 1; q <= 3; ++q) {
-            const float y = barArea.getY() + barArea.getHeight() * (static_cast<float>(q) * 0.25f);
-            g.drawHorizontalLine(static_cast<int>(y), static_cast<float>(barArea.getX()), static_cast<float>(barArea.getRight()));
+        // 1. Top Control Rack Panel
+        if (!topPanelBounds.isEmpty()) {
+            drawBeveledPanel(g, topPanelBounds.toFloat(), 6.0f, pal.moduleBg, pal.borderSubtle);
+            auto hdr = topPanelBounds.toFloat().withHeight(22.0f);
+            g.setColour(pal.subCardBg);
+            g.fillRoundedRectangle(hdr.reduced(1.0f), 5.0f);
+            g.setColour(pal.textMuted);
+            g.setFont(juce::FontOptions(9.0f, juce::Font::bold));
+            g.drawText("RIGHT-CLICK ANY STEP TO LOCK FOR DICE", hdr.reduced(10.0f, 0.0f), juce::Justification::centredRight);
         }
 
-        for (int i = 0; i < 32; ++i) {
-            const auto& st = part.arpeggiator.getStep(i);
-            const bool inRange = (i < numActiveSteps);
-            const bool isPlayhead = (i == playheadStep && inRange);
-            const float x = barArea.getX() + static_cast<float>(i) * colW;
-            const float pad = 2.0f;
-
-            // Beat group background tint (every 4 steps)
-            if ((i / 4) % 2 == 1) {
-                g.setColour(juce::Colour(0x14ffffff));
-                g.fillRect(x, static_cast<float>(barArea.getY()), colW, static_cast<float>(barArea.getHeight()));
-            }
-
-            // Playhead highlight column
-            if (isPlayhead) {
-                g.setColour(pal.accentPrimary.withAlpha(0.18f));
-                g.fillRect(x, static_cast<float>(grid.getY()), colW, static_cast<float>(grid.getHeight()));
-            }
-
-            // Normalized bar value for the currently selected lane
-            float val01 = 0.0f;
-            if (activeLane == EditLane::Velocity)
-                val01 = static_cast<float>(st.velocity) / 127.0f;
-            else if (activeLane == EditLane::Gate)
-                val01 = std::clamp(st.gateLength01, 0.0f, 1.0f);
-            else
-                val01 = std::clamp(st.modValue, 0.0f, 1.0f);
-
-            const float barH = std::max(2.0f, val01 * static_cast<float>(barArea.getHeight() - 4));
-            const float barY = static_cast<float>(barArea.getBottom() - 2) - barH;
-
-            juce::Colour barCol = pal.accentPrimary;
-            if (activeLane == EditLane::Gate)      barCol = juce::Colour(0xff38d9a9);
-            else if (activeLane == EditLane::ModMatrix) barCol = juce::Colour(0xffff922b);
-
-            if (!inRange)       barCol = barCol.withAlpha(0.15f);
-            else if (!st.active) barCol = barCol.withAlpha(0.28f);
-            else if (isPlayhead) barCol = barCol.brighter(0.35f);
-
-            g.setColour(barCol);
-            g.fillRoundedRectangle(x + pad, barY, std::max(2.0f, colW - pad * 2.0f), barH, 2.0f);
-
-            // Step Active toggle cell
-            auto actRect = juce::Rectangle<float>(x + pad, static_cast<float>(activeRow.getY() + 2),
-                                                  std::max(2.0f, colW - pad * 2.0f),
-                                                  static_cast<float>(activeRow.getHeight() - 4));
-            g.setColour(st.active
-                            ? pal.accentPrimary.withAlpha(inRange ? 0.9f : 0.2f)
-                            : juce::Colour(0xff1a2230));
-            g.fillRoundedRectangle(actRect, 2.0f);
-
-            // Step Tie toggle cell
-            auto tieRect = juce::Rectangle<float>(x + pad, static_cast<float>(tieRow.getY() + 2),
-                                                  std::max(2.0f, colW - pad * 2.0f),
-                                                  static_cast<float>(tieRow.getHeight() - 4));
-            g.setColour(st.tie
-                            ? juce::Colour(0xffffb830).withAlpha(inRange ? 0.95f : 0.2f)
-                            : juce::Colour(0xff161c26));
-            g.fillRoundedRectangle(tieRect, 2.0f);
-
-            // Step number label (1..32)
-            g.setColour(inRange ? (isPlayhead ? pal.accentPrimary : juce::Colour(0xff9aa8be))
-                                : juce::Colour(0xff3e4a5d));
-            g.setFont(10.0f);
-            g.drawText(juce::String(i + 1),
-                       static_cast<int>(x), labelRow.getY(),
-                       static_cast<int>(colW), labelRow.getHeight(),
-                       juce::Justification::centred, false);
+        // 2. Main Polymetric Lanes Rack Panel
+        if (!lanesPanelBounds.isEmpty()) {
+            drawBeveledPanel(g, lanesPanelBounds.toFloat(), 6.0f, pal.moduleBg, pal.borderSubtle);
         }
 
-        // Row captions on left edge
-        g.setColour(juce::Colour(0xff8a98b0));
-        g.setFont(10.5f);
-        g.drawText("ON",  grid.getX() + 4, activeRow.getY(), 24, activeRow.getHeight(), juce::Justification::centredLeft);
-        g.drawText("TIE", grid.getX() + 4, tieRow.getY(),    24, tieRow.getHeight(),    juce::Justification::centredLeft);
+        static constexpr const char* kLaneTitles[kNumLanes] = {
+            "GATE", "HOLD", "OCTAVE", "VELOCITY", "PARAM 1", "PARAM 2", "PARAM 3"
+        };
+
+        for (int l = 0; l < kNumLanes; ++l) {
+            const auto rowRect = laneRowBounds[static_cast<size_t>(l)];
+            const auto gridRect = laneGridBounds[static_cast<size_t>(l)];
+            if (rowRect.isEmpty() || gridRect.isEmpty()) continue;
+
+            const auto& lCfg = cfg.lanes[static_cast<size_t>(l)];
+            const int len = std::clamp(lCfg.length, 1, 32);
+            const int playhead = isRunning ? part.arpeggiator.getLanePlayhead(l) : -1;
+
+            juce::Colour laneCol = pal.accentPrimary;
+            if (l == 1)      laneCol = pal.accentPrimary.interpolatedWith(pal.accentTertiary, 0.45f);
+            else if (l == 2) laneCol = pal.accentTertiary;
+            else if (l == 3) laneCol = pal.accentTertiary.interpolatedWith(pal.accentPrimary, 0.35f);
+            else if (l >= 4) laneCol = pal.accentSecondary;
+
+            // Left control sub-card
+            auto leftCard = rowRect.withRight(gridRect.getX() - 6);
+            drawRecessedSubCard(g, leftCard.toFloat(), 4.0f, pal.subCardBg, pal.borderSubtle.withAlpha(0.75f));
+
+            // Lane title badge
+            g.setColour(lCfg.enabled ? laneCol : pal.textMuted.withAlpha(0.45f));
+            g.setFont(juce::FontOptions(9.5f, juce::Font::bold));
+            g.drawText(kLaneTitles[l], leftCard.getX() + 6, leftCard.getY() + 2, 68, 16, juce::Justification::centredLeft);
+
+            // Recessed step well
+            drawRecessedSubCard(g, gridRect.toFloat(), 4.0f, pal.scopeBg, pal.borderSubtle);
+
+            const auto inner = gridRect.reduced(3, 3);
+            const float colW = static_cast<float>(inner.getWidth()) / 32.0f;
+
+            // Midline for bipolar / octave lanes
+            if (l == 2 || (l >= 4 && cfg.paramLanes[static_cast<size_t>(l - 4)].bipolar)) {
+                g.setColour(pal.borderSubtle.withAlpha(0.45f));
+                g.drawHorizontalLine(inner.getCentreY(), static_cast<float>(inner.getX()), static_cast<float>(inner.getRight()));
+            }
+
+            for (int i = 0; i < 32; ++i) {
+                const auto& st = part.arpeggiator.getStep(i);
+                const bool inRange = (i < len);
+                const bool isHead = (i == playhead && inRange && lCfg.enabled);
+                const float x = inner.getX() + static_cast<float>(i) * colW;
+                const float pad = 1.5f;
+                const float cw = std::max(2.0f, colW - pad * 2.0f);
+
+                if ((i / 4) % 2 == 1) {
+                    g.setColour(juce::Colours::white.withAlpha(0.03f));
+                    g.fillRect(x, static_cast<float>(inner.getY()), colW, static_cast<float>(inner.getHeight()));
+                }
+
+                if (isHead) {
+                    g.setColour(laneCol.withAlpha(0.24f));
+                    g.fillRect(x, static_cast<float>(inner.getY()), colW, static_cast<float>(inner.getHeight()));
+                }
+
+                const float alpha = !lCfg.enabled ? 0.16f : (inRange ? 0.92f : 0.16f);
+                juce::Colour cellCol = isHead ? laneCol.brighter(0.35f) : laneCol.withAlpha(alpha);
+
+                if (l == 0 || l == 1) {
+                    const bool on = (l == 0) ? st.active : st.tie;
+                    g.setColour(on ? cellCol : pal.subCardBg.withAlpha(inRange ? 0.75f : 0.25f));
+                    g.fillRoundedRectangle(x + pad, static_cast<float>(inner.getY() + 2), cw, static_cast<float>(inner.getHeight() - 4), 2.0f);
+                } else if (l == 2) {
+                    // Octave (-2..+2) bipolar bar from center
+                    const float norm = static_cast<float>(st.octaveOffset) / 2.0f; // -1..+1
+                    const float midY = static_cast<float>(inner.getCentreY());
+                    const float halfH = static_cast<float>(inner.getHeight()) * 0.44f;
+                    const float h = std::max(2.0f, std::abs(norm) * halfH);
+                    const float y = (norm >= 0.0f) ? (midY - h) : midY;
+                    g.setColour(st.octaveOffset == 0 ? pal.borderSubtle.withAlpha(inRange ? 0.5f : 0.15f) : cellCol);
+                    g.fillRoundedRectangle(x + pad, y, cw, h, 2.0f);
+                } else {
+                    const float val01 = (l == 3)
+                        ? (static_cast<float>(st.velocity) / 127.0f)
+                        : std::clamp(st.paramValues[static_cast<size_t>(l - 4)], 0.0f, 1.0f);
+
+                    const bool bipolar = (l >= 4 && cfg.paramLanes[static_cast<size_t>(l - 4)].bipolar);
+                    if (bipolar) {
+                        const float norm = (val01 * 2.0f) - 1.0f;
+                        const float midY = static_cast<float>(inner.getCentreY());
+                        const float halfH = static_cast<float>(inner.getHeight()) * 0.46f;
+                        const float h = std::max(2.0f, std::abs(norm) * halfH);
+                        const float y = (norm >= 0.0f) ? (midY - h) : midY;
+                        g.setColour(cellCol);
+                        g.fillRoundedRectangle(x + pad, y, cw, h, 2.0f);
+                    } else {
+                        const float h = std::max(2.0f, val01 * static_cast<float>(inner.getHeight() - 2));
+                        const float y = static_cast<float>(inner.getBottom() - 1) - h;
+                        g.setColour(cellCol);
+                        g.fillRoundedRectangle(x + pad, y, cw, h, 2.0f);
+                    }
+                }
+
+                // Step lock indicator dot at top-right
+                if (st.stepLocked[static_cast<size_t>(l)]) {
+                    g.setColour(juce::Colours::white.withAlpha(0.9f));
+                    g.fillEllipse(x + colW - 5.5f, static_cast<float>(inner.getY() + 1.5f), 3.5f, 3.5f);
+                }
+            }
+        }
     }
 
     void resized() override {
-        auto area = getLocalBounds().reduced(6, 4);
+        auto area = getLocalBounds();
+        topPanelBounds = area.removeFromTop(82);
+        area.removeFromTop(8);
+        lanesPanelBounds = area;
 
-        // Row 1: Global Arp settings
-        auto row1 = area.removeFromTop(28);
-        partHeaderLabel.setBounds(row1.removeFromLeft(160));
-        row1.removeFromLeft(6);
-        modeBox.setBounds(row1.removeFromLeft(95));
-        row1.removeFromLeft(4);
-        rateBox.setBounds(row1.removeFromLeft(66));
-        row1.removeFromLeft(4);
-        octaveBox.setBounds(row1.removeFromLeft(66));
-        row1.removeFromLeft(4);
-        stepsSlider.setBounds(row1.removeFromLeft(88));
-        row1.removeFromLeft(4);
-        swingSlider.setBounds(row1.removeFromLeft(92));
-        row1.removeFromLeft(6);
-        latchBtn.setBounds(row1.removeFromLeft(64));
-        row1.removeFromLeft(4);
-        syncBtn.setBounds(row1.removeFromLeft(84));
+        // ---- Top Rack Controls ----
+        auto topInner = topPanelBounds.reduced(8, 4);
+        auto hdrRow = topInner.removeFromTop(18);
+        partHeaderLabel.setBounds(hdrRow.removeFromLeft(260));
+        topInner.removeFromTop(4);
 
-        area.removeFromTop(6);
+        auto r1 = topInner.removeFromTop(24);
+        patternBox.setBounds(r1.removeFromLeft(210));
+        r1.removeFromLeft(6);
+        modeBox.setBounds(r1.removeFromLeft(96));
+        r1.removeFromLeft(6);
+        rateBox.setBounds(r1.removeFromLeft(66));
+        r1.removeFromLeft(6);
+        octaveBox.setBounds(r1.removeFromLeft(68));
+        r1.removeFromLeft(6);
+        scaleBox.setBounds(r1.removeFromLeft(102));
+        r1.removeFromLeft(4);
+        rootBox.setBounds(r1.removeFromLeft(50));
+        r1.removeFromLeft(8);
+        latchBtn.setBounds(r1.removeFromLeft(58));
+        r1.removeFromLeft(4);
+        syncBtn.setBounds(r1.removeFromLeft(54));
+        diceAllBtn.setBounds(r1.removeFromRight(76));
 
-        // Row 2: Lane switcher & pattern utilities
-        auto row2 = area.removeFromTop(26);
-        velLaneBtn.setBounds(row2.removeFromLeft(88));
-        row2.removeFromLeft(4);
-        gateLaneBtn.setBounds(row2.removeFromLeft(88));
-        row2.removeFromLeft(4);
-        modLaneBtn.setBounds(row2.removeFromLeft(96));
+        topInner.removeFromTop(4);
+        auto r2 = topInner.removeFromTop(22);
+        gateSlider.setBounds(r2.removeFromLeft(130));
+        r2.removeFromLeft(8);
+        swingSlider.setBounds(r2.removeFromLeft(130));
 
-        randomBtn.setBounds(row2.removeFromRight(70));
-        row2.removeFromRight(4);
-        rampBtn.setBounds(row2.removeFromRight(62));
-        row2.removeFromRight(4);
-        clearBtn.setBounds(row2.removeFromRight(62));
-        row2.removeFromRight(4);
-        fillAllBtn.setBounds(row2.removeFromRight(66));
+        // ---- 7 Polymetric Lanes ----
+        auto lArea = lanesPanelBounds.reduced(8, 7);
+        const int gap = 5;
+        const int totalH = lArea.getHeight() - gap * (kNumLanes - 1);
+        const int leftCtrlW = 248;
+
+        // Weighted heights: Gate/Hold slightly shorter, Oct/Vel/Params taller
+        static constexpr float kWeights[kNumLanes] = { 0.80f, 0.72f, 1.05f, 1.15f, 1.25f, 1.25f, 1.25f };
+        float weightSum = 0.0f;
+        for (float w : kWeights) weightSum += w;
+
+        for (int l = 0; l < kNumLanes; ++l) {
+            const int h = (l == kNumLanes - 1)
+                ? lArea.getHeight()
+                : std::max(28, static_cast<int>(std::round(static_cast<float>(totalH) * (kWeights[l] / weightSum))));
+            auto row = lArea.removeFromTop(h);
+            if (l < kNumLanes - 1) lArea.removeFromTop(gap);
+
+            laneRowBounds[static_cast<size_t>(l)] = row;
+            auto left = row.removeFromLeft(leftCtrlW);
+            row.removeFromLeft(6);
+            laneGridBounds[static_cast<size_t>(l)] = row;
+
+            auto lc = left.reduced(5, 3);
+            auto& ctrl = laneControls[static_cast<size_t>(l)];
+
+            if (l < 4) {
+                auto topRow = lc.removeFromTop(18);
+                topRow.removeFromLeft(66); // space for title
+                ctrl.enableBtn.setBounds(topRow.removeFromLeft(30));
+                topRow.removeFromLeft(3);
+                ctrl.lenSlider.setBounds(topRow.removeFromLeft(44));
+                topRow.removeFromLeft(3);
+                ctrl.dirBox.setBounds(topRow.removeFromLeft(48));
+                topRow.removeFromLeft(2);
+                ctrl.shiftLeftBtn.setBounds(topRow.removeFromLeft(16));
+                topRow.removeFromLeft(1);
+                ctrl.shiftRightBtn.setBounds(topRow.removeFromLeft(16));
+                topRow.removeFromLeft(1);
+                ctrl.diceBtn.setBounds(topRow);
+            } else {
+                auto topRow = lc.removeFromTop(19);
+                topRow.removeFromLeft(58); // space for PARAM N title
+                ctrl.enableBtn.setBounds(topRow.removeFromLeft(28));
+                topRow.removeFromLeft(3);
+                ctrl.lenSlider.setBounds(topRow.removeFromLeft(42));
+                topRow.removeFromLeft(3);
+                ctrl.dirBox.setBounds(topRow.removeFromLeft(48));
+                topRow.removeFromLeft(2);
+                ctrl.shiftLeftBtn.setBounds(topRow.removeFromLeft(16));
+                topRow.removeFromLeft(1);
+                ctrl.shiftRightBtn.setBounds(topRow.removeFromLeft(16));
+                topRow.removeFromLeft(1);
+                ctrl.diceBtn.setBounds(topRow);
+
+                lc.removeFromTop(3);
+                auto botRow = lc.removeFromTop(std::min(20, lc.getHeight()));
+                auto& pc = paramControls[static_cast<size_t>(l - 4)];
+                pc.bipolarBtn.setBounds(botRow.removeFromRight(28));
+                botRow.removeFromRight(3);
+                pc.depthSlider.setBounds(botRow.removeFromRight(58));
+                botRow.removeFromRight(4);
+                pc.destBox.setBounds(botRow);
+            }
+        }
     }
 
     void mouseDown(const juce::MouseEvent& e) override {
-        handleGridPointer(e.getPosition(), true);
+        handlePointer(e.getPosition(), true, e.mods.isRightButtonDown());
     }
 
     void mouseDrag(const juce::MouseEvent& e) override {
-        handleGridPointer(e.getPosition(), false);
+        if (!e.mods.isRightButtonDown())
+            handlePointer(e.getPosition(), false, false);
     }
 
 private:
+    static constexpr int kNumLanes = Redtails::Synth::ArpeggiatorEngine::kNumLanes;
+
+    struct LaneControls {
+        juce::TextButton enableBtn;
+        juce::Slider     lenSlider;
+        juce::ComboBox   dirBox;
+        juce::TextButton shiftLeftBtn, shiftRightBtn, diceBtn;
+    };
+
+    struct ParamLaneControls {
+        juce::ComboBox   destBox;
+        juce::Slider     depthSlider;
+        juce::TextButton bipolarBtn;
+    };
+
+    static void drawBeveledPanel(juce::Graphics& g, juce::Rectangle<float> r, float corner,
+                                 juce::Colour fillCol, juce::Colour borderCol)
+    {
+        g.setColour(juce::Colours::black.withAlpha(0.32f));
+        g.fillRoundedRectangle(r.translated(0.0f, 1.5f), corner);
+        juce::ColourGradient grad(fillCol.brighter(0.06f), r.getX(), r.getY(),
+                                  fillCol.darker(0.10f), r.getX(), r.getBottom(), false);
+        g.setGradientFill(grad);
+        g.fillRoundedRectangle(r, corner);
+        g.setColour(juce::Colours::white.withAlpha(0.055f));
+        g.drawRoundedRectangle(r.reduced(0.8f), std::max(1.0f, corner - 0.8f), 0.8f);
+        g.setColour(borderCol);
+        g.drawRoundedRectangle(r, corner, 1.0f);
+    }
+
+    static void drawRecessedSubCard(juce::Graphics& g, juce::Rectangle<float> r, float corner,
+                                    juce::Colour fillCol, juce::Colour borderCol)
+    {
+        juce::ColourGradient grad(fillCol.darker(0.08f), r.getX(), r.getY(),
+                                  fillCol.brighter(0.04f), r.getX(), r.getBottom(), false);
+        g.setGradientFill(grad);
+        g.fillRoundedRectangle(r, corner);
+        g.setColour(juce::Colours::black.withAlpha(0.45f));
+        g.drawRoundedRectangle(r, corner, 1.0f);
+        g.setColour(borderCol);
+        g.drawRoundedRectangle(r.reduced(0.5f), std::max(1.0f, corner - 0.5f), 0.9f);
+    }
+
     void timerCallback() override {
-        if (!isVisible())
-            return;
-        const int cur = getActivePart().arpeggiator.getCurrentStepIndex();
-        if (cur != lastPaintedStep) {
-            lastPaintedStep = cur;
-            repaint();
+        if (!isVisible()) return;
+        const auto& arp = getActivePart().arpeggiator;
+        bool changed = false;
+        for (int l = 0; l < kNumLanes; ++l) {
+            const int head = arp.getLanePlayhead(l);
+            if (head != lastPlayheads[static_cast<size_t>(l)]) {
+                lastPlayheads[static_cast<size_t>(l)] = head;
+                changed = true;
+            }
         }
+        if (changed) repaint();
     }
 
     Redtails::Synth::SynthPart& getActivePart() noexcept {
@@ -370,88 +578,70 @@ private:
         return engine.getPart(engine.getActiveEditPart());
     }
 
-    juce::Rectangle<int> getGridBounds() const noexcept {
-        return getLocalBounds().reduced(6, 4).withTrimmedTop(66);
-    }
+    void handlePointer(juce::Point<int> pt, bool isClickStart, bool isRightClick) noexcept {
+        if (isClickStart) {
+            dragLane = -1;
+            for (int l = 0; l < kNumLanes; ++l) {
+                if (laneGridBounds[static_cast<size_t>(l)].contains(pt)) {
+                    dragLane = l;
+                    break;
+                }
+            }
+        }
+        if (dragLane < 0 || dragLane >= kNumLanes) return;
 
-    juce::Rectangle<int> getBarArea() const noexcept {
-        auto g = getGridBounds().reduced(4, 4);
-        g.removeFromLeft(28); // Room for ON / TIE captions
-        g.removeFromBottom(58);
-        return g;
-    }
+        const auto inner = laneGridBounds[static_cast<size_t>(dragLane)].reduced(3, 3);
+        if (inner.isEmpty()) return;
 
-    juce::Rectangle<int> getActiveRowArea() const noexcept {
-        auto g = getGridBounds().reduced(4, 4);
-        g.removeFromLeft(28);
-        return g.removeFromBottom(56).removeFromTop(20);
-    }
-
-    juce::Rectangle<int> getTieRowArea() const noexcept {
-        auto g = getGridBounds().reduced(4, 4);
-        g.removeFromLeft(28);
-        return g.removeFromBottom(36).removeFromTop(20);
-    }
-
-    juce::Rectangle<int> getStepNumberRowArea() const noexcept {
-        auto g = getGridBounds().reduced(4, 4);
-        g.removeFromLeft(28);
-        return g.removeFromBottom(16);
-    }
-
-    void handleGridPointer(juce::Point<int> pt, bool isClickStart) noexcept {
-        const auto barArea = getBarArea();
-        const auto actRow  = getActiveRowArea();
-        const auto tieRow  = getTieRowArea();
-
-        if (pt.x < barArea.getX() || pt.x >= barArea.getRight())
-            return;
-
-        const float normX = static_cast<float>(pt.x - barArea.getX()) / static_cast<float>(std::max(1, barArea.getWidth()));
+        const float normX = static_cast<float>(pt.x - inner.getX()) / static_cast<float>(std::max(1, inner.getWidth()));
         const int stepIdx = std::clamp(static_cast<int>(normX * 32.0f), 0, 31);
         auto& st = getActivePart().arpeggiator.getStep(stepIdx);
 
-        if (isClickStart) {
-            if (barArea.contains(pt))      dragZone = DragZone::Bars;
-            else if (actRow.contains(pt))  { dragZone = DragZone::Active; dragToggleState = !st.active; }
-            else if (tieRow.contains(pt))  { dragZone = DragZone::Tie;    dragToggleState = !st.tie; }
-            else                           dragZone = DragZone::None;
+        if (isRightClick && isClickStart) {
+            st.stepLocked[static_cast<size_t>(dragLane)] = !st.stepLocked[static_cast<size_t>(dragLane)];
+            repaint();
+            return;
         }
 
-        if (dragZone == DragZone::Bars) {
-            const float normY = 1.0f - (static_cast<float>(pt.y - barArea.getY()) / static_cast<float>(std::max(1, barArea.getHeight())));
-            const float val01 = std::clamp(normY, 0.0f, 1.0f);
+        const float normY = std::clamp(1.0f - (static_cast<float>(pt.y - inner.getY()) / static_cast<float>(std::max(1, inner.getHeight()))), 0.0f, 1.0f);
 
-            if (activeLane == EditLane::Velocity)
-                st.velocity = static_cast<uint8_t>(std::clamp(static_cast<int>(std::round(val01 * 126.0f)) + 1, 1, 127));
-            else if (activeLane == EditLane::Gate)
-                st.gateLength01 = std::clamp(0.10f + val01 * 0.90f, 0.10f, 1.0f);
-            else
-                st.modValue = val01;
-        } else if (dragZone == DragZone::Active) {
+        if (dragLane == 0) {
+            if (isClickStart) dragToggleState = !st.active;
             st.active = dragToggleState;
-        } else if (dragZone == DragZone::Tie) {
+        } else if (dragLane == 1) {
+            if (isClickStart) dragToggleState = !st.tie;
             st.tie = dragToggleState;
+        } else if (dragLane == 2) {
+            const int oct = std::clamp(static_cast<int>(std::round(normY * 4.0f)) - 2, -2, 2);
+            st.octaveOffset = static_cast<int8_t>(oct);
+        } else if (dragLane == 3) {
+            st.velocity = static_cast<uint8_t>(std::clamp(static_cast<int>(std::round(normY * 126.0f)) + 1, 1, 127));
+        } else {
+            const int pIdx = dragLane - 4;
+            st.paramValues[static_cast<size_t>(pIdx)] = normY;
+            if (pIdx == 0) st.modValue = normY;
         }
-
         repaint();
     }
 
-    enum class DragZone { None, Bars, Active, Tie };
-
     Redtails::Synth::MultiTimbralEngine& engine;
     CyberThemeEngine& themeEngine;
-    EditLane activeLane = EditLane::Velocity;
-    DragZone dragZone = DragZone::None;
-    bool dragToggleState = true;
-    int lastPaintedStep = -1;
 
-    juce::Label partHeaderLabel;
-    juce::ComboBox modeBox, rateBox, octaveBox;
-    juce::Slider stepsSlider, swingSlider;
-    juce::TextButton latchBtn, syncBtn;
-    juce::TextButton velLaneBtn, gateLaneBtn, modLaneBtn;
-    juce::TextButton fillAllBtn, clearBtn, rampBtn, randomBtn;
+    int dragLane = -1;
+    bool dragToggleState = true;
+    std::array<int, kNumLanes> lastPlayheads { -1, -1, -1, -1, -1, -1, -1 };
+
+    juce::Rectangle<int> topPanelBounds, lanesPanelBounds;
+    std::array<juce::Rectangle<int>, kNumLanes> laneRowBounds {};
+    std::array<juce::Rectangle<int>, kNumLanes> laneGridBounds {};
+
+    juce::Label      partHeaderLabel;
+    juce::ComboBox   patternBox, modeBox, rateBox, octaveBox, scaleBox, rootBox;
+    juce::Slider     gateSlider, swingSlider;
+    juce::TextButton latchBtn, syncBtn, diceAllBtn;
+
+    std::array<LaneControls, kNumLanes> laneControls {};
+    std::array<ParamLaneControls, 3>    paramControls {};
 };
 
 } // namespace Redtails::UI

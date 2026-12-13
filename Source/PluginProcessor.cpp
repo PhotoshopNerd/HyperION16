@@ -13,12 +13,14 @@ public:
                     const HyperION16AudioProcessor& procRef,
                     const Redtails::Synth::WavetableBank& bankRef,
                     Redtails::Synth::AnalogDriftEngine& driftRef,
-                    const HyperION16AudioProcessor::PartParamValues& paramVals)
+                    const HyperION16AudioProcessor::PartParamValues& paramVals,
+                    const Redtails::Synth::ArpeggiatorEngine& arpRef)
         : voiceIndex(voiceIdx),
           processor(procRef),
           bank(bankRef),
           driftEngine(driftRef),
-          params(paramVals) {}
+          params(paramVals),
+          arpEngine(arpRef) {}
 
     bool canPlaySound(juce::SynthesiserSound* s) override {
         return dynamic_cast<HyperION16Sound*>(s) != nullptr;
@@ -252,20 +254,24 @@ public:
 
                 Redtails::Synth::ModMatrixEngine::evaluate(slots, modSources, modDests);
 
-                cachedLfo1RateMod = modDests.get(Redtails::Synth::ModDest::LFO1Rate) * 3.0f;
-                cachedLfo2RateMod = modDests.get(Redtails::Synth::ModDest::LFO2Rate) * 3.0f;
+                auto getMod = [&](Redtails::Synth::ModDest d) noexcept {
+                    return modDests.get(d) + arpEngine.getParamLaneOffsetForDest(static_cast<int>(d));
+                };
 
-                const double osc1ModSemis = static_cast<double>(modDests.get(Redtails::Synth::ModDest::Osc1Pitch)) * 24.0;
-                const double osc2ModSemis = static_cast<double>(modDests.get(Redtails::Synth::ModDest::Osc2Pitch)) * 24.0;
-                const double osc3ModSemis = static_cast<double>(modDests.get(Redtails::Synth::ModDest::Osc3Pitch)) * 24.0;
+                cachedLfo1RateMod = getMod(Redtails::Synth::ModDest::LFO1Rate) * 3.0f;
+                cachedLfo2RateMod = getMod(Redtails::Synth::ModDest::LFO2Rate) * 3.0f;
+
+                const double osc1ModSemis = static_cast<double>(getMod(Redtails::Synth::ModDest::Osc1Pitch)) * 24.0;
+                const double osc2ModSemis = static_cast<double>(getMod(Redtails::Synth::ModDest::Osc2Pitch)) * 24.0;
+                const double osc3ModSemis = static_cast<double>(getMod(Redtails::Synth::ModDest::Osc3Pitch)) * 24.0;
 
                 const double freq1 = 440.0 * std::pow(2.0, (baseNote + osc1ModSemis - 69.0) / 12.0);
                 const double freq2 = 440.0 * std::pow(2.0, (baseNote + static_cast<double>(osc2SemiBase + osc2FineBase * 0.01f) + osc2ModSemis - 69.0) / 12.0);
                 const double freq3 = 440.0 * std::pow(2.0, (baseNote + static_cast<double>(osc3SemiBase + osc3FineBase * 0.01f) + osc3ModSemis - 69.0) / 12.0);
                 cachedSubInc = (freq1 * 0.5) * invSrSafe;
 
-                const float effWavePos = std::clamp(wavePosBase + modDests.get(Redtails::Synth::ModDest::Osc1WavePos), 0.0f, 1.0f);
-                const float effDetune  = std::clamp(unisonDetuneBase + modDests.get(Redtails::Synth::ModDest::UnisonDetune), 0.0f, 1.0f);
+                const float effWavePos = std::clamp(wavePosBase + getMod(Redtails::Synth::ModDest::Osc1WavePos), 0.0f, 1.0f);
+                const float effDetune  = std::clamp(unisonDetuneBase + getMod(Redtails::Synth::ModDest::UnisonDetune), 0.0f, 1.0f);
 
                 osc1.setFrequency(freq1);
                 osc1.setMorphPosition(effWavePos);
@@ -279,21 +285,21 @@ public:
                 osc3.setMorphPosition(1.0f - effWavePos);
                 osc3.setUnison(1, 0.0f, 0.0f);
 
-                osc2Mix = std::clamp(osc2MixBase + modDests.get(Redtails::Synth::ModDest::Osc2Mix), 0.0f, 1.0f);
-                osc3Mix = std::clamp(osc3MixBase + modDests.get(Redtails::Synth::ModDest::Osc3Mix), 0.0f, 1.0f);
-                subMix  = std::clamp(subMixBase  + modDests.get(Redtails::Synth::ModDest::SubMix),  0.0f, 1.0f);
+                osc2Mix = std::clamp(osc2MixBase + getMod(Redtails::Synth::ModDest::Osc2Mix), 0.0f, 1.0f);
+                osc3Mix = std::clamp(osc3MixBase + getMod(Redtails::Synth::ModDest::Osc3Mix), 0.0f, 1.0f);
+                subMix  = std::clamp(subMixBase  + getMod(Redtails::Synth::ModDest::SubMix),  0.0f, 1.0f);
 
-                f1EnvOctaves = (e2 * f1EnvAmt * 5.5f) + (modDests.get(Redtails::Synth::ModDest::Filter1Cutoff) * 5.0f);
-                f1Res        = std::clamp(f1ResBase + modDests.get(Redtails::Synth::ModDest::Filter1Res), 0.0f, 1.0f);
-                f1Drive      = std::clamp(f1DriveBase + modDests.get(Redtails::Synth::ModDest::Filter1Drive), 0.0f, 1.0f);
-                semMorph     = std::clamp(semMorphBase + modDests.get(Redtails::Synth::ModDest::SEMMorph), 0.0f, 1.0f);
+                f1EnvOctaves = (e2 * f1EnvAmt * 5.5f) + (getMod(Redtails::Synth::ModDest::Filter1Cutoff) * 5.0f);
+                f1Res        = std::clamp(f1ResBase + getMod(Redtails::Synth::ModDest::Filter1Res), 0.0f, 1.0f);
+                f1Drive      = std::clamp(f1DriveBase + getMod(Redtails::Synth::ModDest::Filter1Drive), 0.0f, 1.0f);
+                semMorph     = std::clamp(semMorphBase + getMod(Redtails::Synth::ModDest::SEMMorph), 0.0f, 1.0f);
 
-                const float f2Octaves = (e2 * f2EnvAmt * 5.0f) + (modDests.get(Redtails::Synth::ModDest::Filter2Cutoff) * 5.0f);
+                const float f2Octaves = (e2 * f2EnvAmt * 5.0f) + (getMod(Redtails::Synth::ModDest::Filter2Cutoff) * 5.0f);
                 const float f2Cut = std::clamp(f2BaseScaled * std::pow(2.0f, f2Octaves), 20.0f, 19500.0f);
-                const float f2Res = std::clamp(f2ResBase + modDests.get(Redtails::Synth::ModDest::Filter2Res), 0.0f, 1.0f);
+                const float f2Res = std::clamp(f2ResBase + getMod(Redtails::Synth::ModDest::Filter2Res), 0.0f, 1.0f);
                 Redtails::Synth::configureFilter2Mode(f2Mode, f2Cut, f2Res, filter2Ladder, filter2SVF);
 
-                const float spreadMod = modDests.get(Redtails::Synth::ModDest::VoiceSpread);
+                const float spreadMod = getMod(Redtails::Synth::ModDest::VoiceSpread);
                 if (std::abs(spreadMod) > 1.0e-5f) {
                     const float effSpread = std::clamp(spreadBase + spreadMod, 0.0f, 1.0f);
                     const float pan = std::clamp(voicePanPos * effSpread, -1.0f, 1.0f);
@@ -440,6 +446,7 @@ private:
     const Redtails::Synth::WavetableBank& bank;
     Redtails::Synth::AnalogDriftEngine& driftEngine;
     const HyperION16AudioProcessor::PartParamValues& params;
+    const Redtails::Synth::ArpeggiatorEngine& arpEngine;
 
     double preparedSampleRate = 0.0;
 
@@ -498,7 +505,7 @@ HyperION16AudioProcessor::HyperION16AudioProcessor()
 
         auto& ps = partSynths[static_cast<size_t>(i)];
         for (int v = 0; v < voicesPerPart; ++v)
-            ps.addVoice(new HyperION16Voice(v, *this, wavetableBank, driftEngine, partParamValues[static_cast<size_t>(i)]));
+            ps.addVoice(new HyperION16Voice(v, *this, wavetableBank, driftEngine, partParamValues[static_cast<size_t>(i)], part.arpeggiator));
         ps.addSound(new HyperION16Sound());
     }
     multiEngine.getPart(0).routing.midiChannel = 0; // Omni by default for Part 1
@@ -1309,6 +1316,13 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         else if (dst == 21) reverbModOffset     += srcVal * amt;
         else if (dst == 22) masterGainModOffset += srcVal * amt;
     }
+
+    const auto& activeArp = multiEngine.getPart(multiEngine.getActiveEditPart()).arpeggiator;
+    chorusModOffset     += activeArp.getParamLaneOffsetForDest(18);
+    delayModOffset      += activeArp.getParamLaneOffsetForDest(19);
+    phaserModOffset     += activeArp.getParamLaneOffsetForDest(20);
+    reverbModOffset     += activeArp.getParamLaneOffsetForDest(21);
+    masterGainModOffset += activeArp.getParamLaneOffsetForDest(22);
 
     const float effPhaserMix = std::clamp(
         cachedParams.phaserMix->load(std::memory_order_relaxed) + phaserModOffset, 0.0f, 1.0f);
