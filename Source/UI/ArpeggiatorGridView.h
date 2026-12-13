@@ -339,7 +339,7 @@ public:
                 const auto& st = part.arpeggiator.getStep(i);
                 const bool inRange = (i < len);
                 const bool isHead = (i == playhead && inRange && lCfg.enabled);
-                const float x = inner.getX() + static_cast<float>(i) * colW;
+                const float x = static_cast<float>(inner.getX()) + static_cast<float>(i) * colW;
                 const float pad = 1.5f;
                 const float cw = std::max(2.0f, colW - pad * 2.0f);
 
@@ -394,7 +394,7 @@ public:
                 // Step lock indicator dot at top-right
                 if (st.stepLocked[static_cast<size_t>(l)]) {
                     g.setColour(juce::Colours::white.withAlpha(0.9f));
-                    g.fillEllipse(x + colW - 5.5f, static_cast<float>(inner.getY() + 1.5f), 3.5f, 3.5f);
+                    g.fillEllipse(x + colW - 5.5f, static_cast<float>(inner.getY()) + 1.5f, 3.5f, 3.5f);
                 }
             }
         }
@@ -516,6 +516,7 @@ private:
     static constexpr int kNumLanes = Redtails::Synth::ArpeggiatorEngine::kNumLanes;
 
     struct LaneControls {
+        LaneControls() = default;
         juce::TextButton enableBtn;
         juce::Slider     lenSlider;
         juce::ComboBox   dirBox;
@@ -523,6 +524,7 @@ private:
     };
 
     struct ParamLaneControls {
+        ParamLaneControls() = default;
         juce::ComboBox   destBox;
         juce::Slider     depthSlider;
         juce::TextButton bipolarBtn;
@@ -640,8 +642,8 @@ private:
     juce::Slider     gateSlider, swingSlider;
     juce::TextButton latchBtn, syncBtn, diceAllBtn;
 
-    std::array<LaneControls, kNumLanes> laneControls {};
-    std::array<ParamLaneControls, 3>    paramControls {};
+    std::array<LaneControls, kNumLanes> laneControls;
+    std::array<ParamLaneControls, 3>    paramControls;
 };
 
 } // namespace Redtails::UI
