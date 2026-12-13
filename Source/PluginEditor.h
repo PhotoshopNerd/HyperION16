@@ -2,8 +2,10 @@
 #include <JuceHeader.h>
 #include <array>
 #include "PluginProcessor.h"
+#include "Synth/Phase4ParameterDefs.h"
 #include "UI/CyberThemeEngine.h"
 #include "UI/CyberLookAndFeel.h"
+#include "UI/Hyperion16LogoData.h"
 #include "UI/CyberVisualizers.h"
 #include "UI/PresetBrowserView.h"
 #include "UI/MultiMixerView.h"
@@ -41,6 +43,7 @@ private:
     HyperION16AudioProcessor& audioProcessor;
     Redtails::UI::CyberThemeEngine themeEngine;
     Redtails::UI::CyberLookAndFeel lookAndFeel;
+    juce::Image logoImage;
 
     // Live Visualizers
     Redtails::UI::Wavetable3DVisualizer wave3DScope;
@@ -66,7 +69,7 @@ private:
     float lastEnvLfoHash = -1.0f;
 
     // =====================================================================
-    // TOP HEADER BAR (View Toggle, Theme + Auto-Sync, Animate 1/2, Preset Browser)
+    // TOP HEADER BAR (Logo, View Toggle, Preset Browser, Theme, Animate 1/2)
     // =====================================================================
     juce::TextButton synthViewBtn  { "SIGNAL FLOW" };
     juce::TextButton matrixViewBtn { "MOD MATRIX (16)" };
@@ -93,7 +96,7 @@ private:
     juce::TextButton batchPatchBtn  { "BATCH" };
 
     // =====================================================================
-    // COLUMN 01: OSCILLATORS, UNISON, SUB & POLY-MOD
+    // COLUMN 01: OSCILLATORS, UNISON, TI2 PARITY & POLY-MOD
     // =====================================================================
     juce::ComboBox   bankBox, waveBox, osc2WaveBox, osc3WaveBox, unisonBox, subShapeBox;
     juce::Label      bankLabel, waveLabel, osc2WaveLabel, osc3WaveLabel, unisonLabel, subShapeLabel;
@@ -114,8 +117,20 @@ private:
     juce::Slider xmodOsc3PitchSlider, xmodOsc3WaveSlider, xmodOsc3FiltSlider, xmodEnv2PitchSlider;
     juce::Label  xmodOsc3PitchLabel,  xmodOsc3WaveLabel,  xmodOsc3FiltLabel,  xmodEnv2PitchLabel;
 
+    // Phase 4 TI2 Oscillator & HyperSaw Controls
+    juce::ComboBox     osc3ModeBox, oscFmModeBox;
+    juce::Label        osc3ModeLabel, oscFmModeLabel;
+    juce::Slider       oscBalanceSlider, oscFmAmtSlider, oscPhaseInitSlider, oscPunchSlider;
+    juce::Label        oscBalanceLabel,  oscFmAmtLabel,  oscPhaseInitLabel,  oscPunchLabel;
+    juce::Slider       wtInterpSlider, wtFormantSlider;
+    juce::Label        wtInterpLabel,  wtFormantLabel;
+
+    juce::ToggleButton hypersawEnableToggle { "HYPERSAW" };
+    juce::Slider       hypersawDensitySlider, hypersawDetuneSlider, hypersawSubMixSlider, hypersawSyncSlider;
+    juce::Label        hypersawDensityLabel,  hypersawDetuneLabel,  hypersawSubMixLabel,  hypersawSyncLabel;
+
     // =====================================================================
-    // COLUMN 02: DUAL ZDF FILTERS (Serial / Parallel / Split)
+    // COLUMN 02: DUAL ZDF FILTERS + ANALOG CASCADE + LO-FI SATURATION
     // =====================================================================
     juce::TextButton routeSerialBtn   { "SERIAL [F1->F2]" };
     juce::TextButton routeParallelBtn { "PARALLEL" };
@@ -130,11 +145,20 @@ private:
     juce::Slider f2CutoffSlider, f2ResSlider, f2EnvAmtSlider, f2SpreadSlider;
     juce::Label  f2CutoffLabel,  f2ResLabel,  f2EnvAmtLabel,  f2SpreadLabel;
 
+    // Phase 4 Analog Cascade & Lo-Fi Saturation Controls
+    juce::ComboBox fltCascadeModeBox, satLoFiModeBox;
+    juce::Label    fltCascadeModeLabel, satLoFiModeLabel;
+    juce::Slider   fltCascadeOverloadSlider, fltKeyBaseSlider, satLoFiAmtSlider;
+    juce::Label    fltCascadeOverloadLabel,  fltKeyBaseLabel,  satLoFiAmtLabel;
+
     // =====================================================================
-    // COLUMN 03: 3 ANALOG ADSR ENVELOPES & 3 TEMPO-SYNCED LFOs
+    // COLUMN 03: 5-STAGE ADSTR ENVELOPES & EXTENDED TI2 LFOs
     // =====================================================================
     std::array<juce::Slider, 12> envSliders;
     std::array<juce::Label, 12>  envLabels;
+
+    juce::Slider ampSustainSlopeSlider, fltSustainSlopeSlider;
+    juce::Label  ampSustainSlopeLabel,  fltSustainSlopeLabel;
 
     std::array<juce::TextButton, 3>   lfoTabBtns {
         juce::TextButton("LFO 1"), juce::TextButton("LFO 2"), juce::TextButton("LFO 3")
@@ -144,8 +168,14 @@ private:
     std::array<juce::Slider, 3>       lfoRateSliders;
     std::array<juce::Label, 3>        lfoRateLabels;
 
+    // Phase 4 Extended TI2 LFO 1 & LFO 2 Controls
+    std::array<juce::ComboBox, 2>     lfoTi2ModeBoxes;
+    std::array<juce::ToggleButton, 2> lfoTi2SyncToggles;
+    std::array<juce::Slider, 2>       lfoContourSliders, lfoKeyfollowSliders;
+    std::array<juce::Label, 2>        lfoContourLabels,  lfoKeyfollowLabels;
+
     // =====================================================================
-    // COLUMN 04: AMP, ANALOG DRIFT, MASTER FX & MASTERING DYNAMICS
+    // COLUMN 04: AMP, ANALOG DRIFT, TAPE DELAY 200%, MASTER FX & QUANTIZE
     // =====================================================================
     juce::TextButton chorusTabBtn { "CHORUS" };
     juce::TextButton phaserTabBtn { "PHASER" };
@@ -159,8 +189,9 @@ private:
     juce::TextButton delayTabBtn  { "DELAY" };
     juce::TextButton reverbTabBtn { "REVERB" };
 
-    juce::Slider delayMixSlider, delayTimeSlider, delayFeedbackSlider;
-    juce::Label  delayMixLabel,  delayTimeLabel,  delayFeedbackLabel;
+    juce::ComboBox delayTapeModeBox;
+    juce::Slider   delayMixSlider, delayTimeSlider, delayFeedbackSlider, delayTapeFdbk200Slider;
+    juce::Label    delayMixLabel,  delayTimeLabel,  delayFeedbackLabel,  delayTapeFdbk200Label;
 
     juce::Slider reverbMixSlider, reverbDecaySlider, reverbSizeSlider, reverbDampSlider;
     juce::Label  reverbMixLabel,  reverbDecayLabel,  reverbSizeLabel,  reverbDampLabel;
@@ -173,6 +204,9 @@ private:
 
     juce::Slider glueThreshSlider, glueRatioSlider, glueMakeupSlider, limiterCeilingSlider;
     juce::Label  glueThreshLabel,  glueRatioLabel,  glueMakeupLabel,  limiterCeilingLabel;
+
+    juce::ComboBox knobQuantizeBox;
+    juce::Label    knobQuantizeLabel;
 
     juce::Slider masterGainSlider;
     juce::Label  masterGainLabel;
@@ -204,21 +238,38 @@ private:
     std::unique_ptr<SliderAtt> subMixAtt, noiseLevelAtt, noiseColorAtt;
     std::unique_ptr<SliderAtt> xmodOsc3PitchAtt, xmodOsc3WaveAtt, xmodOsc3FiltAtt, xmodEnv2PitchAtt;
 
+    std::unique_ptr<ComboAtt>  osc3ModeAtt, oscFmModeAtt;
+    std::unique_ptr<SliderAtt> oscBalanceAtt, oscFmAmtAtt, oscPhaseInitAtt, oscPunchAtt;
+    std::unique_ptr<SliderAtt> wtInterpAtt, wtFormantAtt;
+    std::unique_ptr<ButtonAtt> hypersawEnableAtt;
+    std::unique_ptr<SliderAtt> hypersawDensityAtt, hypersawDetuneAtt, hypersawSubMixAtt, hypersawSyncAtt;
+
     std::unique_ptr<ComboAtt>  f1ModelAtt, f2ModeAtt;
     std::unique_ptr<SliderAtt> f1CutoffAtt, f1ResAtt, f1EnvAmtAtt, f1DriveAtt, semMorphAtt, keyTrackAtt;
     std::unique_ptr<SliderAtt> f2CutoffAtt, f2ResAtt, f2EnvAmtAtt, f2SpreadAtt;
 
+    std::unique_ptr<ComboAtt>  fltCascadeModeAtt, satLoFiModeAtt;
+    std::unique_ptr<SliderAtt> fltCascadeOverloadAtt, fltKeyBaseAtt, satLoFiAmtAtt;
+
     std::array<std::unique_ptr<SliderAtt>, 12> envAtts;
+    std::unique_ptr<SliderAtt> ampSustainSlopeAtt, fltSustainSlopeAtt;
+
     std::array<std::unique_ptr<ComboAtt>, 3>   lfoWaveAtts, lfoDivAtts;
     std::array<std::unique_ptr<ButtonAtt>, 3>  lfoSyncAtts, lfoRetrigAtts;
     std::array<std::unique_ptr<SliderAtt>, 3>  lfoRateAtts;
 
+    std::array<std::unique_ptr<ComboAtt>, 2>   lfoTi2ModeAtts;
+    std::array<std::unique_ptr<ButtonAtt>, 2>  lfoTi2SyncAtts;
+    std::array<std::unique_ptr<SliderAtt>, 2>  lfoContourAtts, lfoKeyfollowAtts;
+
     std::unique_ptr<SliderAtt> chorusMixAtt, chorusRateAtt, chorusDepthAtt;
     std::unique_ptr<SliderAtt> phaserMixAtt, phaserRateAtt, phaserDepthAtt, phaserFeedbackAtt;
-    std::unique_ptr<SliderAtt> delayMixAtt, delayTimeAtt, delayFeedbackAtt;
+    std::unique_ptr<ComboAtt>  delayTapeModeAtt;
+    std::unique_ptr<SliderAtt> delayMixAtt, delayTimeAtt, delayFeedbackAtt, delayTapeFdbk200Att;
     std::unique_ptr<SliderAtt> reverbMixAtt, reverbDecayAtt, reverbSizeAtt, reverbDampAtt;
     std::unique_ptr<SliderAtt> vintageAtt, spreadAtt;
     std::unique_ptr<SliderAtt> glueThreshAtt, glueRatioAtt, glueMakeupAtt, limiterCeilingAtt;
+    std::unique_ptr<ComboAtt>  knobQuantizeAtt;
     std::unique_ptr<SliderAtt> masterGainAtt;
 
     std::array<std::unique_ptr<ComboAtt>, 16>  modSrcAtts, modDstAtts;

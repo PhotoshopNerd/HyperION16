@@ -22,6 +22,9 @@ public:
         setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
 
         setColour(juce::Label::textColourId, pal.textPrimary);
+        setColour(juce::Label::backgroundColourId, juce::Colours::transparentBlack);
+        setColour(juce::Label::outlineColourId, juce::Colours::transparentBlack);
+        setColour(juce::Label::outlineWhenEditingColourId, pal.accentPrimary.withAlpha(0.55f));
         setColour(juce::ComboBox::backgroundColourId, pal.subCardBg);
         setColour(juce::ComboBox::outlineColourId, pal.borderSubtle);
         setColour(juce::ComboBox::textColourId, pal.textPrimary);
@@ -34,6 +37,38 @@ public:
 
         setColour(juce::ToggleButton::textColourId, pal.textPrimary);
         setColour(juce::ToggleButton::tickColourId, pal.accentPrimary);
+    }
+
+
+    juce::Label* createSliderTextBox(juce::Slider& slider) override
+    {
+        auto* l = juce::LookAndFeel_V4::createSliderTextBox(slider);
+        const auto pal = themeEngine.getCurrentPalette();
+        l->setColour(juce::Label::textColourId, pal.textPrimary);
+        l->setColour(juce::Label::backgroundColourId, juce::Colours::transparentBlack);
+        l->setColour(juce::Label::outlineColourId, juce::Colours::transparentBlack);
+        l->setColour(juce::Label::outlineWhenEditingColourId, pal.accentPrimary.withAlpha(0.55f));
+        l->setBorderSize(juce::BorderSize<int>(0));
+        l->setFont(juce::FontOptions(10.0f, juce::Font::bold));
+        return l;
+    }
+
+    void drawLabel(juce::Graphics& g, juce::Label& label) override
+    {
+        g.fillAll(label.findColour(juce::Label::backgroundColourId));
+
+        if (!label.isBeingEdited()) {
+            const auto alpha = label.isEnabled() ? 1.0f : 0.5f;
+            const juce::Font font(getLabelFont(label));
+
+            g.setColour(label.findColour(juce::Label::textColourId).withMultipliedAlpha(alpha));
+            g.setFont(font);
+
+            const auto textArea = getLabelBorderSize(label).subtractedFrom(label.getLocalBounds());
+            g.drawFittedText(label.getText(), textArea, label.getJustificationType(),
+                             juce::jmax(1, static_cast<int>(static_cast<float>(textArea.getHeight()) / font.getHeight())),
+                             label.getMinimumHorizontalScale());
+        }
     }
 
     void drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,

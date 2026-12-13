@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "Synth/Phase4ParameterDefs.h"
 
 namespace {
 struct HyperION16Sound : public juce::SynthesiserSound {
@@ -1162,7 +1163,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "limiterCeiling", "Limiter Ceiling", juce::NormalisableRange<float>(-6.0f, -0.1f, 0.05f), -0.3f));
 
-    return { params.begin(), params.end() };
+    juce::AudioProcessorValueTreeState::ParameterLayout layout { params.begin(), params.end() };
+    Redtails::Synth::ParamIDs::addPhase4Parameters(layout);
+    return layout;
 }
 
 bool HyperION16AudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
