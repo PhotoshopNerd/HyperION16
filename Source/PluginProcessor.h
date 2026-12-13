@@ -20,6 +20,9 @@
 #include "Synth/PresetManager.h"
 #include "Synth/MultiTimbralEngine.h"
 #include "Synth/MultiPerformanceSerializer.h"
+#include "Synth/AllPhaseParameterLayout.h"
+#include "Synth/PhasedAudioLoopBridge.h"
+#include "Synth/SchemaV3Migrator.h"
 
 class HyperION16AudioProcessor : public juce::AudioProcessor {
 public:
@@ -287,6 +290,12 @@ public:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     juce::AudioProcessorValueTreeState apvts;
 
+    juce::AudioProcessorValueTreeState& getAPVTS() noexcept { return apvts; }
+    const juce::AudioProcessorValueTreeState& getAPVTS() const noexcept { return apvts; }
+
+    Redtails::Synth::PhasedAudioLoopBridge& getPhasedAudioBridge() noexcept { return phasedBridge; }
+    const Redtails::Synth::PhasedAudioLoopBridge& getPhasedAudioBridge() const noexcept { return phasedBridge; }
+
 private:
     void cacheParameterPointers();
     void syncActivePartFromProcessorState();
@@ -307,6 +316,7 @@ private:
     SingleSuite::FX::DelayEngine  delayEngine;
     FDN8Engine                    reverbEngine;
     Redtails::Synth::MasterDynamicsStage masterDynamics;
+    Redtails::Synth::PhasedAudioLoopBridge phasedBridge;
 
     bool phaserWasActive = false;
     bool chorusWasActive = false;
