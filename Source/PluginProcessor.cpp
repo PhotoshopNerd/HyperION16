@@ -484,8 +484,18 @@ HyperION16AudioProcessor::HyperION16AudioProcessor()
 {
     cacheParameterPointers();
 
-    // Seed Part 1 with the initial APVTS state
-    multiEngine.getPart(0).patchState = apvts.copyState();
+    // Seed all 16 parts with the initial APVTS state & patch metadata
+    const auto initialTree = apvts.copyState();
+    for (int i = 0; i < Redtails::Synth::MultiTimbralEngine::kNumParts; ++i) {
+        auto& part = multiEngine.getPart(i);
+        part.patchState = initialTree.createCopy();
+        part.patchId    = activePresetId;
+        part.patchName  = activePresetName;
+        part.patchBank  = activeBankName;
+        part.patchState.setProperty("partPatchId",   part.patchId,   nullptr);
+        part.patchState.setProperty("partPatchName", part.patchName, nullptr);
+        part.patchState.setProperty("partPatchBank", part.patchBank, nullptr);
+    }
     multiEngine.getPart(0).routing.midiChannel = 0; // Omni by default for Part 1
 
     constexpr int numVoices = 16;
@@ -495,18 +505,69 @@ HyperION16AudioProcessor::HyperION16AudioProcessor()
     synth.addSound(new HyperION16Sound());
 }
 
+void HyperION16AudioProcessor::syncActivePartFromProcessorState() {
+    auto& activePart = multiEngine.getPart(multiEngine.getActiveEditPart());
+    activePart.patchState = apvts.copyState();
+    {
+        const juce::SpinLock::ScopedLockType lock(stateStringLock);
+        activePart.patchId   = activePresetId;
+        activePart.patchName = activePresetName;
+        activePart.patchBank = activeBankName;
+    }
+    activePart.patchState.setProperty("partPatchId",   activePart.patchId,   nullptr);
+    activePart.patchState.setProperty("partPatchName", activePart.patchName, nullptr);
+    activePart.patchState.setProperty("partPatchBank", activePart.patchBank, nullptr);
+}
+
 void HyperION16AudioProcessor::selectActiveEditPart(int newPartIndex) {
     const int clamped = std::clamp(newPartIndex, 0, Redtails::Synth::MultiTimbralEngine::kNumParts - 1);
     const int oldPart = multiEngine.getActiveEditPart();
     if (clamped == oldPart)
         return;
 
-    multiEngine.getPart(oldPart).patchState = apvts.copyState();
+    syncActivePartFromProcessorState();
     multiEngine.setActiveEditPart(clamped);
 
     auto& incoming = multiEngine.getPart(clamped);
     if (incoming.patchState.isValid() && incoming.patchState.getNumChildren() > 0)
         apvts.replaceState(incoming.patchState.createCopy());
+
+    {
+        const juce::SpinLock::ScopedLockType lock(stateStringLock);
+        activePresetId   = incoming.patchId;
+        activePresetName = incoming.patchName;
+        activeBankName   = incoming.patchBank;
+    }
+}
+
+bool HyperION16AudioProcessor::loadPresetForPart(int partIndex, const juce::String& presetId) {
+    const int clamped = std::clamp(partIndex, 0, Redtails::Synth::MultiTimbralEngine::kNumParts - 1);
+    const int activeIdx = multiEngine.getActiveEditPart();
+
+    if (clamped == activeIdx)
+        return loadPresetById(presetId);
+
+    // Snapshot current active part before temporarily using APVTS to load target preset
+    syncActivePartFromProcessorState();
+    auto& activePart = multiEngine.getPart(activeIdx);
+    auto& targetPart = multiEngine.getPart(clamped);
+
+    const bool loaded = presetManager.loadPresetById(presetId, apvts);
+    if (loaded) {
+        targetPart.patchState = apvts.copyState();
+        targetPart.patchId    = presetManager.getCurrentPresetId();
+        targetPart.patchName  = presetManager.getCurrentPresetName();
+        targetPart.patchBank  = presetManager.getCurrentBankName();
+        targetPart.patchState.setProperty("partPatchId",   targetPart.patchId,   nullptr);
+        targetPart.patchState.setProperty("partPatchName", targetPart.patchName, nullptr);
+        targetPart.patchState.setProperty("partPatchBank", targetPart.patchBank, nullptr);
+    }
+
+    // Restore the currently edited part's APVTS state
+    if (activePart.patchState.isValid() && activePart.patchState.getNumChildren() > 0)
+        apvts.replaceState(activePart.patchState.createCopy());
+
+    return loaded;
 }
 
 void HyperION16AudioProcessor::cacheParameterPointers() {
@@ -1145,10 +1206,13 @@ void HyperION16AudioProcessor::loadFactoryPreset(int index) {
     const int clamped = std::clamp(index, 0, numPresets - 1);
     if (presetManager.loadFactoryPreset(clamped, apvts)) {
         currentProgramIndex.store(clamped, std::memory_order_relaxed);
-        const juce::SpinLock::ScopedLockType lock(stateStringLock);
-        activePresetId   = presetManager.getCurrentPresetId();
-        activePresetName = presetManager.getCurrentPresetName();
-        activeBankName   = presetManager.getCurrentBankName();
+        {
+            const juce::SpinLock::ScopedLockType lock(stateStringLock);
+            activePresetId   = presetManager.getCurrentPresetId();
+            activePresetName = presetManager.getCurrentPresetName();
+            activeBankName   = presetManager.getCurrentBankName();
+        }
+        syncActivePartFromProcessorState();
     }
 }
 
@@ -1160,10 +1224,13 @@ bool HyperION16AudioProcessor::loadPresetById(const juce::String& id) {
     if (presetManager.getCurrentPresetEntry(entry) && entry.isFactory)
         currentProgramIndex.store(entry.factoryIndex, std::memory_order_relaxed);
 
-    const juce::SpinLock::ScopedLockType lock(stateStringLock);
-    activePresetId   = presetManager.getCurrentPresetId();
-    activePresetName = presetManager.getCurrentPresetName();
-    activeBankName   = presetManager.getCurrentBankName();
+    {
+        const juce::SpinLock::ScopedLockType lock(stateStringLock);
+        activePresetId   = presetManager.getCurrentPresetId();
+        activePresetName = presetManager.getCurrentPresetName();
+        activeBankName   = presetManager.getCurrentBankName();
+    }
+    syncActivePartFromProcessorState();
     return true;
 }
 
@@ -1182,10 +1249,13 @@ bool HyperION16AudioProcessor::stepActivePreset(
     if (presetManager.getCurrentPresetEntry(entry) && entry.isFactory)
         currentProgramIndex.store(entry.factoryIndex, std::memory_order_relaxed);
 
-    const juce::SpinLock::ScopedLockType lock(stateStringLock);
-    activePresetId   = presetManager.getCurrentPresetId();
-    activePresetName = presetManager.getCurrentPresetName();
-    activeBankName   = presetManager.getCurrentBankName();
+    {
+        const juce::SpinLock::ScopedLockType lock(stateStringLock);
+        activePresetId   = presetManager.getCurrentPresetId();
+        activePresetName = presetManager.getCurrentPresetName();
+        activeBankName   = presetManager.getCurrentBankName();
+    }
+    syncActivePartFromProcessorState();
     return true;
 }
 
@@ -1195,10 +1265,13 @@ Redtails::Synth::PresetManager::ImportReport HyperION16AudioProcessor::importPat
 {
     auto report = presetManager.importFileToBank(file, targetBankOverride, apvts);
     if (report.success) {
-        const juce::SpinLock::ScopedLockType lock(stateStringLock);
-        activePresetId   = presetManager.getCurrentPresetId();
-        activePresetName = presetManager.getCurrentPresetName();
-        activeBankName   = presetManager.getCurrentBankName();
+        {
+            const juce::SpinLock::ScopedLockType lock(stateStringLock);
+            activePresetId   = presetManager.getCurrentPresetId();
+            activePresetName = presetManager.getCurrentPresetName();
+            activeBankName   = presetManager.getCurrentBankName();
+        }
+        syncActivePartFromProcessorState();
     }
     return report;
 }
@@ -1209,10 +1282,13 @@ Redtails::Synth::PresetManager::ImportReport HyperION16AudioProcessor::batchImpo
 {
     auto report = presetManager.batchImportFilesToBank(files, targetBankName, apvts);
     if (report.success) {
-        const juce::SpinLock::ScopedLockType lock(stateStringLock);
-        activePresetId   = presetManager.getCurrentPresetId();
-        activePresetName = presetManager.getCurrentPresetName();
-        activeBankName   = presetManager.getCurrentBankName();
+        {
+            const juce::SpinLock::ScopedLockType lock(stateStringLock);
+            activePresetId   = presetManager.getCurrentPresetId();
+            activePresetName = presetManager.getCurrentPresetName();
+            activeBankName   = presetManager.getCurrentBankName();
+        }
+        syncActivePartFromProcessorState();
     }
     return report;
 }
@@ -1235,12 +1311,15 @@ bool HyperION16AudioProcessor::saveNativePresetFile(const juce::File& file, cons
 
     if (Redtails::Synth::PatchTranslator::exportNativeH16(file, effectiveName, apvts)) {
         presetManager.rescanAllBanks();
-        const juce::SpinLock::ScopedLockType lock(stateStringLock);
-        activePresetName = effectiveName;
-        if (file.isAChildOf(presetManager.getPresetsRootDirectory())) {
-            activePresetId = file.getFullPathName();
-            activeBankName = file.getParentDirectory().getFileName();
+        {
+            const juce::SpinLock::ScopedLockType lock(stateStringLock);
+            activePresetName = effectiveName;
+            if (file.isAChildOf(presetManager.getPresetsRootDirectory())) {
+                activePresetId = file.getFullPathName();
+                activeBankName = file.getParentDirectory().getFileName();
+            }
         }
+        syncActivePartFromProcessorState();
         return true;
     }
     return false;
@@ -1285,7 +1364,7 @@ void HyperION16AudioProcessor::getStateInformation(juce::MemoryBlock& destData) 
         state.setProperty("activeBankName", activeBankName, nullptr);
     }
     state.setProperty("currentProgramIndex", currentProgramIndex.load(std::memory_order_relaxed), nullptr);
-    multiEngine.getPart(multiEngine.getActiveEditPart()).patchState = apvts.copyState();
+    syncActivePartFromProcessorState();
     state.appendChild(Redtails::Synth::MultiPerformanceSerializer::serializeMultiPerformance(multiEngine, activePresetName), nullptr);
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
     copyXmlToBinary(*xml, destData);
@@ -1315,6 +1394,17 @@ void HyperION16AudioProcessor::setStateInformation(const void* data, int sizeInB
         auto multiTree = tree.getChildWithName("HyperION16MultiPerformance");
         if (multiTree.isValid()) {
             Redtails::Synth::MultiPerformanceSerializer::deserializeMultiOrMigrateLegacy(multiTree, multiEngine);
+            for (int i = 0; i < Redtails::Synth::MultiTimbralEngine::kNumParts; ++i) {
+                auto& part = multiEngine.getPart(i);
+                if (part.patchState.isValid()) {
+                    const auto pid   = part.patchState.getProperty("partPatchId").toString();
+                    const auto pname = part.patchState.getProperty("partPatchName").toString();
+                    const auto pbank = part.patchState.getProperty("partPatchBank").toString();
+                    if (pid.isNotEmpty())   part.patchId   = pid;
+                    if (pname.isNotEmpty()) part.patchName = pname;
+                    if (pbank.isNotEmpty()) part.patchBank = pbank;
+                }
+            }
             tree.removeChild(multiTree, nullptr);
         }
         apvts.replaceState(tree);

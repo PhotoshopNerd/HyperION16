@@ -45,6 +45,30 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
     addAndMakeVisible(presetViewBtn);
     addAndMakeVisible(multiViewBtn);
     addAndMakeVisible(arpViewBtn);
+    multiMixerView.getAllPresets = [this] {
+        Redtails::Synth::PresetManager::FilterQuery allQuery;
+        return audioProcessor.getPresetManager().getFilteredPresets(allQuery);
+    };
+    multiMixerView.onPartPatchSelected = [this](int partIdx, const juce::String& presetId) {
+        if (audioProcessor.loadPresetForPart(partIdx, presetId)) {
+            if (partIdx == audioProcessor.getMultiEngine().getActiveEditPart()) {
+                refreshPresetMenu();
+                refreshWaveformMenu();
+                presetBrowser.refreshAll();
+                const int bankIdx = static_cast<int>(audioProcessor.apvts.getRawParameterValue("osc1Bank")->load());
+                syncThemeToSelectedBank(bankIdx);
+            }
+            multiMixerView.refreshFromEngine();
+        }
+    };
+    multiMixerView.onOpenPresetBrowserForPart = [this](int partIdx) {
+        audioProcessor.selectActiveEditPart(partIdx);
+        refreshPresetMenu();
+        refreshWaveformMenu();
+        presetBrowser.refreshAll();
+        setActiveView(ActiveView::PresetBrowser);
+    };
+
     addChildComponent(multiMixerView);
     addChildComponent(arpGridView);
 

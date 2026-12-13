@@ -45,6 +45,9 @@ public:
         routing.outputBusIndex = 0; // Default to Main Out 1/2
         routing.enabled = (partIndex == 0); // Only Part 1 active by default
         patchState = juce::ValueTree("HyperION16Patch");
+        patchId    = "factory::0";
+        patchName  = "TI Cyber HyperSaw";
+        patchBank  = "Factory";
     }
 
     void prepare(double newSampleRate, int maxBlockSize) {
@@ -213,8 +216,11 @@ public:
     Redtails::FX::FilterDelayEngine filterDelay {};
     Redtails::FX::FilterDelayParams delayParams {};
 
-    // Per-part synth parameter snapshot (synced with APVTS when this part is selected for editing)
+    // Per-part synth parameter snapshot & patch metadata (synced with APVTS when selected for editing)
     juce::ValueTree patchState;
+    juce::String patchId   { "factory::0" };
+    juce::String patchName { "TI Cyber HyperSaw" };
+    juce::String patchBank { "Factory" };
 
 private:
     int partIndex = 0;

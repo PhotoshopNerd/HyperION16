@@ -157,6 +157,7 @@ public:
     Redtails::Synth::MultiTimbralEngine& getMultiEngine() noexcept { return multiEngine; }
     const Redtails::Synth::MultiTimbralEngine& getMultiEngine() const noexcept { return multiEngine; }
     void selectActiveEditPart(int newPartIndex);
+    bool loadPresetForPart(int partIndex, const juce::String& presetId);
 
     // Raw WAV ingestion API called by the UI file chooser / drag-and-drop
     Redtails::Synth::RawWavLoader::LoadResult loadCustomWavFile(const juce::File& file);
@@ -212,6 +213,7 @@ public:
 
 private:
     void cacheParameterPointers();
+    void syncActivePartFromProcessorState();
 
     ParamPointers cachedParams;
 

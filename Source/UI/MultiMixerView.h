@@ -3,8 +3,11 @@
 #include <array>
 #include <functional>
 #include <algorithm>
+#include <map>
+#include <vector>
 #include "CyberThemeEngine.h"
 #include "../Synth/MultiTimbralEngine.h"
+#include "../Synth/PresetManager.h"
 
 namespace Redtails::UI {
 
@@ -12,6 +15,11 @@ namespace Redtails::UI {
 class MultiMixerView : public juce::Component {
 public:
     enum class StripPage { Mixer = 0, Zones = 1 };
+
+    // Callbacks wired by PluginEditor for per-part patch selection
+    std::function<std::vector<Redtails::Synth::PresetManager::PresetEntry>()> getAllPresets;
+    std::function<void(int partIndex, const juce::String& presetId)> onPartPatchSelected;
+    std::function<void(int partIndex)> onOpenPresetBrowserForPart;
 
     MultiMixerView(Redtails::Synth::MultiTimbralEngine& engineRef,
                    CyberThemeEngine& themeRef,
@@ -38,11 +46,19 @@ public:
 
             s.selectBtn.setButtonText("P" + juce::String(i + 1));
             s.selectBtn.onClick = [this, i] {
-                engine.setActiveEditPart(i);
+                if (onPartSelected)
+                    onPartSelected(i);
+                else
+                    engine.setActiveEditPart(i);
                 refreshFromEngine();
-                if (onPartSelected) onPartSelected(i);
             };
             addAndMakeVisible(s.selectBtn);
+
+            s.patchBtn.setButtonText("Init Patch");
+            s.patchBtn.onClick = [this, i] {
+                openPatchMenuForPart(i);
+            };
+            addAndMakeVisible(s.patchBtn);
 
             s.enableBtn.setButtonText("ON");
             s.enableBtn.setClickingTogglesState(true);
@@ -219,9 +235,10 @@ public:
         zonesPageBtn.setColour(juce::TextButton::buttonColourId,
             (currentPage == StripPage::Zones) ? pal.accentPrimary : juce::Colour(0xff1a2230));
 
-        const auto& activeRouting = engine.getPart(activeIdx).routing;
+        const auto& activePart    = engine.getPart(activeIdx);
+        const auto& activeRouting = activePart.routing;
         activePartLabel.setText(
-            "Editing Part " + juce::String(activeIdx + 1) + " (" + activeRouting.partName + ")  |  Key: "
+            "Editing Part " + juce::String(activeIdx + 1) + " [" + activePart.patchName + "]  |  Key: "
             + juce::MidiMessage::getMidiNoteName(activeRouting.lowKey, true, true, 3) + "-"
             + juce::MidiMessage::getMidiNoteName(activeRouting.highKey, true, true, 3)
             + "  |  Vel: " + juce::String(activeRouting.lowVelocity) + "-" + juce::String(activeRouting.highVelocity)
@@ -230,11 +247,22 @@ public:
             juce::dontSendNotification);
 
         for (int i = 0; i < Redtails::Synth::MultiTimbralEngine::kNumParts; ++i) {
-            const auto& r = engine.getPart(i).routing;
+            const auto& part = engine.getPart(i);
+            const auto& r = part.routing;
             auto& s = strips[i];
 
             s.selectBtn.setColour(juce::TextButton::buttonColourId,
                 (i == activeIdx) ? pal.accentPrimary : juce::Colour(0xff1a2230));
+
+            const juce::String displayPatch = part.patchName.isNotEmpty() ? part.patchName : "Init Patch";
+            s.patchBtn.setButtonText(displayPatch);
+            s.patchBtn.setTooltip("Part " + juce::String(i + 1) + " Patch: " + displayPatch
+                                  + " [" + part.patchBank + "]\nClick to choose patch");
+            s.patchBtn.setColour(juce::TextButton::buttonColourId,
+                (i == activeIdx) ? pal.accentSecondary.withAlpha(0.26f) : juce::Colour(0xff161e2b));
+            s.patchBtn.setColour(juce::TextButton::textColourOffId,
+                r.enabled ? pal.accentSecondary : pal.textMuted);
+
             s.enableBtn.setToggleState(r.enabled, juce::dontSendNotification);
             s.muteBtn.setToggleState(r.muted, juce::dontSendNotification);
             s.soloBtn.setToggleState(r.solo, juce::dontSendNotification);
@@ -317,6 +345,8 @@ public:
 
             s.selectBtn.setBounds(col.removeFromTop(24));
             col.removeFromTop(3);
+            s.patchBtn.setBounds(col.removeFromTop(22));
+            col.removeFromTop(3);
             s.enableBtn.setBounds(col.removeFromTop(20));
             col.removeFromTop(3);
 
@@ -351,12 +381,68 @@ public:
     }
 
 private:
+    void openPatchMenuForPart(int partIdx) {
+        juce::PopupMenu menu;
+        menu.addSectionHeader("PART " + juce::String(partIdx + 1) + " PATCH");
+        menu.addItem(1, "Open Preset Browser for Part " + juce::String(partIdx + 1) + "...");
+        menu.addSeparator();
+
+        std::vector<Redtails::Synth::PresetManager::PresetEntry> presets;
+        if (getAllPresets)
+            presets = getAllPresets();
+
+        const juce::String currentPatchId = engine.getPart(partIdx).patchId;
+
+        // Group presets by Bank -> Category so large libraries stay navigable
+        std::map<juce::String, std::map<juce::String, std::vector<int>>> grouped;
+        for (int idx = 0; idx < static_cast<int>(presets.size()); ++idx) {
+            const auto& p = presets[static_cast<size_t>(idx)];
+            const juce::String bankKey = p.bank.isNotEmpty() ? p.bank : "Factory";
+            const juce::String catKey  = p.category.isNotEmpty() ? p.category : "Uncategorized";
+            grouped[bankKey][catKey].push_back(idx);
+        }
+
+        for (const auto& [bankName, categories] : grouped) {
+            juce::PopupMenu bankMenu;
+            if (categories.size() == 1) {
+                for (const int idx : categories.begin()->second) {
+                    const auto& p = presets[static_cast<size_t>(idx)];
+                    bankMenu.addItem(100 + idx, p.name, true, p.id == currentPatchId);
+                }
+            } else {
+                for (const auto& [catName, indices] : categories) {
+                    juce::PopupMenu catMenu;
+                    for (const int idx : indices) {
+                        const auto& p = presets[static_cast<size_t>(idx)];
+                        catMenu.addItem(100 + idx, p.name, true, p.id == currentPatchId);
+                    }
+                    bankMenu.addSubMenu(catName, catMenu);
+                }
+            }
+            menu.addSubMenu(bankName, bankMenu);
+        }
+
+        menu.showMenuAsync(
+            juce::PopupMenu::Options().withTargetComponent(&strips[partIdx].patchBtn),
+            [this, partIdx, presets = std::move(presets)](int result) {
+                if (result == 1) {
+                    if (onOpenPresetBrowserForPart)
+                        onOpenPresetBrowserForPart(partIdx);
+                } else if (result >= 100 && (result - 100) < static_cast<int>(presets.size())) {
+                    const auto& chosen = presets[static_cast<size_t>(result - 100)];
+                    if (onPartPatchSelected)
+                        onPartPatchSelected(partIdx, chosen.id);
+                    refreshFromEngine();
+                }
+            });
+    }
+
     static constexpr int kSubHeaderHeight = 30;
     static constexpr int kKeyMapHeight = 46;
 
     struct PartStrip {
         PartStrip() = default;
-        juce::TextButton selectBtn, enableBtn, muteBtn, soloBtn;
+        juce::TextButton selectBtn, patchBtn, enableBtn, muteBtn, soloBtn;
         juce::ComboBox midiChBox, outBusBox;
         juce::Slider volSlider, panSlider, revSendSlider;
         juce::Slider lowKeySlider, highKeySlider, lowVelSlider, highVelSlider, transposeSlider;
