@@ -149,9 +149,18 @@ public:
             };
             addAndMakeVisible(ctrl.enableBtn);
 
+            ctrl.lenDecBtn.setButtonText("-");
+            ctrl.lenDecBtn.setTooltip("Decrease lane step count");
+            ctrl.lenDecBtn.onClick = [this, l] {
+                auto& s = laneControls[static_cast<size_t>(l)].lenSlider;
+                s.setValue(std::max(1.0, s.getValue() - 1.0), juce::sendNotificationSync);
+            };
+            addAndMakeVisible(ctrl.lenDecBtn);
+
             ctrl.lenSlider.setSliderStyle(juce::Slider::LinearBar);
             ctrl.lenSlider.setRange(1.0, 32.0, 1.0);
-            ctrl.lenSlider.textFromValueFunction = [](double v) { return "L:" + juce::String(static_cast<int>(v)); };
+            ctrl.lenSlider.setTooltip("Drag or double-click to set lane step count (1-32)");
+            ctrl.lenSlider.textFromValueFunction = [](double v) { return "STEPS: " + juce::String(static_cast<int>(v)); };
             ctrl.lenSlider.onValueChange = [this, l] {
                 auto& cfg = getActivePart().arpConfig;
                 const int len = std::clamp(static_cast<int>(laneControls[static_cast<size_t>(l)].lenSlider.getValue()), 1, 32);
@@ -161,17 +170,27 @@ public:
             };
             addAndMakeVisible(ctrl.lenSlider);
 
+            ctrl.lenIncBtn.setButtonText("+");
+            ctrl.lenIncBtn.setTooltip("Increase lane step count");
+            ctrl.lenIncBtn.onClick = [this, l] {
+                auto& s = laneControls[static_cast<size_t>(l)].lenSlider;
+                s.setValue(std::min(32.0, s.getValue() + 1.0), juce::sendNotificationSync);
+            };
+            addAndMakeVisible(ctrl.lenIncBtn);
+
             ctrl.dirBox.addItem("FWD", 1);
             ctrl.dirBox.addItem("REV", 2);
             ctrl.dirBox.addItem("PND", 3);
             ctrl.dirBox.addItem("RND", 4);
+            ctrl.dirBox.setTooltip("Lane playback direction");
             ctrl.dirBox.onChange = [this, l] {
                 getActivePart().arpConfig.lanes[static_cast<size_t>(l)].direction =
                     static_cast<Redtails::Synth::ArpLaneDirection>(laneControls[static_cast<size_t>(l)].dirBox.getSelectedId() - 1);
             };
             addAndMakeVisible(ctrl.dirBox);
 
-            ctrl.shiftLeftBtn.setButtonText("<");
+            ctrl.shiftLeftBtn.setButtonText("< SHIFT");
+            ctrl.shiftLeftBtn.setTooltip("Rotate lane steps left");
             ctrl.shiftLeftBtn.onClick = [this, l] {
                 auto& part = getActivePart();
                 part.arpeggiator.shiftLane(l, -1, part.arpConfig.lanes[static_cast<size_t>(l)].length);
@@ -179,7 +198,8 @@ public:
             };
             addAndMakeVisible(ctrl.shiftLeftBtn);
 
-            ctrl.shiftRightBtn.setButtonText(">");
+            ctrl.shiftRightBtn.setButtonText("SHIFT >");
+            ctrl.shiftRightBtn.setTooltip("Rotate lane steps right");
             ctrl.shiftRightBtn.onClick = [this, l] {
                 auto& part = getActivePart();
                 part.arpeggiator.shiftLane(l, 1, part.arpConfig.lanes[static_cast<size_t>(l)].length);
@@ -187,7 +207,7 @@ public:
             };
             addAndMakeVisible(ctrl.shiftRightBtn);
 
-            ctrl.diceBtn.setButtonText("D");
+            ctrl.diceBtn.setButtonText("DICE");
             ctrl.diceBtn.setTooltip("Randomize unlocked steps (Right-click any step to lock)");
             ctrl.diceBtn.onClick = [this, l] {
                 auto& part = getActivePart();
@@ -321,7 +341,7 @@ public:
             // Lane title badge
             g.setColour(lCfg.enabled ? laneCol : pal.textMuted.withAlpha(0.45f));
             g.setFont(juce::FontOptions(9.5f, juce::Font::bold));
-            g.drawText(kLaneTitles[l], leftCard.getX() + 6, leftCard.getY() + 2, 68, 16, juce::Justification::centredLeft);
+            g.drawText(kLaneTitles[l], leftCard.getX() + 6, leftCard.getY() + 3, 60, 18, juce::Justification::centredLeft);
 
             // Recessed step well
             drawRecessedSubCard(g, gridRect.toFloat(), 4.0f, pal.scopeBg, pal.borderSubtle);
@@ -440,17 +460,17 @@ public:
         auto lArea = lanesPanelBounds.reduced(8, 7);
         const int gap = 5;
         const int totalH = lArea.getHeight() - gap * (kNumLanes - 1);
-        const int leftCtrlW = 248;
+        const int leftCtrlW = 266;
 
-        // Weighted heights: Gate/Hold slightly shorter, Oct/Vel/Params taller
-        static constexpr float kWeights[kNumLanes] = { 0.80f, 0.72f, 1.05f, 1.15f, 1.25f, 1.25f, 1.25f };
+        // Weighted heights: Gate/Hold/Oct/Vel fit 2 full control rows; Param 1-3 fit 3 rows
+        static constexpr float kWeights[kNumLanes] = { 0.86f, 0.86f, 0.96f, 1.00f, 1.24f, 1.24f, 1.24f };
         float weightSum = 0.0f;
         for (float w : kWeights) weightSum += w;
 
         for (int l = 0; l < kNumLanes; ++l) {
             const int h = (l == kNumLanes - 1)
                 ? lArea.getHeight()
-                : std::max(28, static_cast<int>(std::round(static_cast<float>(totalH) * (kWeights[l] / weightSum))));
+                : std::max(44, static_cast<int>(std::round(static_cast<float>(totalH) * (kWeights[l] / weightSum))));
             auto row = lArea.removeFromTop(h);
             if (l < kNumLanes - 1) lArea.removeFromTop(gap);
 
@@ -462,43 +482,45 @@ public:
             auto lc = left.reduced(5, 3);
             auto& ctrl = laneControls[static_cast<size_t>(l)];
 
-            if (l < 4) {
-                auto topRow = lc.removeFromTop(18);
-                topRow.removeFromLeft(66); // space for title
-                ctrl.enableBtn.setBounds(topRow.removeFromLeft(30));
-                topRow.removeFromLeft(3);
-                ctrl.lenSlider.setBounds(topRow.removeFromLeft(44));
-                topRow.removeFromLeft(3);
-                ctrl.dirBox.setBounds(topRow.removeFromLeft(48));
-                topRow.removeFromLeft(2);
-                ctrl.shiftLeftBtn.setBounds(topRow.removeFromLeft(16));
-                topRow.removeFromLeft(1);
-                ctrl.shiftRightBtn.setBounds(topRow.removeFromLeft(16));
-                topRow.removeFromLeft(1);
-                ctrl.diceBtn.setBounds(topRow);
-            } else {
-                auto topRow = lc.removeFromTop(19);
-                topRow.removeFromLeft(58); // space for PARAM N title
-                ctrl.enableBtn.setBounds(topRow.removeFromLeft(28));
-                topRow.removeFromLeft(3);
-                ctrl.lenSlider.setBounds(topRow.removeFromLeft(42));
-                topRow.removeFromLeft(3);
-                ctrl.dirBox.setBounds(topRow.removeFromLeft(48));
-                topRow.removeFromLeft(2);
-                ctrl.shiftLeftBtn.setBounds(topRow.removeFromLeft(16));
-                topRow.removeFromLeft(1);
-                ctrl.shiftRightBtn.setBounds(topRow.removeFromLeft(16));
-                topRow.removeFromLeft(1);
-                ctrl.diceBtn.setBounds(topRow);
+            const int numRows = (l < 4) ? 2 : 3;
+            const int rowGap = 2;
+            const int rowH = std::max(15, (lc.getHeight() - rowGap * (numRows - 1)) / numRows);
 
-                lc.removeFromTop(3);
-                auto botRow = lc.removeFromTop(std::min(20, lc.getHeight()));
+            // Row 1: [Title] [ON] [-] [STEPS: 16] [+]
+            auto r1 = lc.removeFromTop(rowH);
+            r1.removeFromLeft(62); // space for painted lane title
+            ctrl.enableBtn.setBounds(r1.removeFromLeft(34));
+            r1.removeFromLeft(4);
+            ctrl.lenDecBtn.setBounds(r1.removeFromLeft(22));
+            r1.removeFromLeft(2);
+            ctrl.lenIncBtn.setBounds(r1.removeFromRight(22));
+            r1.removeFromRight(2);
+            ctrl.lenSlider.setBounds(r1);
+
+            lc.removeFromTop(rowGap);
+
+            // Row 2: [FWD] [< SHIFT] [SHIFT >] [DICE]
+            auto r2 = (numRows == 2) ? lc : lc.removeFromTop(rowH);
+            ctrl.dirBox.setBounds(r2.removeFromLeft(62));
+            r2.removeFromLeft(4);
+            const int btnGap = 3;
+            const int btnW = (r2.getWidth() - btnGap * 2) / 3;
+            ctrl.shiftLeftBtn.setBounds(r2.removeFromLeft(btnW));
+            r2.removeFromLeft(btnGap);
+            ctrl.shiftRightBtn.setBounds(r2.removeFromLeft(btnW));
+            r2.removeFromLeft(btnGap);
+            ctrl.diceBtn.setBounds(r2);
+
+            if (l >= 4) {
+                lc.removeFromTop(rowGap);
+                // Row 3: [Param Dest] [Depth %] [BI]
+                auto r3 = lc;
                 auto& pc = paramControls[static_cast<size_t>(l - 4)];
-                pc.bipolarBtn.setBounds(botRow.removeFromRight(28));
-                botRow.removeFromRight(3);
-                pc.depthSlider.setBounds(botRow.removeFromRight(58));
-                botRow.removeFromRight(4);
-                pc.destBox.setBounds(botRow);
+                pc.bipolarBtn.setBounds(r3.removeFromRight(30));
+                r3.removeFromRight(3);
+                pc.depthSlider.setBounds(r3.removeFromRight(58));
+                r3.removeFromRight(4);
+                pc.destBox.setBounds(r3);
             }
         }
     }
@@ -518,6 +540,7 @@ private:
     struct LaneControls {
         LaneControls() = default;
         juce::TextButton enableBtn;
+        juce::TextButton lenDecBtn, lenIncBtn;
         juce::Slider     lenSlider;
         juce::ComboBox   dirBox;
         juce::TextButton shiftLeftBtn, shiftRightBtn, diceBtn;
