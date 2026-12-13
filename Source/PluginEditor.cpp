@@ -1,5 +1,95 @@
 #include "PluginEditor.h"
 
+namespace {
+
+struct HardwareChassisCache {
+    juce::Image image;
+    int width = 0;
+    int height = 0;
+    juce::uint32 topArgb = 0;
+    juce::uint32 botArgb = 0;
+
+    const juce::Image& get(int w, int h, juce::Colour topCol, juce::Colour botCol) {
+        if (w <= 0 || h <= 0)
+            return image;
+
+        const auto tArgb = topCol.getARGB();
+        const auto bArgb = botCol.getARGB();
+        if (image.isValid() && width == w && height == h && topArgb == tArgb && botArgb == bArgb)
+            return image;
+
+        width = w;
+        height = h;
+        topArgb = tArgb;
+        botArgb = bArgb;
+        image = juce::Image(juce::Image::ARGB, w, h, true);
+
+        juce::Graphics g(image);
+        juce::ColourGradient bg(topCol, 0.0f, 0.0f, botCol, 0.0f, static_cast<float>(h), false);
+        bg.addColour(0.48, topCol.interpolatedWith(botCol, 0.42f));
+        g.setGradientFill(bg);
+        g.fillAll();
+
+        // Horizontal brushed-aluminum micro-grain
+        juce::Random rng(1616);
+        for (int y = 0; y < h; ++y) {
+            const float delta = (rng.nextFloat() - 0.5f) * 0.042f;
+            g.setColour(delta > 0.0f ? juce::Colours::white.withAlpha(delta)
+                                     : juce::Colours::black.withAlpha(-delta));
+            g.drawHorizontalLine(y, 0.0f, static_cast<float>(w));
+        }
+
+        // Soft studio top-down metallic sheen
+        juce::ColourGradient sheen(juce::Colours::white.withAlpha(0.055f), static_cast<float>(w) * 0.30f, 0.0f,
+                                   juce::Colours::transparentWhite, static_cast<float>(w) * 0.30f, static_cast<float>(h) * 0.42f, false);
+        g.setGradientFill(sheen);
+        g.fillAll();
+
+        // Gentle outer chassis vignette for 3D depth
+        juce::ColourGradient vignette(juce::Colours::transparentBlack, static_cast<float>(w) * 0.5f, static_cast<float>(h) * 0.45f,
+                                      juce::Colours::black.withAlpha(0.24f), 0.0f, static_cast<float>(h), true);
+        g.setGradientFill(vignette);
+        g.fillAll();
+
+        return image;
+    }
+};
+
+void drawBeveledPanel(juce::Graphics& g, juce::Rectangle<float> r, float corner,
+                      juce::Colour fillCol, juce::Colour borderCol)
+{
+    g.setColour(juce::Colours::black.withAlpha(0.34f));
+    g.fillRoundedRectangle(r.translated(0.0f, 1.5f), corner);
+
+    juce::ColourGradient grad(fillCol.brighter(0.06f), r.getX(), r.getY(),
+                              fillCol.darker(0.10f), r.getX(), r.getBottom(), false);
+    g.setGradientFill(grad);
+    g.fillRoundedRectangle(r, corner);
+
+    g.setColour(juce::Colours::white.withAlpha(0.06f));
+    g.drawRoundedRectangle(r.reduced(0.8f), std::max(1.0f, corner - 0.8f), 0.8f);
+
+    g.setColour(borderCol);
+    g.drawRoundedRectangle(r, corner, 1.0f);
+}
+
+void drawRecessedSubCard(juce::Graphics& g, juce::Rectangle<float> r, float corner,
+                         juce::Colour fillCol, juce::Colour borderCol)
+{
+    juce::ColourGradient grad(fillCol.darker(0.08f), r.getX(), r.getY(),
+                              fillCol.brighter(0.04f), r.getX(), r.getBottom(), false);
+    g.setGradientFill(grad);
+    g.fillRoundedRectangle(r, corner);
+
+    g.setColour(juce::Colours::black.withAlpha(0.45f));
+    g.drawRoundedRectangle(r, corner, 1.0f);
+
+    g.setColour(borderCol.withAlpha(0.32f));
+    g.drawRoundedRectangle(r.reduced(0.8f), std::max(1.0f, corner - 0.8f), 0.7f);
+}
+
+} // namespace
+
 HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioProcessor& p)
     : AudioProcessorEditor(&p),
       audioProcessor(p),
@@ -165,7 +255,7 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
         addAndMakeVisible(s);
 
         l.setText(text, juce::dontSendNotification);
-        l.setFont(juce::FontOptions(9.0f, juce::Font::bold));
+        l.setFont(juce::FontOptions(9.5f, juce::Font::bold));
         l.setJustificationType(juce::Justification::centred);
         addAndMakeVisible(l);
     };
@@ -216,7 +306,7 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
     auto setupCombo = [this](juce::ComboBox& box, juce::Label& lbl, const juce::String& text) {
         addAndMakeVisible(box);
         lbl.setText(text, juce::dontSendNotification);
-        lbl.setFont(juce::FontOptions(8.5f, juce::Font::bold));
+        lbl.setFont(juce::FontOptions(9.0f, juce::Font::bold));
         addAndMakeVisible(lbl);
     };
 
@@ -421,7 +511,10 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
     for (int i = 0; i < 12; ++i) {
         const auto idx = static_cast<size_t>(i);
         const bool isSecondary = (i >= 4 && i < 8);
+        const bool isTertiary  = (i >= 8);
         configureKnob(envSliders[idx], envLabels[idx], kEnvShortNames[i % 4], isSecondary);
+        if (isTertiary)
+            envSliders[idx].getProperties().set("tertiaryAccent", true);
         envAtts[idx] = std::make_unique<SliderAtt>(audioProcessor.apvts, kEnvIds[i], envSliders[idx]);
     }
 
@@ -510,7 +603,7 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
     configureKnob(masterGainSlider, masterGainLabel, "MASTER GAIN", false);
 
     grReadoutLabel.setText("GR: 0.0 dB", juce::dontSendNotification);
-    grReadoutLabel.setFont(juce::FontOptions(9.0f, juce::Font::bold));
+    grReadoutLabel.setFont(juce::FontOptions(9.5f, juce::Font::bold));
     grReadoutLabel.setJustificationType(juce::Justification::centred);
     addAndMakeVisible(grReadoutLabel);
 
@@ -599,7 +692,8 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
     setDynFxTab(0);
     setActiveView(ActiveView::SignalFlow);
 
-    setSize(1340, 750);
+    // Extended height (+60 px) to give larger knob labels and 3D drop shadows comfortable breathing room
+    setSize(1340, 810);
     startTimerHz(30);
 }
 
@@ -964,13 +1058,15 @@ void HyperION16AudioProcessorEditor::configureKnob(juce::Slider& slider, juce::L
                                                    const juce::String& text, bool secondaryAccent)
 {
     slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-    slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 46, 11);
+    slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 48, 12);
     slider.getProperties().set("secondaryAccent", secondaryAccent);
+    slider.setPaintingIsUnclipped(true);
     addAndMakeVisible(slider);
 
     label.setText(text, juce::dontSendNotification);
     label.setJustificationType(juce::Justification::centred);
-    label.setFont(juce::FontOptions(8.0f, juce::Font::bold));
+    label.setFont(juce::FontOptions(10.2f, juce::Font::bold));
+    label.setMinimumHorizontalScale(0.75f);
     addAndMakeVisible(label);
 }
 
@@ -1167,22 +1263,23 @@ void HyperION16AudioProcessorEditor::paint(juce::Graphics& g) {
     const auto pal = themeEngine.getCurrentPalette();
     const auto bounds = getLocalBounds().toFloat();
 
-    // Cyberpunk hardware chassis gradient
-    juce::ColourGradient bg(pal.chassisTop, 0.0f, 0.0f,
-                            pal.chassisBottom, 0.0f, bounds.getBottom(), false);
-    g.setGradientFill(bg);
-    g.fillRect(bounds);
+    // Brushed anodized aluminum hardware chassis (cached for fast repaints)
+    static HardwareChassisCache chassisCache;
+    const auto& bgImg = chassisCache.get(getWidth(), getHeight(), pal.chassisTop, pal.chassisBottom);
+    if (bgImg.isValid())
+        g.drawImageAt(bgImg, 0, 0);
+    else
+        g.fillAll(pal.chassisTop);
 
-    // Outer neon frame border
+    // Outer anodized chassis bevel + subtle dynamic accent rim
+    g.setColour(juce::Colours::black.withAlpha(0.55f));
+    g.drawRoundedRectangle(bounds.reduced(1.5f), 8.5f, 1.5f);
     g.setColour(pal.borderGlow);
-    g.drawRoundedRectangle(bounds.reduced(3.0f), 8.0f, 1.4f);
+    g.drawRoundedRectangle(bounds.reduced(3.0f), 8.0f, 1.2f);
 
     // Top Header Bar Background
     auto headerArea = bounds.reduced(12.0f, 10.0f).removeFromTop(54.0f);
-    g.setColour(pal.moduleBg);
-    g.fillRoundedRectangle(headerArea, 6.0f);
-    g.setColour(pal.borderSubtle);
-    g.drawRoundedRectangle(headerArea, 6.0f, 1.0f);
+    drawBeveledPanel(g, headerArea, 6.0f, pal.moduleBg, pal.borderSubtle);
 
     // HYPERION16 Glowing Title & Status Pill
     auto titleBox = headerArea.reduced(10.0f, 4.0f).removeFromLeft(288.0f);
@@ -1207,7 +1304,6 @@ void HyperION16AudioProcessorEditor::paint(juce::Graphics& g) {
     g.setFont(juce::FontOptions(8.2f, juce::Font::bold));
     g.drawText("MODE: " + pal.tag + " [16V]", pill, juce::Justification::centred);
 
-
     auto body = bounds.reduced(12.0f, 10.0f).withTrimmedTop(62.0f);
 
     if (activeView == ActiveView::PresetBrowser
@@ -1217,10 +1313,7 @@ void HyperION16AudioProcessorEditor::paint(juce::Graphics& g) {
     }
 
     if (activeView == ActiveView::ModMatrix) {
-        g.setColour(pal.moduleBg);
-        g.fillRoundedRectangle(body, 6.0f);
-        g.setColour(pal.borderGlow);
-        g.drawRoundedRectangle(body, 6.0f, 1.2f);
+        drawBeveledPanel(g, body, 6.0f, pal.moduleBg, pal.borderGlow);
 
         g.setColour(pal.accentPrimary);
         g.setFont(juce::FontOptions(12.0f, juce::Font::bold));
@@ -1251,15 +1344,12 @@ void HyperION16AudioProcessorEditor::paint(juce::Graphics& g) {
     float curX = body.getX();
     for (int c = 0; c < 4; ++c) {
         juce::Rectangle<float> colRect(curX, body.getY(), colWidths[c], body.getHeight());
-        g.setColour(pal.moduleBg);
-        g.fillRoundedRectangle(colRect, 6.0f);
-        g.setColour(pal.borderSubtle);
-        g.drawRoundedRectangle(colRect, 6.0f, 1.0f);
+        drawBeveledPanel(g, colRect, 6.0f, pal.moduleBg, pal.borderSubtle);
 
         // Module header strip
         auto modHeader = colRect.removeFromTop(24.0f);
         g.setColour(pal.subCardBg);
-        g.fillRoundedRectangle(modHeader, 5.0f);
+        g.fillRoundedRectangle(modHeader.reduced(1.0f, 1.0f), 5.0f);
         g.setColour(pal.accentPrimary);
         g.setFont(juce::FontOptions(10.5f, juce::Font::bold));
         g.drawText(colTitles[c], modHeader.reduced(10.0f, 0.0f), juce::Justification::centredLeft);
@@ -1276,10 +1366,9 @@ void HyperION16AudioProcessorEditor::paint(juce::Graphics& g) {
         if (c == 0) {
             innerCol.removeFromTop(168.0f);
             auto drawRowTag = [&](juce::Rectangle<float> r, const juce::String& tag, juce::Colour col) {
-                g.setColour(pal.subCardBg.withAlpha(0.75f));
-                g.fillRoundedRectangle(r, 4.0f);
+                drawRecessedSubCard(g, r, 4.0f, pal.subCardBg.withAlpha(0.88f), pal.borderSubtle);
                 g.setColour(col);
-                g.setFont(juce::FontOptions(8.5f, juce::Font::bold));
+                g.setFont(juce::FontOptions(8.8f, juce::Font::bold));
                 g.drawText(tag, r.reduced(5.0f, 2.0f).removeFromLeft(56.0f), juce::Justification::centredLeft);
             };
             const float rH = (innerCol.getHeight() - 16.0f) / 5.0f;
@@ -1296,33 +1385,31 @@ void HyperION16AudioProcessorEditor::paint(juce::Graphics& g) {
             innerCol.removeFromTop(160.0f);
             const float f1H = innerCol.getHeight() * 0.56f;
             auto f1Card = innerCol.removeFromTop(f1H);
-            g.setColour(pal.subCardBg.withAlpha(0.75f));
-            g.fillRoundedRectangle(f1Card, 4.0f);
+            drawRecessedSubCard(g, f1Card, 4.0f, pal.subCardBg.withAlpha(0.88f), pal.borderSubtle);
             g.setColour(pal.accentPrimary);
-            g.setFont(juce::FontOptions(9.0f, juce::Font::bold));
+            g.setFont(juce::FontOptions(9.2f, juce::Font::bold));
             g.drawText("FILTER 1", f1Card.reduced(6.0f, 4.0f).removeFromTop(14.0f), juce::Justification::centredLeft);
 
             innerCol.removeFromTop(6.0f);
-            g.setColour(pal.subCardBg.withAlpha(0.75f));
-            g.fillRoundedRectangle(innerCol, 4.0f);
+            drawRecessedSubCard(g, innerCol, 4.0f, pal.subCardBg.withAlpha(0.88f), pal.borderSubtle);
             g.setColour(pal.accentSecondary);
             g.drawText("FILTER 2", innerCol.reduced(6.0f, 4.0f).removeFromTop(14.0f), juce::Justification::centredLeft);
         } else if (c == 2) {
             innerCol.removeFromTop(128.0f);
-            const float eH = 84.0f;
+            const float eH = 98.0f;
             const char* eTags[3] = { "ENV 1\n(AMP)", "ENV 2\n(FLT)", "ENV 3\n(MOD)" };
             for (int e = 0; e < 3; ++e) {
                 auto eCard = innerCol.removeFromTop(eH);
-                g.setColour(pal.subCardBg.withAlpha(0.75f));
-                g.fillRoundedRectangle(eCard, 4.0f);
-                g.setColour((e == 1) ? pal.accentSecondary : pal.accentPrimary);
-                g.setFont(juce::FontOptions(8.5f, juce::Font::bold));
+                drawRecessedSubCard(g, eCard, 4.0f, pal.subCardBg.withAlpha(0.88f), pal.borderSubtle);
+                const auto envCol = (e == 0) ? pal.accentPrimary
+                                             : ((e == 1) ? pal.accentSecondary : pal.accentTertiary);
+                g.setColour(envCol);
+                g.setFont(juce::FontOptions(8.8f, juce::Font::bold));
                 g.drawFittedText(eTags[e], eCard.reduced(4.0f, 4.0f).removeFromLeft(42.0f).toNearestInt(),
                                  juce::Justification::centred, 2);
                 innerCol.removeFromTop(4.0f);
             }
-            g.setColour(pal.subCardBg.withAlpha(0.75f));
-            g.fillRoundedRectangle(innerCol, 4.0f);
+            drawRecessedSubCard(g, innerCol, 4.0f, pal.subCardBg.withAlpha(0.88f), pal.borderSubtle);
         } else if (c == 3) {
             // 4 tabbed sub-cards next to slim 6 px GR bar + 22 px stereo level meter
             auto meterStrip = innerCol.removeFromRight(32.0f);
@@ -1354,24 +1441,20 @@ void HyperION16AudioProcessorEditor::paint(juce::Graphics& g) {
             const float card3H = availH * 0.29f;
 
             auto c1 = leftSub.removeFromTop(card1H);
-            g.setColour(pal.subCardBg.withAlpha(0.75f));
-            g.fillRoundedRectangle(c1, 4.0f);
+            drawRecessedSubCard(g, c1, 4.0f, pal.subCardBg.withAlpha(0.88f), pal.borderSubtle);
             leftSub.removeFromTop(cardGap);
 
             auto c2 = leftSub.removeFromTop(card2H);
-            g.setColour(pal.subCardBg.withAlpha(0.75f));
-            g.fillRoundedRectangle(c2, 4.0f);
+            drawRecessedSubCard(g, c2, 4.0f, pal.subCardBg.withAlpha(0.88f), pal.borderSubtle);
             leftSub.removeFromTop(cardGap);
 
             auto c3 = leftSub.removeFromTop(card3H);
-            g.setColour(pal.subCardBg.withAlpha(0.75f));
-            g.fillRoundedRectangle(c3, 4.0f);
+            drawRecessedSubCard(g, c3, 4.0f, pal.subCardBg.withAlpha(0.88f), pal.borderSubtle);
             leftSub.removeFromTop(cardGap);
 
-            g.setColour(pal.subCardBg.withAlpha(0.75f));
-            g.fillRoundedRectangle(leftSub, 4.0f);
+            drawRecessedSubCard(g, leftSub, 4.0f, pal.subCardBg.withAlpha(0.88f), pal.borderSubtle);
             g.setColour(pal.accentPrimary);
-            g.setFont(juce::FontOptions(8.2f, juce::Font::bold));
+            g.setFont(juce::FontOptions(8.5f, juce::Font::bold));
             g.drawText("MASTER OUTPUT", leftSub.reduced(5.0f, 2.0f).removeFromTop(12.0f), juce::Justification::centredLeft);
         }
 
@@ -1480,9 +1563,9 @@ void HyperION16AudioProcessorEditor::resized() {
     bounds.removeFromLeft(gap);
     auto col4 = bounds;
 
-    auto placeKnob = [](juce::Rectangle<int> cell, juce::Slider& s, juce::Label& l, int labelH = 12) {
+    auto placeKnob = [](juce::Rectangle<int> cell, juce::Slider& s, juce::Label& l, int labelH = 15) {
         l.setBounds(cell.removeFromTop(labelH));
-        s.setBounds(cell.reduced(1, 0));
+        s.setBounds(cell.reduced(2, 1));
     };
 
     // =====================================================================
@@ -1498,14 +1581,14 @@ void HyperION16AudioProcessorEditor::resized() {
         const int cbW = (selRow.getWidth() - btnW) / 3;
         auto placeCb = [&](juce::ComboBox& b, juce::Label& l, int w) {
             auto s = selRow.removeFromLeft(w).reduced(2, 0);
-            l.setBounds(s.removeFromTop(12));
+            l.setBounds(s.removeFromTop(13));
             b.setBounds(s.removeFromTop(22));
         };
         placeCb(bankBox,   bankLabel,   cbW);
         placeCb(waveBox,   waveLabel,   cbW);
         placeCb(unisonBox, unisonLabel, cbW);
         auto bSlot = selRow.reduced(2, 0);
-        bSlot.removeFromTop(12);
+        bSlot.removeFromTop(13);
         loadWavButton.setBounds(bSlot.removeFromTop(22));
 
         inner.removeFromTop(4);
@@ -1524,7 +1607,7 @@ void HyperION16AudioProcessorEditor::resized() {
         const int w4 = rB.getWidth() / 4;
         {
             auto o2WaveSlot = rB.removeFromLeft(w4).reduced(2, 6);
-            osc2WaveLabel.setBounds(o2WaveSlot.removeFromTop(12));
+            osc2WaveLabel.setBounds(o2WaveSlot.removeFromTop(13));
             osc2WaveBox.setBounds(o2WaveSlot.removeFromTop(22));
         }
         placeKnob(rB.removeFromLeft(w4), osc2MixSlider,  osc2MixLabel);
@@ -1536,7 +1619,7 @@ void HyperION16AudioProcessorEditor::resized() {
         auto rC = inner.removeFromTop(rowH).withTrimmedLeft(54).reduced(2, 2);
         {
             auto o3WaveSlot = rC.removeFromLeft(w4).reduced(2, 6);
-            osc3WaveLabel.setBounds(o3WaveSlot.removeFromTop(12));
+            osc3WaveLabel.setBounds(o3WaveSlot.removeFromTop(13));
             osc3WaveBox.setBounds(o3WaveSlot.removeFromTop(22));
         }
         placeKnob(rC.removeFromLeft(w4), osc3MixSlider,  osc3MixLabel);
@@ -1548,7 +1631,7 @@ void HyperION16AudioProcessorEditor::resized() {
         auto rD = inner.removeFromTop(rowH).withTrimmedLeft(54).reduced(2, 2);
         placeKnob(rD.removeFromLeft(w4), subMixSlider, subMixLabel);
         auto subShSlot = rD.removeFromLeft(w4).reduced(2, 6);
-        subShapeLabel.setBounds(subShSlot.removeFromTop(12));
+        subShapeLabel.setBounds(subShSlot.removeFromTop(13));
         subShapeBox.setBounds(subShSlot.removeFromTop(22));
         placeKnob(rD.removeFromLeft(w4), noiseLevelSlider, noiseLevelLabel);
         placeKnob(rD,                    noiseColorSlider, noiseColorLabel);
@@ -1622,7 +1705,7 @@ void HyperION16AudioProcessorEditor::resized() {
         envLfoScope.setBounds(inner.removeFromTop(124));
         inner.removeFromTop(4);
 
-        const int eH = 84;
+        const int eH = 98;
         for (int e = 0; e < 3; ++e) {
             auto eRow = inner.removeFromTop(eH).withTrimmedLeft(44).reduced(2, 2);
             const int kW = eRow.getWidth() / 4;
@@ -1643,7 +1726,7 @@ void HyperION16AudioProcessorEditor::resized() {
         lfoBox.removeFromTop(4);
 
         const auto idx = static_cast<size_t>(selectedLfoTab);
-        auto rateSlot = lfoBox.removeFromLeft(78);
+        auto rateSlot = lfoBox.removeFromLeft(84);
         placeKnob(rateSlot, lfoRateSliders[idx], lfoRateLabels[idx]);
 
         auto rightLfo = lfoBox.reduced(4, 2);
@@ -1682,15 +1765,15 @@ void HyperION16AudioProcessorEditor::resized() {
 
         if (modFxTab == 0) {
             const int w3 = c1.getWidth() / 3;
-            placeKnob(c1.removeFromLeft(w3), chorusMixSlider,   chorusMixLabel,   11);
-            placeKnob(c1.removeFromLeft(w3), chorusRateSlider,  chorusRateLabel,  11);
-            placeKnob(c1,                    chorusDepthSlider, chorusDepthLabel, 11);
+            placeKnob(c1.removeFromLeft(w3), chorusMixSlider,   chorusMixLabel,   14);
+            placeKnob(c1.removeFromLeft(w3), chorusRateSlider,  chorusRateLabel,  14);
+            placeKnob(c1,                    chorusDepthSlider, chorusDepthLabel, 14);
         } else {
             const int w4 = c1.getWidth() / 4;
-            placeKnob(c1.removeFromLeft(w4), phaserMixSlider,      phaserMixLabel,      11);
-            placeKnob(c1.removeFromLeft(w4), phaserRateSlider,     phaserRateLabel,     11);
-            placeKnob(c1.removeFromLeft(w4), phaserDepthSlider,    phaserDepthLabel,    11);
-            placeKnob(c1,                    phaserFeedbackSlider, phaserFeedbackLabel, 11);
+            placeKnob(c1.removeFromLeft(w4), phaserMixSlider,      phaserMixLabel,      14);
+            placeKnob(c1.removeFromLeft(w4), phaserRateSlider,     phaserRateLabel,     14);
+            placeKnob(c1.removeFromLeft(w4), phaserDepthSlider,    phaserDepthLabel,    14);
+            placeKnob(c1,                    phaserFeedbackSlider, phaserFeedbackLabel, 14);
         }
         inner.removeFromTop(cardGap);
 
@@ -1703,15 +1786,15 @@ void HyperION16AudioProcessorEditor::resized() {
 
         if (timeFxTab == 0) {
             const int w3 = c2.getWidth() / 3;
-            placeKnob(c2.removeFromLeft(w3), delayMixSlider,      delayMixLabel,      11);
-            placeKnob(c2.removeFromLeft(w3), delayTimeSlider,     delayTimeLabel,     11);
-            placeKnob(c2,                    delayFeedbackSlider, delayFeedbackLabel, 11);
+            placeKnob(c2.removeFromLeft(w3), delayMixSlider,      delayMixLabel,      14);
+            placeKnob(c2.removeFromLeft(w3), delayTimeSlider,     delayTimeLabel,     14);
+            placeKnob(c2,                    delayFeedbackSlider, delayFeedbackLabel, 14);
         } else {
             const int w4 = c2.getWidth() / 4;
-            placeKnob(c2.removeFromLeft(w4), reverbMixSlider,   reverbMixLabel,   11);
-            placeKnob(c2.removeFromLeft(w4), reverbDecaySlider, reverbDecayLabel, 11);
-            placeKnob(c2.removeFromLeft(w4), reverbSizeSlider,  reverbSizeLabel,  11);
-            placeKnob(c2,                    reverbDampSlider,  reverbDampLabel,  11);
+            placeKnob(c2.removeFromLeft(w4), reverbMixSlider,   reverbMixLabel,   14);
+            placeKnob(c2.removeFromLeft(w4), reverbDecaySlider, reverbDecayLabel, 14);
+            placeKnob(c2.removeFromLeft(w4), reverbSizeSlider,  reverbSizeLabel,  14);
+            placeKnob(c2,                    reverbDampSlider,  reverbDampLabel,  14);
         }
         inner.removeFromTop(cardGap);
 
@@ -1724,24 +1807,24 @@ void HyperION16AudioProcessorEditor::resized() {
 
         if (dynFxTab == 0) {
             const int w2 = c3.getWidth() / 2;
-            placeKnob(c3.removeFromLeft(w2), vintageSlider, vintageLabel, 12);
-            placeKnob(c3,                    spreadSlider,  spreadLabel,  12);
+            placeKnob(c3.removeFromLeft(w2), vintageSlider, vintageLabel, 15);
+            placeKnob(c3,                    spreadSlider,  spreadLabel,  15);
         } else {
             const int halfH = c3.getHeight() / 2;
             auto topRow = c3.removeFromTop(halfH);
             const int w2 = topRow.getWidth() / 2;
-            placeKnob(topRow.removeFromLeft(w2), glueThreshSlider, glueThreshLabel, 10);
-            placeKnob(topRow,                    glueRatioSlider,  glueRatioLabel,  10);
+            placeKnob(topRow.removeFromLeft(w2), glueThreshSlider, glueThreshLabel, 13);
+            placeKnob(topRow,                    glueRatioSlider,  glueRatioLabel,  13);
 
             auto botRow = c3;
-            placeKnob(botRow.removeFromLeft(w2), glueMakeupSlider,     glueMakeupLabel,     10);
-            placeKnob(botRow,                    limiterCeilingSlider, limiterCeilingLabel, 10);
+            placeKnob(botRow.removeFromLeft(w2), glueMakeupSlider,     glueMakeupLabel,     13);
+            placeKnob(botRow,                    limiterCeilingSlider, limiterCeilingLabel, 13);
         }
         inner.removeFromTop(cardGap);
 
         // Sub-Card 4: Master Output Gain & Gain Reduction Readout
         auto c4 = inner.withTrimmedTop(14).reduced(6, 3);
         grReadoutLabel.setBounds(c4.removeFromBottom(14));
-        placeKnob(c4, masterGainSlider, masterGainLabel, 12);
+        placeKnob(c4, masterGainSlider, masterGainLabel, 15);
     }
 }

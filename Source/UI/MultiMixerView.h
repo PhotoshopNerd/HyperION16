@@ -1,6 +1,7 @@
 #pragma once
 #include <JuceHeader.h>
 #include <array>
+#include <cmath>
 #include <functional>
 #include <algorithm>
 #include <map>
@@ -12,6 +13,7 @@
 namespace Redtails::UI {
 
 // Virus TI2-Inspired 16-Part Multi-Timbral Mixer, Key/Velocity Split & Transpose View
+// Redesigned 2x8 Hardware Rack Layout (Parts 1-8 Left, Parts 9-16 Right)
 class MultiMixerView : public juce::Component {
 public:
     enum class StripPage { Mixer = 0, Zones = 1 };
@@ -31,12 +33,15 @@ public:
           themeEngine(themeRef),
           onPartSelected(std::move(onSelectEditPart))
     {
-        // ---- Sub-Header Bar (Mixer vs. Key/Vel Zones toggle) ----
+        setOpaque(false);
+
+        // ---- Sub-Header Bar (Mixer vs. Key/Vel Zones toggle + Multi Save/Load) ----
         mixerPageBtn.setButtonText("MIXER");
         mixerPageBtn.onClick = [this] { setStripPage(StripPage::Mixer); };
         addAndMakeVisible(mixerPageBtn);
 
         zonesPageBtn.setButtonText("KEY / VEL ZONES");
+        zonesPageBtn.getProperties().set("secondaryAccent", true);
         zonesPageBtn.onClick = [this] { setStripPage(StripPage::Zones); };
         addAndMakeVisible(zonesPageBtn);
 
@@ -56,13 +61,26 @@ public:
         addAndMakeVisible(saveMultiBtn);
 
         activePartLabel.setJustificationType(juce::Justification::centredRight);
+        activePartLabel.setFont(juce::FontOptions(11.0f, juce::Font::bold));
+        activePartLabel.setMinimumHorizontalScale(0.75f);
         addAndMakeVisible(activePartLabel);
 
-        // ---- 16 Part Strips ----
-        for (int i = 0; i < Redtails::Synth::MultiTimbralEngine::kNumParts; ++i) {
-            auto& s = strips[i];
+        auto setupMiniLabel = [this](juce::Label& lbl, const juce::String& text,
+                                     juce::Justification just = juce::Justification::centred,
+                                     float fontSize = 9.8f)
+        {
+            lbl.setText(text, juce::dontSendNotification);
+            lbl.setFont(juce::FontOptions(fontSize, juce::Font::bold));
+            lbl.setJustificationType(just);
+            lbl.setMinimumHorizontalScale(0.75f);
+            addAndMakeVisible(lbl);
+        };
 
-            s.selectBtn.setButtonText("P" + juce::String(i + 1));
+        // ---- 16 Part Strips (2 Columns x 8 Rows) ----
+        for (int i = 0; i < Redtails::Synth::MultiTimbralEngine::kNumParts; ++i) {
+            auto& s = strips[static_cast<size_t>(i)];
+
+            s.selectBtn.setButtonText("P" + juce::String(i + 1).paddedLeft('0', 2));
             s.selectBtn.onClick = [this, i] {
                 if (onPartSelected)
                     onPartSelected(i);
@@ -81,141 +99,177 @@ public:
             s.enableBtn.setButtonText("ON");
             s.enableBtn.setClickingTogglesState(true);
             s.enableBtn.onClick = [this, i] {
-                engine.getPart(i).routing.enabled = strips[i].enableBtn.getToggleState();
+                engine.getPart(i).routing.enabled = strips[static_cast<size_t>(i)].enableBtn.getToggleState();
                 repaint();
             };
             addAndMakeVisible(s.enableBtn);
 
             s.muteBtn.setButtonText("M");
             s.muteBtn.setClickingTogglesState(true);
+            s.muteBtn.getProperties().set("secondaryAccent", true);
             s.muteBtn.onClick = [this, i] {
-                engine.getPart(i).routing.muted = strips[i].muteBtn.getToggleState();
+                engine.getPart(i).routing.muted = strips[static_cast<size_t>(i)].muteBtn.getToggleState();
+                repaint();
             };
             addAndMakeVisible(s.muteBtn);
 
             s.soloBtn.setButtonText("S");
             s.soloBtn.setClickingTogglesState(true);
             s.soloBtn.onClick = [this, i] {
-                engine.getPart(i).routing.solo = strips[i].soloBtn.getToggleState();
+                engine.getPart(i).routing.solo = strips[static_cast<size_t>(i)].soloBtn.getToggleState();
+                repaint();
             };
             addAndMakeVisible(s.soloBtn);
 
+            setupMiniLabel(s.midiChLabel, "MIDI CH", juce::Justification::centredLeft, 9.0f);
             s.midiChBox.addItem("Omni", 1);
             for (int ch = 1; ch <= 16; ++ch)
                 s.midiChBox.addItem("Ch " + juce::String(ch), ch + 1);
             s.midiChBox.onChange = [this, i] {
-                engine.getPart(i).routing.midiChannel = strips[i].midiChBox.getSelectedId() - 1;
+                engine.getPart(i).routing.midiChannel = strips[static_cast<size_t>(i)].midiChBox.getSelectedId() - 1;
             };
             addAndMakeVisible(s.midiChBox);
 
+            setupMiniLabel(s.outBusLabel, "OUT BUS", juce::Justification::centredLeft, 9.0f);
             for (int b = 0; b < 16; ++b) {
                 const int c1 = b * 2 + 1;
-                s.outBusBox.addItem(juce::String(c1) + "/" + juce::String(c1 + 1), b + 1);
+                s.outBusBox.addItem("Out " + juce::String(c1) + "/" + juce::String(c1 + 1), b + 1);
             }
             s.outBusBox.onChange = [this, i] {
-                engine.getPart(i).routing.outputBusIndex = strips[i].outBusBox.getSelectedId() - 1;
+                engine.getPart(i).routing.outputBusIndex = strips[static_cast<size_t>(i)].outBusBox.getSelectedId() - 1;
             };
             addAndMakeVisible(s.outBusBox);
 
-            // ---- Mixer Controls ----
-            s.volSlider.setSliderStyle(juce::Slider::LinearVertical);
+            // ---- Mixer Controls (Horizontal Volume Fader + 3D Pan & Reverb Send Knobs) ----
+            setupMiniLabel(s.volLabel, "VOLUME", juce::Justification::centredLeft, 9.8f);
+            setupMiniLabel(s.volValueLabel, "0.0 dB", juce::Justification::centredRight, 9.8f);
+
+            s.volSlider.setSliderStyle(juce::Slider::LinearHorizontal);
             s.volSlider.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
             s.volSlider.setRange(0.0, 1.5, 0.01);
+            s.volSlider.setDoubleClickReturnValue(true, 0.85);
             s.volSlider.onValueChange = [this, i] {
-                engine.getPart(i).routing.volume = static_cast<float>(strips[i].volSlider.getValue());
+                auto& strip = strips[static_cast<size_t>(i)];
+                const float vol = static_cast<float>(strip.volSlider.getValue());
+                engine.getPart(i).routing.volume = vol;
+                strip.volValueLabel.setText(formatVolumeDb(vol), juce::dontSendNotification);
             };
             addAndMakeVisible(s.volSlider);
 
+            setupMiniLabel(s.panLabel, "PAN", juce::Justification::centred, 9.8f);
             s.panSlider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
             s.panSlider.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
             s.panSlider.setRange(-1.0, 1.0, 0.01);
-            s.panSlider.setTooltip("Pan");
+            s.panSlider.setDoubleClickReturnValue(true, 0.0);
+            s.panSlider.setTooltip("Stereo Pan (-1.0 L to +1.0 R)");
+            s.panSlider.setPaintingIsUnclipped(true);
             s.panSlider.onValueChange = [this, i] {
-                engine.getPart(i).routing.pan = static_cast<float>(strips[i].panSlider.getValue());
+                engine.getPart(i).routing.pan = static_cast<float>(strips[static_cast<size_t>(i)].panSlider.getValue());
             };
             addAndMakeVisible(s.panSlider);
 
+            setupMiniLabel(s.revSendLabel, "REV SEND", juce::Justification::centred, 9.8f);
             s.revSendSlider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
             s.revSendSlider.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
             s.revSendSlider.setRange(0.0, 1.0, 0.01);
-            s.revSendSlider.setTooltip("Reverb Send");
+            s.revSendSlider.setDoubleClickReturnValue(true, 0.2);
+            s.revSendSlider.getProperties().set("secondaryAccent", true);
+            s.revSendSlider.setTooltip("Global Reverb Send");
+            s.revSendSlider.setPaintingIsUnclipped(true);
             s.revSendSlider.onValueChange = [this, i] {
-                engine.getPart(i).routing.reverbSend = static_cast<float>(strips[i].revSendSlider.getValue());
+                engine.getPart(i).routing.reverbSend = static_cast<float>(strips[static_cast<size_t>(i)].revSendSlider.getValue());
             };
             addAndMakeVisible(s.revSendSlider);
 
             // ---- Zone Controls (Key Split, Velocity Range, Transpose) ----
-            auto configureBarSlider = [](juce::Slider& sl, double minV, double maxV) {
+            setupMiniLabel(s.lowKeyLabel,    "KEY LOW",   juce::Justification::centred, 9.8f);
+            setupMiniLabel(s.highKeyLabel,   "KEY HIGH",  juce::Justification::centred, 9.8f);
+            setupMiniLabel(s.lowVelLabel,    "VEL LOW",   juce::Justification::centred, 9.8f);
+            setupMiniLabel(s.highVelLabel,   "VEL HIGH",  juce::Justification::centred, 9.8f);
+            setupMiniLabel(s.transposeLabel, "TRANSPOSE", juce::Justification::centred, 9.8f);
+
+            auto configureBarSlider = [](juce::Slider& sl, double minV, double maxV, double defaultV) {
                 sl.setSliderStyle(juce::Slider::LinearBar);
                 sl.setRange(minV, maxV, 1.0);
+                sl.setDoubleClickReturnValue(true, defaultV);
                 sl.setVelocityBasedMode(false);
             };
 
-            configureBarSlider(s.lowKeySlider, 0.0, 127.0);
+            configureBarSlider(s.lowKeySlider, 0.0, 127.0, 0.0);
             s.lowKeySlider.textFromValueFunction = [](double v) {
-                return "Lo " + juce::MidiMessage::getMidiNoteName(static_cast<int>(v), true, true, 3);
+                return juce::MidiMessage::getMidiNoteName(static_cast<int>(v), true, true, 3);
             };
             s.lowKeySlider.onValueChange = [this, i] {
                 auto& r = engine.getPart(i).routing;
-                r.lowKey = static_cast<int>(strips[i].lowKeySlider.getValue());
+                auto& strip = strips[static_cast<size_t>(i)];
+                r.lowKey = static_cast<int>(strip.lowKeySlider.getValue());
                 if (r.lowKey > r.highKey) {
                     r.highKey = r.lowKey;
-                    strips[i].highKeySlider.setValue(r.highKey, juce::dontSendNotification);
+                    strip.highKeySlider.setValue(r.highKey, juce::dontSendNotification);
                 }
+                updateActivePartSummary();
                 repaint();
             };
             addAndMakeVisible(s.lowKeySlider);
 
-            configureBarSlider(s.highKeySlider, 0.0, 127.0);
+            configureBarSlider(s.highKeySlider, 0.0, 127.0, 127.0);
             s.highKeySlider.textFromValueFunction = [](double v) {
-                return "Hi " + juce::MidiMessage::getMidiNoteName(static_cast<int>(v), true, true, 3);
+                return juce::MidiMessage::getMidiNoteName(static_cast<int>(v), true, true, 3);
             };
             s.highKeySlider.onValueChange = [this, i] {
                 auto& r = engine.getPart(i).routing;
-                r.highKey = static_cast<int>(strips[i].highKeySlider.getValue());
+                auto& strip = strips[static_cast<size_t>(i)];
+                r.highKey = static_cast<int>(strip.highKeySlider.getValue());
                 if (r.highKey < r.lowKey) {
                     r.lowKey = r.highKey;
-                    strips[i].lowKeySlider.setValue(r.lowKey, juce::dontSendNotification);
+                    strip.lowKeySlider.setValue(r.lowKey, juce::dontSendNotification);
                 }
+                updateActivePartSummary();
                 repaint();
             };
             addAndMakeVisible(s.highKeySlider);
 
-            configureBarSlider(s.lowVelSlider, 0.0, 127.0);
+            configureBarSlider(s.lowVelSlider, 0.0, 127.0, 0.0);
             s.lowVelSlider.textFromValueFunction = [](double v) {
-                return "VLo " + juce::String(static_cast<int>(v));
+                return juce::String(static_cast<int>(v));
             };
             s.lowVelSlider.onValueChange = [this, i] {
                 auto& r = engine.getPart(i).routing;
-                r.lowVelocity = static_cast<int>(strips[i].lowVelSlider.getValue());
+                auto& strip = strips[static_cast<size_t>(i)];
+                r.lowVelocity = static_cast<int>(strip.lowVelSlider.getValue());
                 if (r.lowVelocity > r.highVelocity) {
                     r.highVelocity = r.lowVelocity;
-                    strips[i].highVelSlider.setValue(r.highVelocity, juce::dontSendNotification);
+                    strip.highVelSlider.setValue(r.highVelocity, juce::dontSendNotification);
                 }
+                updateActivePartSummary();
             };
             addAndMakeVisible(s.lowVelSlider);
 
-            configureBarSlider(s.highVelSlider, 0.0, 127.0);
+            configureBarSlider(s.highVelSlider, 0.0, 127.0, 127.0);
             s.highVelSlider.textFromValueFunction = [](double v) {
-                return "VHi " + juce::String(static_cast<int>(v));
+                return juce::String(static_cast<int>(v));
             };
             s.highVelSlider.onValueChange = [this, i] {
                 auto& r = engine.getPart(i).routing;
-                r.highVelocity = static_cast<int>(strips[i].highVelSlider.getValue());
+                auto& strip = strips[static_cast<size_t>(i)];
+                r.highVelocity = static_cast<int>(strip.highVelSlider.getValue());
                 if (r.highVelocity < r.lowVelocity) {
                     r.lowVelocity = r.highVelocity;
-                    strips[i].lowVelSlider.setValue(r.lowVelocity, juce::dontSendNotification);
+                    strip.lowVelSlider.setValue(r.lowVelocity, juce::dontSendNotification);
                 }
+                updateActivePartSummary();
             };
             addAndMakeVisible(s.highVelSlider);
 
-            configureBarSlider(s.transposeSlider, -24.0, 24.0);
+            configureBarSlider(s.transposeSlider, -24.0, 24.0, 0.0);
             s.transposeSlider.textFromValueFunction = [](double v) {
                 const int st = static_cast<int>(v);
                 return (st > 0 ? "+" : "") + juce::String(st) + " st";
             };
             s.transposeSlider.onValueChange = [this, i] {
-                engine.getPart(i).routing.transposeSemitones = static_cast<int>(strips[i].transposeSlider.getValue());
+                engine.getPart(i).routing.transposeSemitones =
+                    static_cast<int>(strips[static_cast<size_t>(i)].transposeSlider.getValue());
+                updateActivePartSummary();
             };
             addAndMakeVisible(s.transposeSlider);
         }
@@ -228,15 +282,27 @@ public:
         currentPage = page;
         const bool isMixer = (currentPage == StripPage::Mixer);
 
-        for (auto& s : strips) {
-            s.panSlider.setVisible(isMixer);
-            s.revSendSlider.setVisible(isMixer);
-            s.volSlider.setVisible(isMixer);
+        mixerPageBtn.setToggleState(isMixer, juce::dontSendNotification);
+        zonesPageBtn.setToggleState(!isMixer, juce::dontSendNotification);
 
+        for (auto& s : strips) {
+            s.volLabel.setVisible(isMixer);
+            s.volValueLabel.setVisible(isMixer);
+            s.volSlider.setVisible(isMixer);
+            s.panLabel.setVisible(isMixer);
+            s.panSlider.setVisible(isMixer);
+            s.revSendLabel.setVisible(isMixer);
+            s.revSendSlider.setVisible(isMixer);
+
+            s.lowKeyLabel.setVisible(!isMixer);
             s.lowKeySlider.setVisible(!isMixer);
+            s.highKeyLabel.setVisible(!isMixer);
             s.highKeySlider.setVisible(!isMixer);
+            s.lowVelLabel.setVisible(!isMixer);
             s.lowVelSlider.setVisible(!isMixer);
+            s.highVelLabel.setVisible(!isMixer);
             s.highVelSlider.setVisible(!isMixer);
+            s.transposeLabel.setVisible(!isMixer);
             s.transposeSlider.setVisible(!isMixer);
         }
 
@@ -248,41 +314,26 @@ public:
         const int activeIdx = engine.getActiveEditPart();
         const auto pal = themeEngine.getCurrentPalette();
 
-        mixerPageBtn.setColour(juce::TextButton::buttonColourId,
-            (currentPage == StripPage::Mixer) ? pal.accentPrimary : juce::Colour(0xff1a2230));
-        zonesPageBtn.setColour(juce::TextButton::buttonColourId,
-            (currentPage == StripPage::Zones) ? pal.accentPrimary : juce::Colour(0xff1a2230));
+        mixerPageBtn.setToggleState(currentPage == StripPage::Mixer, juce::dontSendNotification);
+        zonesPageBtn.setToggleState(currentPage == StripPage::Zones, juce::dontSendNotification);
 
-        const auto& activePart    = engine.getPart(activeIdx);
-        const auto& activeRouting = activePart.routing;
-        const juce::String multiTitle = (getMultiName && getMultiName().isNotEmpty())
-            ? getMultiName()
-            : juce::String("Init Multi");
-        activePartLabel.setText(
-            "MULTI: " + multiTitle + "  |  P" + juce::String(activeIdx + 1) + " [" + activePart.patchName + "]  |  Key: "
-            + juce::MidiMessage::getMidiNoteName(activeRouting.lowKey, true, true, 3) + "-"
-            + juce::MidiMessage::getMidiNoteName(activeRouting.highKey, true, true, 3)
-            + "  |  Vel: " + juce::String(activeRouting.lowVelocity) + "-" + juce::String(activeRouting.highVelocity)
-            + "  |  Trans: " + (activeRouting.transposeSemitones > 0 ? "+" : "")
-            + juce::String(activeRouting.transposeSemitones) + " st",
-            juce::dontSendNotification);
+        applyThemeColours(pal);
+        updateActivePartSummary();
 
         for (int i = 0; i < Redtails::Synth::MultiTimbralEngine::kNumParts; ++i) {
             const auto& part = engine.getPart(i);
             const auto& r = part.routing;
-            auto& s = strips[i];
+            auto& s = strips[static_cast<size_t>(i)];
 
-            s.selectBtn.setColour(juce::TextButton::buttonColourId,
-                (i == activeIdx) ? pal.accentPrimary : juce::Colour(0xff1a2230));
+            s.selectBtn.setToggleState(i == activeIdx, juce::dontSendNotification);
 
             const juce::String displayPatch = part.patchName.isNotEmpty() ? part.patchName : "Init Patch";
             s.patchBtn.setButtonText(displayPatch);
             s.patchBtn.setTooltip("Part " + juce::String(i + 1) + " Patch: " + displayPatch
                                   + " [" + part.patchBank + "]\nClick to choose patch");
-            s.patchBtn.setColour(juce::TextButton::buttonColourId,
-                (i == activeIdx) ? pal.accentSecondary.withAlpha(0.26f) : juce::Colour(0xff161e2b));
             s.patchBtn.setColour(juce::TextButton::textColourOffId,
-                r.enabled ? pal.accentSecondary : pal.textMuted);
+                r.enabled ? (i == activeIdx ? juce::Colours::white : pal.textPrimary)
+                          : pal.textMuted);
 
             s.enableBtn.setToggleState(r.enabled, juce::dontSendNotification);
             s.muteBtn.setToggleState(r.muted, juce::dontSendNotification);
@@ -291,6 +342,7 @@ public:
             s.outBusBox.setSelectedId(r.outputBusIndex + 1, juce::dontSendNotification);
 
             s.volSlider.setValue(r.volume, juce::dontSendNotification);
+            s.volValueLabel.setText(formatVolumeDb(r.volume), juce::dontSendNotification);
             s.panSlider.setValue(r.pan, juce::dontSendNotification);
             s.revSendSlider.setValue(r.reverbSend, juce::dontSendNotification);
 
@@ -305,108 +357,370 @@ public:
 
     void paint(juce::Graphics& g) override {
         const auto pal = themeEngine.getCurrentPalette();
-        g.fillAll(pal.chassisTop);
+        const auto fullBounds = getLocalBounds().toFloat();
 
-        auto area = getLocalBounds();
-        area.removeFromTop(kSubHeaderHeight);
-        auto keyMapArea = area.removeFromBottom(kKeyMapHeight).reduced(6, 4);
+        // Keep label/bar colours synced dynamically (e.g. during Chroma Flow)
+        applyThemeColours(pal);
 
-        const int stripW = area.getWidth() / 16;
+        auto area = fullBounds;
+
+        // 1. Beveled Sub-Header Panel
+        auto subHeaderPanel = area.removeFromTop(static_cast<float>(kSubHeaderHeight));
+        drawBeveledPanel(g, subHeaderPanel, 6.0f, pal.moduleBg, pal.borderSubtle);
+
+        area.removeFromTop(6.0f);
+
+        // 2. Bottom 128-Note Keyboard Split Overview Scope
+        auto keyMapPanel = area.removeFromBottom(static_cast<float>(kKeyMapHeight));
+        drawBeveledPanel(g, keyMapPanel, 6.0f, pal.moduleBg, pal.borderSubtle);
+
+        area.removeFromBottom(6.0f);
+
+        // 3. Two 8-Row Rack Column Containers (Parts 01-08 Left, Parts 09-16 Right)
+        const float colGap = static_cast<float>(kColumnGap);
+        const float colW = (area.getWidth() - colGap) * 0.5f;
+        juce::Rectangle<float> colRects[2] = {
+            juce::Rectangle<float>(area.getX(), area.getY(), colW, area.getHeight()),
+            juce::Rectangle<float>(area.getX() + colW + colGap, area.getY(), colW, area.getHeight())
+        };
+
+        const char* colHeaders[2] = {
+            "[PARTS 01 - 08]",
+            "[PARTS 09 - 16]"
+        };
+
         const int activeIdx = engine.getActiveEditPart();
 
-        // Draw 16 Part Strip Frames
-        for (int i = 0; i < 16; ++i) {
-            auto r = juce::Rectangle<int>(i * stripW, area.getY(), stripW, area.getHeight()).reduced(2);
-            const bool isSelected = (i == activeIdx);
-            g.setColour(isSelected ? pal.accentPrimary.withAlpha(0.14f) : juce::Colour(0xff121822));
-            g.fillRoundedRectangle(r.toFloat(), 4.0f);
-            g.setColour(isSelected ? pal.accentPrimary : juce::Colour(0xff263244));
-            g.drawRoundedRectangle(r.toFloat(), 4.0f, isSelected ? 1.5f : 1.0f);
+        for (int col = 0; col < 2; ++col) {
+            drawBeveledPanel(g, colRects[col], 6.0f, pal.moduleBg, pal.borderSubtle);
+
+            auto headerStrip = colRects[col].withHeight(static_cast<float>(kColHeaderHeight));
+            g.setColour(pal.subCardBg);
+            g.fillRoundedRectangle(headerStrip.reduced(1.0f, 1.0f), 5.0f);
+            g.setColour(pal.accentPrimary);
+            g.setFont(juce::FontOptions(10.0f, juce::Font::bold));
+            g.drawText(colHeaders[col], headerStrip.reduced(10.0f, 0.0f), juce::Justification::centredLeft);
+
+            g.setColour(pal.textMuted);
+            g.setFont(juce::FontOptions(9.0f, juce::Font::bold));
+            g.drawText(currentPage == StripPage::Mixer
+                           ? "PATCH / ROUTING  |  LEVEL, PAN & REVERB SEND"
+                           : "PATCH / ROUTING  |  KEY SPLIT, VELOCITY & TRANSPOSE",
+                       headerStrip.reduced(10.0f, 0.0f), juce::Justification::centredRight);
+
+            auto rowsArea = colRects[col].withTrimmedTop(static_cast<float>(kColHeaderHeight))
+                                         .reduced(static_cast<float>(kInnerPad), static_cast<float>(kInnerPad));
+            const float rowGap = static_cast<float>(kRowGap);
+            const float rowH = (rowsArea.getHeight() - rowGap * 7.0f) / 8.0f;
+
+            for (int r = 0; r < 8; ++r) {
+                const int partIdx = col * 8 + r;
+                const auto& routing = engine.getPart(partIdx).routing;
+                const bool isSelected = (partIdx == activeIdx);
+
+                juce::Rectangle<float> card(rowsArea.getX(),
+                                            rowsArea.getY() + static_cast<float>(r) * (rowH + rowGap),
+                                            rowsArea.getWidth(),
+                                            rowH);
+
+                const auto cardFill = isSelected
+                    ? pal.subCardBg.interpolatedWith(pal.accentPrimary, 0.08f)
+                    : (routing.enabled ? pal.subCardBg : pal.subCardBg.darker(0.16f));
+                const auto cardBorder = isSelected
+                    ? pal.accentPrimary
+                    : (routing.enabled ? pal.borderSubtle : pal.borderSubtle.withAlpha(0.55f));
+
+                drawRecessedSubCard(g, card, 4.5f, cardFill, cardBorder, isSelected ? 1.35f : 0.9f);
+
+                // Left-edge status LED bar (bright primary when selected, soft tertiary when enabled)
+                auto ledStrip = card.reduced(2.0f, 5.0f).removeFromLeft(3.0f);
+                if (isSelected) {
+                    g.setColour(pal.accentPrimary);
+                    g.fillRoundedRectangle(ledStrip, 1.5f);
+                } else if (routing.enabled) {
+                    g.setColour(routing.muted ? pal.accentSecondary.withAlpha(0.55f)
+                                              : pal.accentTertiary.withAlpha(0.50f));
+                    g.fillRoundedRectangle(ledStrip, 1.5f);
+                }
+
+                // Vertical divider between Routing block and Mixer/Zones controls
+                const float divX = card.getX() + 262.0f;
+                g.setColour(pal.borderSubtle.withAlpha(0.42f));
+                g.drawVerticalLine(static_cast<int>(divX), card.getY() + 6.0f, card.getBottom() - 6.0f);
+
+                // Subtle dB tick labels under the horizontal volume fader on Mixer page
+                if (currentPage == StripPage::Mixer) {
+                    const auto& s = strips[static_cast<size_t>(partIdx)];
+                    const auto faderB = s.volSlider.getBounds().toFloat();
+                    if (faderB.getWidth() > 40.0f) {
+                        const float tickY = faderB.getBottom() + 1.0f;
+                        const float x0 = faderB.getX() + 4.0f;
+                        const float xW = faderB.getWidth() - 8.0f;
+                        // 0.0..1.5 range -> 0.0 (-inf), 0.5 (-6 dB), 1.0 (0 dB), 1.5 (+3.5 dB)
+                        const float normZeroDb = 1.0f / 1.5f;
+                        const float zeroX = x0 + xW * normZeroDb;
+
+                        g.setColour(pal.textMuted.withAlpha(0.45f));
+                        g.drawVerticalLine(static_cast<int>(zeroX), faderB.getBottom() - 2.0f, faderB.getBottom() + 2.0f);
+
+                        g.setFont(juce::FontOptions(8.0f, juce::Font::plain));
+                        g.setColour(pal.textMuted.withAlpha(0.65f));
+                        g.drawText("-inf", static_cast<int>(x0), static_cast<int>(tickY), 24, 10, juce::Justification::centredLeft);
+                        g.drawText("0dB", static_cast<int>(zeroX - 14.0f), static_cast<int>(tickY), 28, 10, juce::Justification::centred);
+                        g.drawText("+3.5", static_cast<int>(x0 + xW - 26.0f), static_cast<int>(tickY), 26, 10, juce::Justification::centredRight);
+                    }
+                }
+            }
         }
 
-        // Draw 128-Note Keyboard Split Overview Bar at Bottom
-        g.setColour(juce::Colour(0xff0d121a));
-        g.fillRoundedRectangle(keyMapArea.toFloat(), 4.0f);
-        g.setColour(juce::Colour(0xff263244));
-        g.drawRoundedRectangle(keyMapArea.toFloat(), 4.0f, 1.0f);
+        // 4. Draw 128-Note Keyboard Split Overview Scope
+        auto scopeRect = keyMapPanel.reduced(6.0f, 5.0f);
+        g.setColour(pal.scopeBg);
+        g.fillRoundedRectangle(scopeRect, 4.0f);
+        g.setColour(pal.borderSubtle);
+        g.drawRoundedRectangle(scopeRect, 4.0f, 1.0f);
 
-        const float w = static_cast<float>(keyMapArea.getWidth());
-        const float rowH = static_cast<float>(keyMapArea.getHeight() - 4) / 16.0f;
+        auto rulerRect = scopeRect.removeFromTop(13.0f);
+        const float w = scopeRect.getWidth();
 
+        // Octave grid lines (C-2 = 0, C-1 = 12, ... C8 = 120)
+        g.setFont(juce::FontOptions(8.2f, juce::Font::bold));
+        for (int note = 0; note <= 120; note += 12) {
+            const float x = scopeRect.getX() + (static_cast<float>(note) / 127.0f) * w;
+            g.setColour(pal.borderSubtle.withAlpha(0.35f));
+            g.drawVerticalLine(static_cast<int>(x), rulerRect.getBottom(), scopeRect.getBottom() - 1.0f);
+
+            const juce::String noteName = juce::MidiMessage::getMidiNoteName(note, true, true, 3);
+            g.setColour(pal.textMuted.withAlpha(0.80f));
+            g.drawText(noteName, static_cast<int>(x + 2.0f), static_cast<int>(rulerRect.getY()), 26, 12, juce::Justification::centredLeft);
+        }
+
+        const float mapRowH = std::max(1.6f, (scopeRect.getHeight() - 4.0f) / 16.0f);
         for (int p = 0; p < 16; ++p) {
             const auto& r = engine.getPart(p).routing;
             if (!r.enabled) continue;
 
-            const float x0 = keyMapArea.getX() + (static_cast<float>(r.lowKey) / 127.0f) * w;
-            const float x1 = keyMapArea.getX() + (static_cast<float>(r.highKey) / 127.0f) * w;
-            const float y  = keyMapArea.getY() + 2.0f + static_cast<float>(p) * rowH;
+            const float x0 = scopeRect.getX() + (static_cast<float>(r.lowKey) / 127.0f) * w;
+            const float x1 = scopeRect.getX() + (static_cast<float>(r.highKey) / 127.0f) * w;
+            const float y  = scopeRect.getY() + 2.0f + static_cast<float>(p) * mapRowH;
 
-            g.setColour(p == activeIdx ? pal.accentPrimary : pal.accentPrimary.withAlpha(0.32f));
-            g.fillRect(x0, y, std::max(3.0f, x1 - x0), std::max(1.5f, rowH - 0.5f));
+            g.setColour(p == activeIdx ? pal.accentPrimary : pal.accentTertiary.withAlpha(0.42f));
+            g.fillRoundedRectangle(x0, y, std::max(4.0f, x1 - x0), std::max(1.4f, mapRowH - 0.5f), 0.7f);
         }
     }
 
     void resized() override {
         auto area = getLocalBounds();
 
-        // Sub-header bar
-        auto subHeader = area.removeFromTop(kSubHeaderHeight).reduced(4, 3);
-        mixerPageBtn.setBounds(subHeader.removeFromLeft(84));
+        // 1. Sub-header bar
+        auto subHeader = area.removeFromTop(kSubHeaderHeight).reduced(8, 5);
+        mixerPageBtn.setBounds(subHeader.removeFromLeft(86));
         subHeader.removeFromLeft(5);
-        zonesPageBtn.setBounds(subHeader.removeFromLeft(124));
+        zonesPageBtn.setBounds(subHeader.removeFromLeft(132));
+        subHeader.removeFromLeft(12);
+        loadMultiBtn.setBounds(subHeader.removeFromLeft(98));
+        subHeader.removeFromLeft(5);
+        saveMultiBtn.setBounds(subHeader.removeFromLeft(98));
         subHeader.removeFromLeft(10);
-        loadMultiBtn.setBounds(subHeader.removeFromLeft(96));
-        subHeader.removeFromLeft(5);
-        saveMultiBtn.setBounds(subHeader.removeFromLeft(96));
-        subHeader.removeFromLeft(8);
         activePartLabel.setBounds(subHeader);
 
-        // Reserve bottom visual key-split overview
-        area.removeFromBottom(kKeyMapHeight);
+        area.removeFromTop(6);
+        area.removeFromBottom(kKeyMapHeight + 6);
 
-        const int stripW = std::max(44, area.getWidth() / 16);
-        for (int i = 0; i < 16; ++i) {
-            auto col = juce::Rectangle<int>(i * stripW, area.getY(), stripW, area.getHeight()).reduced(4);
-            auto& s = strips[i];
+        // 2. Two 8-Row Columns
+        const int colW = (area.getWidth() - kColumnGap) / 2;
+        juce::Rectangle<int> colAreas[2] = {
+            area.removeFromLeft(colW),
+            area.withTrimmedLeft(kColumnGap)
+        };
 
-            s.selectBtn.setBounds(col.removeFromTop(24));
-            col.removeFromTop(3);
-            s.patchBtn.setBounds(col.removeFromTop(22));
-            col.removeFromTop(3);
-            s.enableBtn.setBounds(col.removeFromTop(20));
-            col.removeFromTop(3);
+        for (int col = 0; col < 2; ++col) {
+            auto rowsArea = colAreas[col].withTrimmedTop(kColHeaderHeight).reduced(kInnerPad, kInnerPad);
+            const int rowH = (rowsArea.getHeight() - kRowGap * 7) / 8;
 
-            auto msRow = col.removeFromTop(20);
-            s.muteBtn.setBounds(msRow.removeFromLeft(msRow.getWidth() / 2).reduced(1, 0));
-            s.soloBtn.setBounds(msRow.reduced(1, 0));
-            col.removeFromTop(4);
+            for (int r = 0; r < 8; ++r) {
+                const int partIdx = col * 8 + r;
+                auto& s = strips[static_cast<size_t>(partIdx)];
 
-            s.midiChBox.setBounds(col.removeFromTop(22));
-            col.removeFromTop(3);
-            s.outBusBox.setBounds(col.removeFromTop(22));
-            col.removeFromTop(6);
+                juce::Rectangle<int> card(rowsArea.getX(),
+                                          rowsArea.getY() + r * (rowH + kRowGap),
+                                          rowsArea.getWidth(),
+                                          rowH);
 
-            if (currentPage == StripPage::Mixer) {
-                s.panSlider.setBounds(col.removeFromTop(36));
-                s.revSendSlider.setBounds(col.removeFromTop(36));
-                col.removeFromTop(4);
-                s.volSlider.setBounds(col);
-            } else {
-                const int barH = std::min(28, std::max(20, (col.getHeight() - 24) / 5));
-                s.lowKeySlider.setBounds(col.removeFromTop(barH));
-                col.removeFromTop(4);
-                s.highKeySlider.setBounds(col.removeFromTop(barH));
-                col.removeFromTop(6);
-                s.lowVelSlider.setBounds(col.removeFromTop(barH));
-                col.removeFromTop(4);
-                s.highVelSlider.setBounds(col.removeFromTop(barH));
-                col.removeFromTop(6);
-                s.transposeSlider.setBounds(col.removeFromTop(barH));
+                // Leave space for the left LED accent strip + clean internal padding
+                auto inner = card.withTrimmedLeft(8).reduced(4, 3);
+
+                // ---- Left Block 1: Part Select + Enable ON (48 px) ----
+                auto partBlock = inner.removeFromLeft(48);
+                const int topBtnH = std::max(22, (partBlock.getHeight() - 4) / 2);
+                s.selectBtn.setBounds(partBlock.removeFromTop(topBtnH));
+                partBlock.removeFromTop(4);
+                s.enableBtn.setBounds(partBlock);
+
+                inner.removeFromLeft(6);
+
+                // ---- Left Block 2: Patch Button + M/S + MIDI CH & OUT BUS (194 px) ----
+                auto routeBlock = inner.removeFromLeft(194);
+                auto topRoute = routeBlock.removeFromTop(24);
+                s.soloBtn.setBounds(topRoute.removeFromRight(24).reduced(1, 0));
+                s.muteBtn.setBounds(topRoute.removeFromRight(24).reduced(1, 0));
+                topRoute.removeFromRight(3);
+                s.patchBtn.setBounds(topRoute);
+
+                routeBlock.removeFromTop(3);
+                const int halfRouteW = (routeBlock.getWidth() - 6) / 2;
+                auto chSlot = routeBlock.removeFromLeft(halfRouteW);
+                s.midiChLabel.setBounds(chSlot.removeFromTop(12));
+                s.midiChBox.setBounds(chSlot.removeFromTop(21));
+
+                routeBlock.removeFromLeft(6);
+                auto busSlot = routeBlock;
+                s.outBusLabel.setBounds(busSlot.removeFromTop(12));
+                s.outBusBox.setBounds(busSlot.removeFromTop(21));
+
+                // Skip over divider gap
+                inner.removeFromLeft(14);
+
+                // ---- Right Block: Page-Specific Controls ----
+                if (currentPage == StripPage::Mixer) {
+                    // Two 3D rotary knobs on the right (PAN + REV SEND)
+                    const int knobCellW = std::min(72, std::max(56, inner.getHeight() + 4));
+                    auto revCell = inner.removeFromRight(knobCellW);
+                    inner.removeFromRight(6);
+                    auto panCell = inner.removeFromRight(knobCellW);
+                    inner.removeFromRight(10);
+
+                    s.panLabel.setBounds(panCell.removeFromTop(13));
+                    s.panSlider.setBounds(panCell.reduced(2, 0));
+
+                    s.revSendLabel.setBounds(revCell.removeFromTop(13));
+                    s.revSendSlider.setBounds(revCell.reduced(2, 0));
+
+                    // Remaining width -> Horizontal Volume Bar Fader + Labels
+                    auto volCell = inner;
+                    auto volHeader = volCell.removeFromTop(15);
+                    s.volValueLabel.setBounds(volHeader.removeFromRight(58));
+                    s.volLabel.setBounds(volHeader);
+                    volCell.removeFromTop(2);
+                    // Reserve bottom 12 px for the painted dB tick marks
+                    s.volSlider.setBounds(volCell.withTrimmedBottom(12));
+                } else {
+                    // 5 clearly labeled horizontal columns: KEY LOW | KEY HIGH | VEL LOW | VEL HIGH | TRANSPOSE
+                    constexpr int colGapZones = 6;
+                    const int cellW = (inner.getWidth() - colGapZones * 4) / 5;
+
+                    auto placeZoneCell = [](juce::Rectangle<int> cell, juce::Label& lbl, juce::Slider& sl) {
+                        lbl.setBounds(cell.removeFromTop(15));
+                        cell.removeFromTop(4);
+                        const int barH = std::min(28, std::max(20, cell.getHeight() - 4));
+                        sl.setBounds(cell.withSizeKeepingCentre(cell.getWidth(), barH));
+                    };
+
+                    placeZoneCell(inner.removeFromLeft(cellW), s.lowKeyLabel, s.lowKeySlider);
+                    inner.removeFromLeft(colGapZones);
+                    placeZoneCell(inner.removeFromLeft(cellW), s.highKeyLabel, s.highKeySlider);
+                    inner.removeFromLeft(colGapZones);
+                    placeZoneCell(inner.removeFromLeft(cellW), s.lowVelLabel, s.lowVelSlider);
+                    inner.removeFromLeft(colGapZones);
+                    placeZoneCell(inner.removeFromLeft(cellW), s.highVelLabel, s.highVelSlider);
+                    inner.removeFromLeft(colGapZones);
+                    placeZoneCell(inner, s.transposeLabel, s.transposeSlider);
+                }
             }
         }
     }
 
 private:
+    static juce::String formatVolumeDb(float gain) {
+        if (gain <= 0.001f)
+            return "-inf dB";
+        const float db = 20.0f * std::log10(gain);
+        return (db >= 0.05f ? "+" : "") + juce::String(db, 1) + " dB";
+    }
+
+    static void drawBeveledPanel(juce::Graphics& g, juce::Rectangle<float> r, float corner,
+                                 juce::Colour fillCol, juce::Colour borderCol)
+    {
+        g.setColour(juce::Colours::black.withAlpha(0.32f));
+        g.fillRoundedRectangle(r.translated(0.0f, 1.5f), corner);
+
+        juce::ColourGradient grad(fillCol.brighter(0.06f), r.getX(), r.getY(),
+                                  fillCol.darker(0.10f), r.getX(), r.getBottom(), false);
+        g.setGradientFill(grad);
+        g.fillRoundedRectangle(r, corner);
+
+        g.setColour(juce::Colours::white.withAlpha(0.055f));
+        g.drawRoundedRectangle(r.reduced(0.8f), std::max(1.0f, corner - 0.8f), 0.8f);
+
+        g.setColour(borderCol);
+        g.drawRoundedRectangle(r, corner, 1.0f);
+    }
+
+    static void drawRecessedSubCard(juce::Graphics& g, juce::Rectangle<float> r, float corner,
+                                    juce::Colour fillCol, juce::Colour borderCol, float borderThick)
+    {
+        juce::ColourGradient grad(fillCol.darker(0.08f), r.getX(), r.getY(),
+                                  fillCol.brighter(0.04f), r.getX(), r.getBottom(), false);
+        g.setGradientFill(grad);
+        g.fillRoundedRectangle(r, corner);
+
+        g.setColour(juce::Colours::black.withAlpha(0.45f));
+        g.drawRoundedRectangle(r, corner, 1.0f);
+
+        g.setColour(borderCol);
+        g.drawRoundedRectangle(r.reduced(0.5f), std::max(1.0f, corner - 0.5f), borderThick);
+    }
+
+    void applyThemeColours(const CyberPalette& pal) {
+        activePartLabel.setColour(juce::Label::textColourId, pal.accentPrimary);
+
+        for (auto& s : strips) {
+            s.midiChLabel.setColour(juce::Label::textColourId, pal.textMuted);
+            s.outBusLabel.setColour(juce::Label::textColourId, pal.textMuted);
+            s.volLabel.setColour(juce::Label::textColourId, pal.textPrimary);
+            s.volValueLabel.setColour(juce::Label::textColourId, pal.accentPrimary);
+            s.panLabel.setColour(juce::Label::textColourId, pal.textPrimary);
+            s.revSendLabel.setColour(juce::Label::textColourId, pal.accentSecondary);
+
+            s.lowKeyLabel.setColour(juce::Label::textColourId, pal.textPrimary);
+            s.highKeyLabel.setColour(juce::Label::textColourId, pal.textPrimary);
+            s.lowVelLabel.setColour(juce::Label::textColourId, pal.accentTertiary);
+            s.highVelLabel.setColour(juce::Label::textColourId, pal.accentTertiary);
+            s.transposeLabel.setColour(juce::Label::textColourId, pal.accentSecondary);
+
+            auto styleZoneBar = [&](juce::Slider& sl, juce::Colour fillAccent) {
+                sl.setColour(juce::Slider::backgroundColourId, pal.scopeBg);
+                sl.setColour(juce::Slider::trackColourId, fillAccent.withAlpha(0.32f));
+                sl.setColour(juce::Slider::textBoxTextColourId, pal.textPrimary);
+                sl.setColour(juce::Slider::textBoxOutlineColourId, pal.borderSubtle);
+            };
+            styleZoneBar(s.lowKeySlider,    pal.accentPrimary);
+            styleZoneBar(s.highKeySlider,   pal.accentPrimary);
+            styleZoneBar(s.lowVelSlider,    pal.accentTertiary);
+            styleZoneBar(s.highVelSlider,   pal.accentTertiary);
+            styleZoneBar(s.transposeSlider, pal.accentSecondary);
+        }
+    }
+
+    void updateActivePartSummary() {
+        const int activeIdx = engine.getActiveEditPart();
+        const auto& activePart    = engine.getPart(activeIdx);
+        const auto& activeRouting = activePart.routing;
+        const juce::String multiTitle = (getMultiName && getMultiName().isNotEmpty())
+            ? getMultiName()
+            : juce::String("Init Multi");
+
+        activePartLabel.setText(
+            "MULTI: " + multiTitle + "  |  P" + juce::String(activeIdx + 1).paddedLeft('0', 2)
+            + " [" + activePart.patchName + "]  |  KEY: "
+            + juce::MidiMessage::getMidiNoteName(activeRouting.lowKey, true, true, 3) + "-"
+            + juce::MidiMessage::getMidiNoteName(activeRouting.highKey, true, true, 3)
+            + "  |  VEL: " + juce::String(activeRouting.lowVelocity) + "-" + juce::String(activeRouting.highVelocity)
+            + "  |  TRANS: " + (activeRouting.transposeSemitones > 0 ? "+" : "")
+            + juce::String(activeRouting.transposeSemitones) + " st",
+            juce::dontSendNotification);
+    }
+
     void openPatchMenuForPart(int partIdx) {
         juce::PopupMenu menu;
         menu.addSectionHeader("PART " + juce::String(partIdx + 1) + " PATCH");
@@ -449,7 +763,7 @@ private:
         }
 
         menu.showMenuAsync(
-            juce::PopupMenu::Options().withTargetComponent(&strips[partIdx].patchBtn),
+            juce::PopupMenu::Options().withTargetComponent(&strips[static_cast<size_t>(partIdx)].patchBtn),
             [this, partIdx, presets = std::move(presets)](int result) {
                 if (result == 1) {
                     if (onOpenPresetBrowserForPart)
@@ -463,14 +777,25 @@ private:
             });
     }
 
-    static constexpr int kSubHeaderHeight = 30;
-    static constexpr int kKeyMapHeight = 46;
+    static constexpr int kSubHeaderHeight = 36;
+    static constexpr int kColHeaderHeight = 22;
+    static constexpr int kKeyMapHeight    = 58;
+    static constexpr int kColumnGap       = 10;
+    static constexpr int kRowGap          = 5;
+    static constexpr int kInnerPad        = 6;
 
     struct PartStrip {
         PartStrip() = default;
         juce::TextButton selectBtn, patchBtn, enableBtn, muteBtn, soloBtn;
+        juce::Label midiChLabel, outBusLabel;
         juce::ComboBox midiChBox, outBusBox;
+
+        // Mixer Page Controls
+        juce::Label volLabel, volValueLabel, panLabel, revSendLabel;
         juce::Slider volSlider, panSlider, revSendSlider;
+
+        // Key / Vel Zones Page Controls
+        juce::Label lowKeyLabel, highKeyLabel, lowVelLabel, highVelLabel, transposeLabel;
         juce::Slider lowKeySlider, highKeySlider, lowVelSlider, highVelSlider, transposeSlider;
     };
 

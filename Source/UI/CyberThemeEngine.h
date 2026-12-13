@@ -26,8 +26,8 @@ struct CyberPalette {
     juce::Colour textPrimary;
     juce::Colour textMuted;
     juce::Colour accentPrimary;   // Main LED rings, Osc/Filter 1 traces, active tabs
-    juce::Colour accentSecondary; // Filter 2, Envelope 2/3, Parallel/Split highlights
-    juce::Colour accentTertiary;  // Level meter peak / sub highlights
+    juce::Colour accentSecondary; // Filter 2, Envelope 2, Parallel/Split highlights
+    juce::Colour accentTertiary;  // Envelope 3, Level meter peak / sub highlights
 };
 
 class CyberThemeEngine {
@@ -49,14 +49,15 @@ public:
 
     CyberPalette getCurrentPalette() const noexcept {
         CyberPalette p;
-        p.chassisTop    = juce::Colour(0xff131822);
-        p.chassisBottom = juce::Colour(0xff090c12);
-        p.moduleBg      = juce::Colour(0xff10151e);
-        p.subCardBg     = juce::Colour(0xff151c27);
-        p.scopeBg       = juce::Colour(0xff080b10);
-        p.borderSubtle  = juce::Colour(0xff232d3d);
+        // Prototype brushed dark gunmetal / anodized aluminum hardware chassis
+        p.chassisTop    = juce::Colour(0xff2c3038);
+        p.chassisBottom = juce::Colour(0xff1b1e24);
+        p.moduleBg      = juce::Colour(0xff22262d);
+        p.subCardBg     = juce::Colour(0xff1a1d23);
+        p.scopeBg       = juce::Colour(0xff090c11);
+        p.borderSubtle  = juce::Colour(0xff383e49);
         p.textPrimary   = juce::Colour(0xffeaf0f8);
-        p.textMuted     = juce::Colour(0xff7f8ea3);
+        p.textMuted     = juce::Colour(0xff9aa5b5);
 
         switch (themeId) {
             case CyberThemeId::TIPolar:
@@ -70,10 +71,10 @@ public:
             case CyberThemeId::VirusIndigo:
                 p.name            = "Virus Indigo";
                 p.tag             = "DARK STAR // ULTRAVIOLET";
-                p.chassisTop      = juce::Colour(0xff151324);
-                p.chassisBottom   = juce::Colour(0xff090812);
-                p.moduleBg        = juce::Colour(0xff110f1d);
-                p.subCardBg       = juce::Colour(0xff181529);
+                p.chassisTop      = juce::Colour(0xff2b2938);
+                p.chassisBottom   = juce::Colour(0xff1a1824);
+                p.moduleBg        = juce::Colour(0xff211f2c);
+                p.subCardBg       = juce::Colour(0xff191723);
                 p.accentPrimary   = juce::Colour(0xff9d4edd);
                 p.accentSecondary = juce::Colour(0xff00bbf9);
                 p.accentTertiary  = juce::Colour(0xffe0aaff);
@@ -82,10 +83,10 @@ public:
             case CyberThemeId::SolarFlare:
                 p.name            = "Solar Flare";
                 p.tag             = "ANALOG MAGMA // TUNGSTEN";
-                p.chassisTop      = juce::Colour(0xff1b1512);
-                p.chassisBottom   = juce::Colour(0xff0d0a08);
-                p.moduleBg        = juce::Colour(0xff16110e);
-                p.subCardBg       = juce::Colour(0xff1f1814);
+                p.chassisTop      = juce::Colour(0xff312b27);
+                p.chassisBottom   = juce::Colour(0xff1e1a17);
+                p.moduleBg        = juce::Colour(0xff26211e);
+                p.subCardBg       = juce::Colour(0xff1d1917);
                 p.accentPrimary   = juce::Colour(0xffff6a00);
                 p.accentSecondary = juce::Colour(0xffffb703);
                 p.accentTertiary  = juce::Colour(0xffff2e00);
@@ -94,10 +95,10 @@ public:
             case CyberThemeId::AcidMatrix:
                 p.name            = "Acid Matrix";
                 p.tag             = "TOXIC LIME // INDUSTRIAL";
-                p.chassisTop      = juce::Colour(0xff111915);
-                p.chassisBottom   = juce::Colour(0xff080c0a);
-                p.moduleBg        = juce::Colour(0xff0e1511);
-                p.subCardBg       = juce::Colour(0xff141f19);
+                p.chassisTop      = juce::Colour(0xff262f2b);
+                p.chassisBottom   = juce::Colour(0xff171d1a);
+                p.moduleBg        = juce::Colour(0xff1e2622);
+                p.subCardBg       = juce::Colour(0xff161d1a);
                 p.accentPrimary   = juce::Colour(0xff39ff14);
                 p.accentSecondary = juce::Colour(0xffdfff00);
                 p.accentTertiary  = juce::Colour(0xff00f5d4);
