@@ -148,7 +148,12 @@ public:
 
         juce::String paramId = comp->getComponentID();
         if (paramId.isEmpty())
-            paramId = comp->getTooltip().isNotEmpty() ? comp->getTooltip() : comp->getName();
+        {
+            if (auto* tooltipClient = dynamic_cast<juce::TooltipClient*>(comp))
+                paramId = tooltipClient->getTooltip();
+            if (paramId.isEmpty())
+                paramId = comp->getName();
+        }
         if (paramId.isEmpty())
             return;
 
