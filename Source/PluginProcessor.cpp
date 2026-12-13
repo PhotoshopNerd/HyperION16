@@ -13,12 +13,12 @@ public:
                     const HyperION16AudioProcessor& procRef,
                     const Redtails::Synth::WavetableBank& bankRef,
                     Redtails::Synth::AnalogDriftEngine& driftRef,
-                    const HyperION16AudioProcessor::ParamPointers& paramPtrs)
+                    const HyperION16AudioProcessor::PartParamValues& paramVals)
         : voiceIndex(voiceIdx),
           processor(procRef),
           bank(bankRef),
           driftEngine(driftRef),
-          params(paramPtrs) {}
+          params(paramVals) {}
 
     bool canPlaySound(juce::SynthesiserSound* s) override {
         return dynamic_cast<HyperION16Sound*>(s) != nullptr;
@@ -59,8 +59,8 @@ public:
         lastOsc3Mono = 0.0f;
         noiseFilterState = 0.0f;
 
-        const float vintageAmt = params.vintageDrift->load(std::memory_order_relaxed);
-        const float spreadAmt  = params.voiceSpread->load(std::memory_order_relaxed);
+        const float vintageAmt = params.vintageDrift.load(std::memory_order_relaxed);
+        const float spreadAmt  = params.voiceSpread.load(std::memory_order_relaxed);
         const auto offsets = driftEngine.computeVoiceOffsets(voiceIndex, 1, vintageAmt, spreadAmt);
         voiceEnvScale = offsets.envMult;
 
@@ -69,9 +69,9 @@ public:
         env2Filter.noteOn();
         env3Mod.noteOn();
 
-        lfo1.triggerNoteOn(params.lfo1Retrig->load(std::memory_order_relaxed) > 0.5f, 0.0);
-        lfo2.triggerNoteOn(params.lfo2Retrig->load(std::memory_order_relaxed) > 0.5f, 0.0);
-        lfo3.triggerNoteOn(params.lfo3Retrig->load(std::memory_order_relaxed) > 0.5f, 0.0);
+        lfo1.triggerNoteOn(params.lfo1Retrig.load(std::memory_order_relaxed) > 0.5f, 0.0);
+        lfo2.triggerNoteOn(params.lfo2Retrig.load(std::memory_order_relaxed) > 0.5f, 0.0);
+        lfo3.triggerNoteOn(params.lfo3Retrig.load(std::memory_order_relaxed) > 0.5f, 0.0);
     }
 
     void stopNote(float, bool allowTailOff) override {
@@ -100,72 +100,70 @@ public:
         updateEnvelopeParameters();
 
         const auto bankId = static_cast<Redtails::Synth::SynthBankId>(
-            static_cast<int>(params.osc1Bank->load(std::memory_order_relaxed)));
-        const int waveIdx  = static_cast<int>(params.osc1Wave->load(std::memory_order_relaxed));
-        const int wave2Idx = static_cast<int>(params.osc2Wave->load(std::memory_order_relaxed));
-        const int wave3Idx = static_cast<int>(params.osc3Wave->load(std::memory_order_relaxed));
-        const float wavePosBase = params.wavePos->load(std::memory_order_relaxed);
+            static_cast<int>(params.osc1Bank.load(std::memory_order_relaxed)));
+        const int waveIdx  = static_cast<int>(params.osc1Wave.load(std::memory_order_relaxed));
+        const int wave2Idx = static_cast<int>(params.osc2Wave.load(std::memory_order_relaxed));
+        const int wave3Idx = static_cast<int>(params.osc3Wave.load(std::memory_order_relaxed));
+        const float wavePosBase = params.wavePos.load(std::memory_order_relaxed);
 
-        const int unisonIdx = static_cast<int>(params.unisonVoices->load(std::memory_order_relaxed));
+        const int unisonIdx = static_cast<int>(params.unisonVoices.load(std::memory_order_relaxed));
         static constexpr int kUnisonCounts[5] = { 1, 3, 5, 7, 9 };
         const int unisonCount = kUnisonCounts[std::clamp(unisonIdx, 0, 4)];
-        const float unisonDetuneBase = params.unisonDetune->load(std::memory_order_relaxed);
-        const float unisonSpreadBase = params.unisonSpread->load(std::memory_order_relaxed);
-        const float unisonMixBase    = (params.unisonMix != nullptr)
-                                           ? params.unisonMix->load(std::memory_order_relaxed)
-                                           : 0.75f;
+        const float unisonDetuneBase = params.unisonDetune.load(std::memory_order_relaxed);
+        const float unisonSpreadBase = params.unisonSpread.load(std::memory_order_relaxed);
+        const float unisonMixBase    = params.unisonMix.load(std::memory_order_relaxed);
 
-        const float osc2MixBase  = params.osc2Mix->load(std::memory_order_relaxed);
-        const float osc2SemiBase = params.osc2Semi->load(std::memory_order_relaxed);
-        const float osc2FineBase = params.osc2Fine->load(std::memory_order_relaxed);
-        const float osc3MixBase  = params.osc3Mix->load(std::memory_order_relaxed);
-        const float osc3SemiBase = params.osc3Semi->load(std::memory_order_relaxed);
-        const float osc3FineBase = params.osc3Fine->load(std::memory_order_relaxed);
+        const float osc2MixBase  = params.osc2Mix.load(std::memory_order_relaxed);
+        const float osc2SemiBase = params.osc2Semi.load(std::memory_order_relaxed);
+        const float osc2FineBase = params.osc2Fine.load(std::memory_order_relaxed);
+        const float osc3MixBase  = params.osc3Mix.load(std::memory_order_relaxed);
+        const float osc3SemiBase = params.osc3Semi.load(std::memory_order_relaxed);
+        const float osc3FineBase = params.osc3Fine.load(std::memory_order_relaxed);
 
-        const float subMixBase   = params.subMix->load(std::memory_order_relaxed);
-        const int   subShape     = static_cast<int>(params.subShape->load(std::memory_order_relaxed));
-        const float noiseLevel   = params.noiseLevel->load(std::memory_order_relaxed);
-        const float noiseColor   = params.noiseColor->load(std::memory_order_relaxed);
+        const float subMixBase   = params.subMix.load(std::memory_order_relaxed);
+        const int   subShape     = static_cast<int>(params.subShape.load(std::memory_order_relaxed));
+        const float noiseLevel   = params.noiseLevel.load(std::memory_order_relaxed);
+        const float noiseColor   = params.noiseColor.load(std::memory_order_relaxed);
 
-        const int rawFilter1Model = static_cast<int>(params.filter1Model->load(std::memory_order_relaxed));
+        const int rawFilter1Model = static_cast<int>(params.filter1Model.load(std::memory_order_relaxed));
         const auto filter1Model = static_cast<Redtails::Synth::Filter1Model>(
             std::clamp(rawFilter1Model, 0, static_cast<int>(Redtails::Synth::Filter1Model::DivaMultimode)));
         const auto filterRouting = static_cast<Redtails::Synth::DualFilterRouting>(
-            static_cast<int>(params.filterRouting->load(std::memory_order_relaxed)));
+            static_cast<int>(params.filterRouting.load(std::memory_order_relaxed)));
 
-        const float f1CutoffBase = params.filter1Cutoff->load(std::memory_order_relaxed);
-        const float f1ResBase    = params.filter1Res->load(std::memory_order_relaxed);
-        const float f1EnvAmt     = params.filter1EnvAmt->load(std::memory_order_relaxed);
-        const float f1DriveBase  = params.filter1Drive->load(std::memory_order_relaxed);
-        const float semMorphBase = params.semMorph->load(std::memory_order_relaxed);
-        const float keyTrackAmt  = params.keyTrack->load(std::memory_order_relaxed);
+        const float f1CutoffBase = params.filter1Cutoff.load(std::memory_order_relaxed);
+        const float f1ResBase    = params.filter1Res.load(std::memory_order_relaxed);
+        const float f1EnvAmt     = params.filter1EnvAmt.load(std::memory_order_relaxed);
+        const float f1DriveBase  = params.filter1Drive.load(std::memory_order_relaxed);
+        const float semMorphBase = params.semMorph.load(std::memory_order_relaxed);
+        const float keyTrackAmt  = params.keyTrack.load(std::memory_order_relaxed);
 
-        const float f2CutoffBase = params.filter2Cutoff->load(std::memory_order_relaxed);
-        const float f2ResBase    = params.filter2Res->load(std::memory_order_relaxed);
-        const float f2EnvAmt     = params.f2EnvAmt->load(std::memory_order_relaxed);
-        const float f2Spread     = params.f2Spread->load(std::memory_order_relaxed);
-        const int   f2Mode       = static_cast<int>(params.filter2Mode->load(std::memory_order_relaxed));
+        const float f2CutoffBase = params.filter2Cutoff.load(std::memory_order_relaxed);
+        const float f2ResBase    = params.filter2Res.load(std::memory_order_relaxed);
+        const float f2EnvAmt     = params.f2EnvAmt.load(std::memory_order_relaxed);
+        const float f2Spread     = params.f2Spread.load(std::memory_order_relaxed);
+        const int   f2Mode       = static_cast<int>(params.filter2Mode.load(std::memory_order_relaxed));
 
-        const float vintageAmt   = params.vintageDrift->load(std::memory_order_relaxed);
-        const float spreadBase   = params.voiceSpread->load(std::memory_order_relaxed);
+        const float vintageAmt   = params.vintageDrift.load(std::memory_order_relaxed);
+        const float spreadBase   = params.voiceSpread.load(std::memory_order_relaxed);
 
         Redtails::Synth::PolyModSettings xmod;
-        xmod.osc3ToOsc1Pitch = params.xmodOsc3Pitch->load(std::memory_order_relaxed);
-        xmod.osc3ToWavePos   = params.xmodOsc3Wave->load(std::memory_order_relaxed);
-        xmod.osc3ToF1Cutoff  = params.xmodOsc3Filt->load(std::memory_order_relaxed);
-        xmod.env2ToOsc1Pitch = params.xmodEnv2Pitch->load(std::memory_order_relaxed);
+        xmod.osc3ToOsc1Pitch = params.xmodOsc3Pitch.load(std::memory_order_relaxed);
+        xmod.osc3ToWavePos   = params.xmodOsc3Wave.load(std::memory_order_relaxed);
+        xmod.osc3ToF1Cutoff  = params.xmodOsc3Filt.load(std::memory_order_relaxed);
+        xmod.env2ToOsc1Pitch = params.xmodEnv2Pitch.load(std::memory_order_relaxed);
 
-        const float animate1 = params.animate1->load(std::memory_order_relaxed);
-        const float animate2 = params.animate2->load(std::memory_order_relaxed);
+        const float animate1 = params.animate1.load(std::memory_order_relaxed);
+        const float animate2 = params.animate2.load(std::memory_order_relaxed);
 
         std::array<Redtails::Synth::ModSlot, Redtails::Synth::ModMatrixEngine::kNumSlots> slots;
         for (int s = 0; s < Redtails::Synth::ModMatrixEngine::kNumSlots; ++s) {
             const auto us = static_cast<size_t>(s);
             slots[us].source = static_cast<Redtails::Synth::ModSource>(
-                static_cast<int>(params.modSlots[us].src->load(std::memory_order_relaxed)));
+                static_cast<int>(params.modSlots[us].src.load(std::memory_order_relaxed)));
             slots[us].dest = static_cast<Redtails::Synth::ModDest>(
-                static_cast<int>(params.modSlots[us].dst->load(std::memory_order_relaxed)));
-            slots[us].amount = params.modSlots[us].amt->load(std::memory_order_relaxed);
+                static_cast<int>(params.modSlots[us].dst.load(std::memory_order_relaxed)));
+            slots[us].amount = params.modSlots[us].amt.load(std::memory_order_relaxed);
         }
 
         auto table1 = bank.getWavetable(bankId, waveIdx);
@@ -182,22 +180,22 @@ public:
         const float keyTrackBipolar = std::clamp(static_cast<float>(baseMidiNote - 60) / 48.0f, -1.0f, 1.0f);
 
         lfo1.setParameters(
-            static_cast<Redtails::Synth::LFOWaveform>(static_cast<int>(params.lfo1Wave->load(std::memory_order_relaxed))),
-            params.lfo1Sync->load(std::memory_order_relaxed) > 0.5f,
-            params.lfo1Rate->load(std::memory_order_relaxed),
-            static_cast<Redtails::Synth::LFOSyncDivision>(static_cast<int>(params.lfo1Div->load(std::memory_order_relaxed))),
+            static_cast<Redtails::Synth::LFOWaveform>(static_cast<int>(params.lfo1Wave.load(std::memory_order_relaxed))),
+            params.lfo1Sync.load(std::memory_order_relaxed) > 0.5f,
+            params.lfo1Rate.load(std::memory_order_relaxed),
+            static_cast<Redtails::Synth::LFOSyncDivision>(static_cast<int>(params.lfo1Div.load(std::memory_order_relaxed))),
             hostBpm, 0.0f, cachedLfo1RateMod);
         lfo2.setParameters(
-            static_cast<Redtails::Synth::LFOWaveform>(static_cast<int>(params.lfo2Wave->load(std::memory_order_relaxed))),
-            params.lfo2Sync->load(std::memory_order_relaxed) > 0.5f,
-            params.lfo2Rate->load(std::memory_order_relaxed),
-            static_cast<Redtails::Synth::LFOSyncDivision>(static_cast<int>(params.lfo2Div->load(std::memory_order_relaxed))),
+            static_cast<Redtails::Synth::LFOWaveform>(static_cast<int>(params.lfo2Wave.load(std::memory_order_relaxed))),
+            params.lfo2Sync.load(std::memory_order_relaxed) > 0.5f,
+            params.lfo2Rate.load(std::memory_order_relaxed),
+            static_cast<Redtails::Synth::LFOSyncDivision>(static_cast<int>(params.lfo2Div.load(std::memory_order_relaxed))),
             hostBpm, 0.0f, cachedLfo2RateMod);
         lfo3.setParameters(
-            static_cast<Redtails::Synth::LFOWaveform>(static_cast<int>(params.lfo3Wave->load(std::memory_order_relaxed))),
-            params.lfo3Sync->load(std::memory_order_relaxed) > 0.5f,
-            params.lfo3Rate->load(std::memory_order_relaxed),
-            static_cast<Redtails::Synth::LFOSyncDivision>(static_cast<int>(params.lfo3Div->load(std::memory_order_relaxed))),
+            static_cast<Redtails::Synth::LFOWaveform>(static_cast<int>(params.lfo3Wave.load(std::memory_order_relaxed))),
+            params.lfo3Sync.load(std::memory_order_relaxed) > 0.5f,
+            params.lfo3Rate.load(std::memory_order_relaxed),
+            static_cast<Redtails::Synth::LFOSyncDivision>(static_cast<int>(params.lfo3Div.load(std::memory_order_relaxed))),
             hostBpm, 0.0f, 0.0f);
 
         const float lfo1Val = lfo1.advanceBlock(numSamples);
@@ -416,24 +414,24 @@ public:
 private:
     void updateEnvelopeParameters() noexcept {
         env1Amp.setParameters(
-            params.env1A->load(std::memory_order_relaxed),
-            params.env1D->load(std::memory_order_relaxed),
-            params.env1S->load(std::memory_order_relaxed),
-            params.env1R->load(std::memory_order_relaxed),
+            params.env1A.load(std::memory_order_relaxed),
+            params.env1D.load(std::memory_order_relaxed),
+            params.env1S.load(std::memory_order_relaxed),
+            params.env1R.load(std::memory_order_relaxed),
             voiceEnvScale);
 
         env2Filter.setParameters(
-            params.env2A->load(std::memory_order_relaxed),
-            params.env2D->load(std::memory_order_relaxed),
-            params.env2S->load(std::memory_order_relaxed),
-            params.env2R->load(std::memory_order_relaxed),
+            params.env2A.load(std::memory_order_relaxed),
+            params.env2D.load(std::memory_order_relaxed),
+            params.env2S.load(std::memory_order_relaxed),
+            params.env2R.load(std::memory_order_relaxed),
             voiceEnvScale);
 
         env3Mod.setParameters(
-            params.env3A->load(std::memory_order_relaxed),
-            params.env3D->load(std::memory_order_relaxed),
-            params.env3S->load(std::memory_order_relaxed),
-            params.env3R->load(std::memory_order_relaxed),
+            params.env3A.load(std::memory_order_relaxed),
+            params.env3D.load(std::memory_order_relaxed),
+            params.env3S.load(std::memory_order_relaxed),
+            params.env3R.load(std::memory_order_relaxed),
             voiceEnvScale);
     }
 
@@ -441,7 +439,7 @@ private:
     const HyperION16AudioProcessor& processor;
     const Redtails::Synth::WavetableBank& bank;
     Redtails::Synth::AnalogDriftEngine& driftEngine;
-    const HyperION16AudioProcessor::ParamPointers& params;
+    const HyperION16AudioProcessor::PartParamValues& params;
 
     double preparedSampleRate = 0.0;
 
@@ -478,14 +476,14 @@ private:
 } // namespace
 
 HyperION16AudioProcessor::HyperION16AudioProcessor()
-    : AudioProcessor(BusesProperties()
-                     .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+    : AudioProcessor(Redtails::Synth::MultiTimbralEngine::populateMultiOutBuses(BusesProperties())),
       apvts(*this, nullptr, "PARAMETERS", createParameterLayout())
 {
     cacheParameterPointers();
 
-    // Seed all 16 parts with the initial APVTS state & patch metadata
+    // Seed all 16 parts with the initial APVTS state, patch metadata & lock-free voice params
     const auto initialTree = apvts.copyState();
+    constexpr int voicesPerPart = 8; // 16 parts x 8 voices = 128 total voices
     for (int i = 0; i < Redtails::Synth::MultiTimbralEngine::kNumParts; ++i) {
         auto& part = multiEngine.getPart(i);
         part.patchState = initialTree.createCopy();
@@ -495,14 +493,192 @@ HyperION16AudioProcessor::HyperION16AudioProcessor()
         part.patchState.setProperty("partPatchId",   part.patchId,   nullptr);
         part.patchState.setProperty("partPatchName", part.patchName, nullptr);
         part.patchState.setProperty("partPatchBank", part.patchBank, nullptr);
+
+        syncPartParamValuesFromTree(i, part.patchState);
+
+        auto& ps = partSynths[static_cast<size_t>(i)];
+        for (int v = 0; v < voicesPerPart; ++v)
+            ps.addVoice(new HyperION16Voice(v, *this, wavetableBank, driftEngine, partParamValues[static_cast<size_t>(i)]));
+        ps.addSound(new HyperION16Sound());
     }
     multiEngine.getPart(0).routing.midiChannel = 0; // Omni by default for Part 1
+}
 
-    constexpr int numVoices = 16;
-    for (int i = 0; i < numVoices; ++i)
-        synth.addVoice(new HyperION16Voice(i, *this, wavetableBank, driftEngine, cachedParams));
+void HyperION16AudioProcessor::syncPartParamValuesFromTree(int partIndex, const juce::ValueTree& stateTree) {
+    const int clamped = std::clamp(partIndex, 0, Redtails::Synth::MultiTimbralEngine::kNumParts - 1);
+    auto& dst = partParamValues[static_cast<size_t>(clamped)];
+    if (!stateTree.isValid())
+        return;
 
-    synth.addSound(new HyperION16Sound());
+    auto readParam = [&](const juce::String& id, float fallback) -> float {
+        for (int i = 0; i < stateTree.getNumChildren(); ++i) {
+            const auto child = stateTree.getChild(i);
+            if (child.getProperty("id").toString() == id)
+                return static_cast<float>(child.getProperty("value", fallback));
+        }
+        return fallback;
+    };
+
+    auto store = [&](std::atomic<float>& target, const char* id, float fallback) {
+        target.store(readParam(id, fallback), std::memory_order_relaxed);
+    };
+
+    store(dst.osc1Bank,      "osc1Bank",      0.0f);
+    store(dst.osc1Wave,      "osc1Wave",      0.0f);
+    store(dst.wavePos,       "wavePos",       0.25f);
+    store(dst.unisonVoices,  "unisonVoices",  3.0f);
+    store(dst.unisonDetune,  "unisonDetune",  0.26f);
+    store(dst.unisonSpread,  "unisonSpread",  0.85f);
+    store(dst.unisonMix,     "unisonMix",     0.75f);
+
+    store(dst.osc2Wave,      "osc2Wave",      0.0f);
+    store(dst.osc2Mix,       "osc2Mix",       0.35f);
+    store(dst.osc2Semi,      "osc2Semi",      -12.0f);
+    store(dst.osc2Fine,      "osc2Fine",      14.0f);
+    store(dst.osc3Wave,      "osc3Wave",      2.0f);
+    store(dst.osc3Mix,       "osc3Mix",       0.20f);
+    store(dst.osc3Semi,      "osc3Semi",      7.0f);
+    store(dst.osc3Fine,      "osc3Fine",      -8.0f);
+
+    store(dst.subMix,        "subMix",        0.25f);
+    store(dst.subShape,      "subShape",      0.0f);
+    store(dst.noiseLevel,    "noiseLevel",    0.05f);
+    store(dst.noiseColor,    "noiseColor",    0.55f);
+
+    store(dst.filter1Model,  "filter1Model",  0.0f);
+    store(dst.filterRouting, "filterRouting", 0.0f);
+    store(dst.filter1Cutoff, "filter1Cutoff", 3200.0f);
+    store(dst.filter1Res,    "filter1Res",    0.22f);
+    store(dst.filter1EnvAmt, "filter1EnvAmt", 0.35f);
+    store(dst.filter1Drive,  "filter1Drive",  0.20f);
+    store(dst.semMorph,      "semMorph",      0.0f);
+    store(dst.keyTrack,      "keyTrack",      0.50f);
+
+    store(dst.filter2Mode,   "filter2Mode",   0.0f);
+    store(dst.filter2Cutoff, "filter2Cutoff", 14000.0f);
+    store(dst.filter2Res,    "filter2Res",    0.12f);
+    store(dst.f2EnvAmt,      "f2EnvAmt",      0.15f);
+    store(dst.f2Spread,      "f2Spread",      0.30f);
+
+    store(dst.vintageDrift,  "vintageDrift",  0.30f);
+    store(dst.voiceSpread,   "voiceSpread",   0.45f);
+
+    store(dst.env1A, "env1A", 0.008f); store(dst.env1D, "env1D", 0.320f);
+    store(dst.env1S, "env1S", 0.78f);  store(dst.env1R, "env1R", 0.400f);
+    store(dst.env2A, "env2A", 0.012f); store(dst.env2D, "env2D", 0.450f);
+    store(dst.env2S, "env2S", 0.35f);  store(dst.env2R, "env2R", 0.420f);
+    store(dst.env3A, "env3A", 0.160f); store(dst.env3D, "env3D", 0.600f);
+    store(dst.env3S, "env3S", 0.50f);  store(dst.env3R, "env3R", 0.500f);
+
+    store(dst.lfo1Wave, "lfo1Wave", 1.0f); store(dst.lfo1Sync, "lfo1Sync", 0.0f);
+    store(dst.lfo1Rate, "lfo1Rate", 1.80f); store(dst.lfo1Div, "lfo1Div", 7.0f);
+    store(dst.lfo1Retrig, "lfo1Retrig", 1.0f);
+
+    store(dst.lfo2Wave, "lfo2Wave", 0.0f); store(dst.lfo2Sync, "lfo2Sync", 1.0f);
+    store(dst.lfo2Rate, "lfo2Rate", 0.50f); store(dst.lfo2Div, "lfo2Div", 4.0f);
+    store(dst.lfo2Retrig, "lfo2Retrig", 0.0f);
+
+    store(dst.lfo3Wave, "lfo3Wave", 6.0f); store(dst.lfo3Sync, "lfo3Sync", 0.0f);
+    store(dst.lfo3Rate, "lfo3Rate", 0.35f); store(dst.lfo3Div, "lfo3Div", 2.0f);
+    store(dst.lfo3Retrig, "lfo3Retrig", 0.0f);
+
+    store(dst.xmodOsc3Pitch, "xmodOsc3Pitch", 0.0f);
+    store(dst.xmodOsc3Wave,  "xmodOsc3Wave",  0.0f);
+    store(dst.xmodOsc3Filt,  "xmodOsc3Filt",  0.0f);
+    store(dst.xmodEnv2Pitch, "xmodEnv2Pitch", 0.0f);
+
+    store(dst.animate1, "animate1", 0.0f);
+    store(dst.animate2, "animate2", 0.0f);
+
+    for (int s = 0; s < Redtails::Synth::ModMatrixEngine::kNumSlots; ++s) {
+        const auto us = static_cast<size_t>(s);
+        const juce::String prefix = "mod" + juce::String(s + 1);
+        dst.modSlots[us].src.store(readParam(prefix + "Src", 0.0f), std::memory_order_relaxed);
+        dst.modSlots[us].dst.store(readParam(prefix + "Dst", 0.0f), std::memory_order_relaxed);
+        dst.modSlots[us].amt.store(readParam(prefix + "Amt", 0.0f), std::memory_order_relaxed);
+    }
+}
+
+void HyperION16AudioProcessor::syncActivePartParamValuesFromLiveAPVTS(int activePartIdx) noexcept {
+    auto& dst = partParamValues[static_cast<size_t>(std::clamp(activePartIdx, 0, Redtails::Synth::MultiTimbralEngine::kNumParts - 1))];
+    auto copy = [](std::atomic<float>& target, const std::atomic<float>* src) noexcept {
+        if (src != nullptr)
+            target.store(src->load(std::memory_order_relaxed), std::memory_order_relaxed);
+    };
+
+    copy(dst.osc1Bank,      cachedParams.osc1Bank);
+    copy(dst.osc1Wave,      cachedParams.osc1Wave);
+    copy(dst.wavePos,       cachedParams.wavePos);
+    copy(dst.unisonVoices,  cachedParams.unisonVoices);
+    copy(dst.unisonDetune,  cachedParams.unisonDetune);
+    copy(dst.unisonSpread,  cachedParams.unisonSpread);
+    copy(dst.unisonMix,     cachedParams.unisonMix);
+
+    copy(dst.osc2Wave,      cachedParams.osc2Wave);
+    copy(dst.osc2Mix,       cachedParams.osc2Mix);
+    copy(dst.osc2Semi,      cachedParams.osc2Semi);
+    copy(dst.osc2Fine,      cachedParams.osc2Fine);
+    copy(dst.osc3Wave,      cachedParams.osc3Wave);
+    copy(dst.osc3Mix,       cachedParams.osc3Mix);
+    copy(dst.osc3Semi,      cachedParams.osc3Semi);
+    copy(dst.osc3Fine,      cachedParams.osc3Fine);
+
+    copy(dst.subMix,        cachedParams.subMix);
+    copy(dst.subShape,      cachedParams.subShape);
+    copy(dst.noiseLevel,    cachedParams.noiseLevel);
+    copy(dst.noiseColor,    cachedParams.noiseColor);
+
+    copy(dst.filter1Model,  cachedParams.filter1Model);
+    copy(dst.filterRouting, cachedParams.filterRouting);
+    copy(dst.filter1Cutoff, cachedParams.filter1Cutoff);
+    copy(dst.filter1Res,    cachedParams.filter1Res);
+    copy(dst.filter1EnvAmt, cachedParams.filter1EnvAmt);
+    copy(dst.filter1Drive,  cachedParams.filter1Drive);
+    copy(dst.semMorph,      cachedParams.semMorph);
+    copy(dst.keyTrack,      cachedParams.keyTrack);
+
+    copy(dst.filter2Mode,   cachedParams.filter2Mode);
+    copy(dst.filter2Cutoff, cachedParams.filter2Cutoff);
+    copy(dst.filter2Res,    cachedParams.filter2Res);
+    copy(dst.f2EnvAmt,      cachedParams.f2EnvAmt);
+    copy(dst.f2Spread,      cachedParams.f2Spread);
+
+    copy(dst.vintageDrift,  cachedParams.vintageDrift);
+    copy(dst.voiceSpread,   cachedParams.voiceSpread);
+
+    copy(dst.env1A, cachedParams.env1A); copy(dst.env1D, cachedParams.env1D);
+    copy(dst.env1S, cachedParams.env1S); copy(dst.env1R, cachedParams.env1R);
+    copy(dst.env2A, cachedParams.env2A); copy(dst.env2D, cachedParams.env2D);
+    copy(dst.env2S, cachedParams.env2S); copy(dst.env2R, cachedParams.env2R);
+    copy(dst.env3A, cachedParams.env3A); copy(dst.env3D, cachedParams.env3D);
+    copy(dst.env3S, cachedParams.env3S); copy(dst.env3R, cachedParams.env3R);
+
+    copy(dst.lfo1Wave, cachedParams.lfo1Wave); copy(dst.lfo1Sync, cachedParams.lfo1Sync);
+    copy(dst.lfo1Rate, cachedParams.lfo1Rate); copy(dst.lfo1Div,  cachedParams.lfo1Div);
+    copy(dst.lfo1Retrig, cachedParams.lfo1Retrig);
+
+    copy(dst.lfo2Wave, cachedParams.lfo2Wave); copy(dst.lfo2Sync, cachedParams.lfo2Sync);
+    copy(dst.lfo2Rate, cachedParams.lfo2Rate); copy(dst.lfo2Div,  cachedParams.lfo2Div);
+    copy(dst.lfo2Retrig, cachedParams.lfo2Retrig);
+
+    copy(dst.lfo3Wave, cachedParams.lfo3Wave); copy(dst.lfo3Sync, cachedParams.lfo3Sync);
+    copy(dst.lfo3Rate, cachedParams.lfo3Rate); copy(dst.lfo3Div,  cachedParams.lfo3Div);
+    copy(dst.lfo3Retrig, cachedParams.lfo3Retrig);
+
+    copy(dst.xmodOsc3Pitch, cachedParams.xmodOsc3Pitch);
+    copy(dst.xmodOsc3Wave,  cachedParams.xmodOsc3Wave);
+    copy(dst.xmodOsc3Filt,  cachedParams.xmodOsc3Filt);
+    copy(dst.xmodEnv2Pitch, cachedParams.xmodEnv2Pitch);
+
+    copy(dst.animate1, cachedParams.animate1);
+    copy(dst.animate2, cachedParams.animate2);
+
+    for (int s = 0; s < Redtails::Synth::ModMatrixEngine::kNumSlots; ++s) {
+        const auto us = static_cast<size_t>(s);
+        copy(dst.modSlots[us].src, cachedParams.modSlots[us].src);
+        copy(dst.modSlots[us].dst, cachedParams.modSlots[us].dst);
+        copy(dst.modSlots[us].amt, cachedParams.modSlots[us].amt);
+    }
 }
 
 void HyperION16AudioProcessor::syncActivePartFromProcessorState() {
@@ -517,6 +693,7 @@ void HyperION16AudioProcessor::syncActivePartFromProcessorState() {
     activePart.patchState.setProperty("partPatchId",   activePart.patchId,   nullptr);
     activePart.patchState.setProperty("partPatchName", activePart.patchName, nullptr);
     activePart.patchState.setProperty("partPatchBank", activePart.patchBank, nullptr);
+    syncActivePartParamValuesFromLiveAPVTS(multiEngine.getActiveEditPart());
 }
 
 void HyperION16AudioProcessor::selectActiveEditPart(int newPartIndex) {
@@ -561,6 +738,7 @@ bool HyperION16AudioProcessor::loadPresetForPart(int partIndex, const juce::Stri
         targetPart.patchState.setProperty("partPatchId",   targetPart.patchId,   nullptr);
         targetPart.patchState.setProperty("partPatchName", targetPart.patchName, nullptr);
         targetPart.patchState.setProperty("partPatchBank", targetPart.patchBank, nullptr);
+        syncPartParamValuesFromTree(clamped, targetPart.patchState);
     }
 
     // Restore the currently edited part's APVTS state
@@ -981,11 +1159,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
 }
 
 bool HyperION16AudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
-    return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
+    return Redtails::Synth::MultiTimbralEngine::isMultiOutLayoutSupported(layouts);
 }
 
 void HyperION16AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
-    synth.setCurrentPlaybackSampleRate(sampleRate);
+    for (auto& ps : partSynths)
+        ps.setCurrentPlaybackSampleRate(sampleRate);
     driftEngine.prepare(sampleRate);
     multiEngine.prepare(sampleRate, samplesPerBlock);
 
@@ -1051,15 +1230,50 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         }
     }
 
-    // Route MIDI through MultiTimbralEngine (Key/Velocity Splits, Transpose, 32-Step Arpeggiator)
+    // Sync live APVTS parameters for the currently edited part (lock-free)
+    syncActivePartParamValuesFromLiveAPVTS(multiEngine.getActiveEditPart());
+
+    // Step 1: Route MIDI to all 16 parts (Channel, Key/Vel Splits, Transpose, 32-Step Arp)
     multiEngine.routeMidiToParts(midiMessages, numSamples,
                                  hostBpm.load(std::memory_order_relaxed), hostIsPlaying);
-    auto& activePart = multiEngine.getPart(multiEngine.getActiveEditPart());
-    if (activePart.arpConfig.mode != Redtails::Synth::ArpMode::Off) {
-        synth.renderNextBlock(buffer, activePart.getMidiBuffer(), 0, numSamples);
-    } else {
-        synth.renderNextBlock(buffer, midiMessages, 0, numSamples);
+
+    // Step 2: Render active parts simultaneously into their own stereo scratch buffers
+    std::array<int, Redtails::Synth::MultiTimbralEngine::kNumParts> activeVoiceCounts {};
+    for (int p = 0; p < Redtails::Synth::MultiTimbralEngine::kNumParts; ++p) {
+        auto& part = multiEngine.getPart(p);
+        auto& ps   = partSynths[static_cast<size_t>(p)];
+
+        int activeVoices = 0;
+        for (int v = 0; v < ps.getNumVoices(); ++v) {
+            if (auto* voice = ps.getVoice(v); voice != nullptr && voice->isVoiceActive())
+                ++activeVoices;
+        }
+
+        if (!part.routing.enabled) {
+            if (activeVoices > 0)
+                ps.allNotesOff(0, false);
+            continue;
+        }
+
+        if (activeVoices > 0 || !part.getMidiBuffer().isEmpty()) {
+            ps.renderNextBlock(part.getAudioBuffer(), part.getMidiBuffer(), 0, numSamples);
+
+            activeVoices = 0;
+            for (int v = 0; v < ps.getNumVoices(); ++v) {
+                if (auto* voice = ps.getVoice(v); voice != nullptr && voice->isVoiceActive())
+                    ++activeVoices;
+            }
+        }
+        activeVoiceCounts[static_cast<size_t>(p)] = activeVoices;
     }
+
+    // Step 3: Run per-part FX (EQ, FreqShifter, FilterDelay) & sum to assigned DAW output buses
+    multiEngine.processFXAndSumToBuses(*this, buffer, numSamples, activeVoiceCounts);
+
+    // Step 4: Run Master FX & Mastering Dynamics on Main Out 1/2 bus
+    auto mainBus = getBusBuffer(buffer, false, 0);
+    if (mainBus.getNumChannels() < 2)
+        return;
 
     float chorusModOffset     = 0.0f;
     float delayModOffset      = 0.0f;
@@ -1105,7 +1319,7 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         phaserParams.sweep    = cachedParams.phaserDepth->load(std::memory_order_relaxed);
         phaserParams.feedback = cachedParams.phaserFeedback->load(std::memory_order_relaxed);
         phaserEngine.setParameters(phaserParams);
-        phaserEngine.process(buffer, 2);
+        phaserEngine.process(mainBus, 2);
         phaserWasActive = true;
     } else if (phaserWasActive) {
         phaserEngine.reset();
@@ -1121,7 +1335,7 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         chorusParams.depth      = cachedParams.chorusDepth->load(std::memory_order_relaxed);
         chorusParams.fourVoices = true;
         chorusEngine.setParameters(chorusParams);
-        chorusEngine.process(buffer, 2);
+        chorusEngine.process(mainBus, 2);
         chorusWasActive = true;
     } else if (chorusWasActive) {
         chorusEngine.reset();
@@ -1137,7 +1351,7 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         delayParams.mix      = effDelayMix;
         delayParams.pingPong = true;
         delayEngine.setParameters(delayParams);
-        delayEngine.process(buffer, 2);
+        delayEngine.process(mainBus, 2);
         delayWasActive = true;
     } else if (delayWasActive) {
         delayEngine.reset();
@@ -1154,8 +1368,8 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         revParams.damping = cachedParams.reverbDamp->load(std::memory_order_relaxed);
         reverbEngine.updateBlock(revParams);
 
-        float* chL = buffer.getWritePointer(0);
-        float* chR = buffer.getWritePointer(1);
+        float* chL = mainBus.getWritePointer(0);
+        float* chR = mainBus.getWritePointer(1);
         for (int i = 0; i < numSamples; ++i) {
             const float dryL = chL[i];
             const float dryR = chR[i];
@@ -1175,7 +1389,7 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
 
     const float effMasterGain = std::clamp(
         cachedParams.masterGain->load(std::memory_order_relaxed) + masterGainModOffset, 0.0f, 1.5f);
-    buffer.applyGain(effMasterGain);
+    mainBus.applyGain(effMasterGain);
 
     Redtails::Synth::MasterDynamicsStage::Parameters dynParams;
     dynParams.glueThresholdDb  = cachedParams.glueThresh->load(std::memory_order_relaxed);
@@ -1183,10 +1397,10 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
     dynParams.glueMakeupDb     = cachedParams.glueMakeup->load(std::memory_order_relaxed);
     dynParams.limiterCeilingDb = cachedParams.limiterCeiling->load(std::memory_order_relaxed);
     masterDynamics.setParameters(dynParams);
-    masterDynamics.process(buffer);
+    masterDynamics.process(mainBus);
 
-    peakLeft.store(buffer.getMagnitude(0, 0, numSamples), std::memory_order_relaxed);
-    peakRight.store(buffer.getMagnitude(1, 0, numSamples), std::memory_order_relaxed);
+    peakLeft.store(mainBus.getMagnitude(0, 0, numSamples), std::memory_order_relaxed);
+    peakRight.store(mainBus.getMagnitude(1, 0, numSamples), std::memory_order_relaxed);
     gainReductionDb.store(masterDynamics.getLastGainReductionDb(), std::memory_order_relaxed);
 }
 
@@ -1403,6 +1617,7 @@ void HyperION16AudioProcessor::setStateInformation(const void* data, int sizeInB
                     if (pid.isNotEmpty())   part.patchId   = pid;
                     if (pname.isNotEmpty()) part.patchName = pname;
                     if (pbank.isNotEmpty()) part.patchBank = pbank;
+                    syncPartParamValuesFromTree(i, part.patchState);
                 }
             }
             tree.removeChild(multiTree, nullptr);

@@ -125,6 +125,73 @@ public:
         std::atomic<float>* limiterCeiling = nullptr;
     };
 
+    // Lock-free per-part voice parameter snapshot (enables simultaneous 16-part rendering)
+    struct PartParamValues {
+        struct ModSlotVals {
+            std::atomic<float> src { 0.0f };
+            std::atomic<float> dst { 0.0f };
+            std::atomic<float> amt { 0.0f };
+        };
+
+        std::atomic<float> osc1Bank      { 0.0f };
+        std::atomic<float> osc1Wave      { 0.0f };
+        std::atomic<float> wavePos       { 0.25f };
+        std::atomic<float> unisonVoices  { 3.0f };
+        std::atomic<float> unisonDetune  { 0.26f };
+        std::atomic<float> unisonSpread  { 0.85f };
+        std::atomic<float> unisonMix     { 0.75f };
+
+        std::atomic<float> osc2Wave      { 0.0f };
+        std::atomic<float> osc2Mix       { 0.35f };
+        std::atomic<float> osc2Semi      { -12.0f };
+        std::atomic<float> osc2Fine      { 14.0f };
+        std::atomic<float> osc3Wave      { 2.0f };
+        std::atomic<float> osc3Mix       { 0.20f };
+        std::atomic<float> osc3Semi      { 7.0f };
+        std::atomic<float> osc3Fine      { -8.0f };
+
+        std::atomic<float> subMix        { 0.25f };
+        std::atomic<float> subShape      { 0.0f };
+        std::atomic<float> noiseLevel    { 0.05f };
+        std::atomic<float> noiseColor    { 0.55f };
+
+        std::atomic<float> filter1Model  { 0.0f };
+        std::atomic<float> filterRouting { 0.0f };
+        std::atomic<float> filter1Cutoff { 3200.0f };
+        std::atomic<float> filter1Res    { 0.22f };
+        std::atomic<float> filter1EnvAmt { 0.35f };
+        std::atomic<float> filter1Drive  { 0.20f };
+        std::atomic<float> semMorph      { 0.0f };
+        std::atomic<float> keyTrack      { 0.50f };
+
+        std::atomic<float> filter2Mode   { 0.0f };
+        std::atomic<float> filter2Cutoff { 14000.0f };
+        std::atomic<float> filter2Res    { 0.12f };
+        std::atomic<float> f2EnvAmt      { 0.15f };
+        std::atomic<float> f2Spread      { 0.30f };
+
+        std::atomic<float> vintageDrift  { 0.30f };
+        std::atomic<float> voiceSpread   { 0.45f };
+
+        std::atomic<float> env1A { 0.008f }, env1D { 0.320f }, env1S { 0.78f }, env1R { 0.400f };
+        std::atomic<float> env2A { 0.012f }, env2D { 0.450f }, env2S { 0.35f }, env2R { 0.420f };
+        std::atomic<float> env3A { 0.160f }, env3D { 0.600f }, env3S { 0.50f }, env3R { 0.500f };
+
+        std::atomic<float> lfo1Wave { 1.0f }, lfo1Sync { 0.0f }, lfo1Rate { 1.80f }, lfo1Div { 7.0f }, lfo1Retrig { 1.0f };
+        std::atomic<float> lfo2Wave { 0.0f }, lfo2Sync { 1.0f }, lfo2Rate { 0.50f }, lfo2Div { 4.0f }, lfo2Retrig { 0.0f };
+        std::atomic<float> lfo3Wave { 6.0f }, lfo3Sync { 0.0f }, lfo3Rate { 0.35f }, lfo3Div { 2.0f }, lfo3Retrig { 0.0f };
+
+        std::atomic<float> xmodOsc3Pitch { 0.0f };
+        std::atomic<float> xmodOsc3Wave  { 0.0f };
+        std::atomic<float> xmodOsc3Filt  { 0.0f };
+        std::atomic<float> xmodEnv2Pitch { 0.0f };
+
+        std::atomic<float> animate1 { 0.0f };
+        std::atomic<float> animate2 { 0.0f };
+
+        std::array<ModSlotVals, Redtails::Synth::ModMatrixEngine::kNumSlots> modSlots {};
+    };
+
     HyperION16AudioProcessor();
     ~HyperION16AudioProcessor() override = default;
 
@@ -214,14 +281,17 @@ public:
 private:
     void cacheParameterPointers();
     void syncActivePartFromProcessorState();
+    void syncPartParamValuesFromTree(int partIndex, const juce::ValueTree& stateTree);
+    void syncActivePartParamValuesFromLiveAPVTS(int activePartIdx) noexcept;
 
     ParamPointers cachedParams;
+    std::array<PartParamValues, Redtails::Synth::MultiTimbralEngine::kNumParts> partParamValues;
 
     Redtails::Synth::WavetableBank wavetableBank;
     Redtails::Synth::AnalogDriftEngine driftEngine;
     Redtails::Synth::PresetManager presetManager;
     Redtails::Synth::MultiTimbralEngine multiEngine;
-    juce::Synthesiser synth;
+    std::array<juce::Synthesiser, Redtails::Synth::MultiTimbralEngine::kNumParts> partSynths;
 
     SingleSuite::FX::PhaserEngine phaserEngine;
     SingleSuite::FX::ChorusEngine chorusEngine;

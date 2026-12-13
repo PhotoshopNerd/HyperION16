@@ -118,6 +118,17 @@ public:
                                 juce::AudioBuffer<float>& totalBuffer,
                                 int numSamples) noexcept
     {
+        std::array<int, kNumParts> counts {};
+        for (int p = 0; p < kNumParts; ++p)
+            counts[static_cast<size_t>(p)] = voicePool.countActiveForPart(p);
+        processFXAndSumToBuses(processor, totalBuffer, numSamples, counts);
+    }
+
+    void processFXAndSumToBuses(juce::AudioProcessor& processor,
+                                juce::AudioBuffer<float>& totalBuffer,
+                                int numSamples,
+                                const std::array<int, kNumParts>& activeVoiceCounts) noexcept
+    {
         globalReverbSendBuffer.clear(0, numSamples);
         const bool anySolo = isAnyPartSoloed();
         const int numOutBuses = processor.getBusCount(false);
@@ -125,7 +136,7 @@ public:
 
         for (int p = 0; p < kNumParts; ++p) {
             auto& part = parts[p];
-            const int activeVoices = voicePool.countActiveForPart(p);
+            const int activeVoices = activeVoiceCounts[static_cast<size_t>(p)];
             part.processPartFX(numSamples, activeVoices);
 
             // Resolve output bus (fallback to Main Out 1/2 if aux bus is disabled in DAW)
