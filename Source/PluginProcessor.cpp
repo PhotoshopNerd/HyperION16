@@ -1088,7 +1088,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
     };
 
     struct DefaultSlot { int src; int dst; float amt; };
-    static constexpr DefaultSlot kDefaultSlots[16] = {
+    static constexpr int kNumModSlots = Redtails::Synth::ModMatrixEngine::kNumSlots;
+    static constexpr DefaultSlot kDefaultSlots[kNumModSlots] = {
         { 11,  9,  0.42f },
         { 11,  5,  0.30f },
         { 12,  2,  0.55f },
@@ -1096,18 +1097,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
         {  4,  9,  0.00f },
         {  5,  2,  0.00f },
         {  8,  1,  0.00f },
-        {  9, 10,  0.00f },
-        {  0,  0,  0.00f },
-        {  0,  0,  0.00f },
-        {  0,  0,  0.00f },
-        {  0,  0,  0.00f },
-        {  0,  0,  0.00f },
-        {  0,  0,  0.00f },
-        {  0,  0,  0.00f },
-        {  0,  0,  0.00f }
+        {  9, 10,  0.00f }
+        // Remaining slots (M09-M32) zero-initialize to { 0, 0, 0.0f } (Off)
     };
 
-    for (int s = 0; s < 16; ++s) {
+    for (int s = 0; s < kNumModSlots; ++s) {
         const juce::String prefix = "mod" + juce::String(s + 1);
         const juce::String label  = "Mod " + juce::String(s + 1);
         params.push_back(std::make_unique<juce::AudioParameterChoice>(
