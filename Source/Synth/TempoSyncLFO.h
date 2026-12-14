@@ -32,6 +32,12 @@ enum class LFOSyncDivision : int {
     Div1_32 = 13 // 1/32 (0.125 beat)
 };
 
+enum class LFOMode : int {
+    Poly = 0,
+    Mono = 1,
+    EnvOneShot = 2
+};
+
 class TempoSyncLFO {
 public:
     void prepare(double newSampleRate) noexcept {
@@ -40,12 +46,20 @@ public:
     }
 
     void triggerNoteOn(bool retrigger, double startPhase = 0.0) noexcept {
-        if (retrigger) {
+        if (retrigger || lfoMode == LFOMode::EnvOneShot) {
             phase = std::fmod(std::max(0.0, startPhase), 1.0);
+            oneShotFinished = false;
             prevSH = currentSH;
             currentSH = nextRandomBipolar();
             fadeGain = (fadeTimeSec <= 0.001f) ? 1.0f : 0.0f;
         }
+    }
+
+    void setExtendedParameters(LFOMode mode, float contourAmt, float keyFollowAmt, int midiNote = 60) noexcept {
+        lfoMode = mode;
+        contour = std::clamp(contourAmt, -1.0f, 1.0f);
+        keyFollow = std::clamp(keyFollowAmt, 0.0f, 1.0f);
+        currentMidiNote = std::clamp(midiNote, 0, 127);
     }
 
     void setParameters(LFOWaveform wave,
@@ -71,20 +85,34 @@ public:
             baseHz = beatsPerSec / kBeatsPerCycle[divIdx];
         }
 
-        const double modMult = std::pow(2.0, std::clamp(static_cast<double>(rateModOctaves), -4.0, 4.0));
+        const double keyOctaves = (keyFollow > 0.001f)
+            ? (static_cast<double>(currentMidiNote - 60) / 12.0) * static_cast<double>(keyFollow)
+            : 0.0;
+        const double totalModOct = std::clamp(static_cast<double>(rateModOctaves) + keyOctaves, -4.0, 4.0);
+        const double modMult = (std::abs(totalModOct) > 1.0e-6) ? std::pow(2.0, totalModOct) : 1.0;
         effectiveHz = std::clamp(baseHz * modMult, 0.01, 80.0);
     }
 
     // Advances LFO by `numSamples` (control-rate block) and returns bipolar value [-1.0 .. +1.0]
     inline float advanceBlock(int numSamples) noexcept {
         const double dt = static_cast<double>(std::max(1, numSamples)) * invSampleRate;
+        if (lfoMode == LFOMode::EnvOneShot && oneShotFinished) {
+            currentOutput = evaluateWaveform(1.0) * fadeGain;
+            return currentOutput;
+        }
+
         const double prevPhase = phase;
         phase += effectiveHz * dt;
 
         if (phase >= 1.0) {
-            phase -= std::floor(phase);
-            prevSH = currentSH;
-            currentSH = nextRandomBipolar();
+            if (lfoMode == LFOMode::EnvOneShot) {
+                phase = 1.0;
+                oneShotFinished = true;
+            } else {
+                phase -= std::floor(phase);
+                prevSH = currentSH;
+                currentSH = nextRandomBipolar();
+            }
         } else if (prevPhase < 0.5 && phase >= 0.5 && waveform == LFOWaveform::SampleAndHold) {
             // Half-cycle refresh keeps S&H snappy
             prevSH = currentSH;
@@ -108,6 +136,11 @@ public:
 private:
     float evaluateWaveform(double p) const noexcept {
         constexpr double kTwoPi = 6.28318530717958647692;
+        // Apply TI2-style contour phase warping (-1..+1)
+        if (std::abs(contour) > 0.001f && waveform != LFOWaveform::SampleAndHold) {
+            const double expVal = std::pow(2.0, static_cast<double>(-contour) * 1.6);
+            p = std::pow(std::clamp(p, 0.0, 1.0), expVal);
+        }
         switch (waveform) {
             case LFOWaveform::Sine:
                 return static_cast<float>(std::sin(kTwoPi * p));
@@ -148,6 +181,11 @@ private:
     double effectiveHz = 1.0;
 
     LFOWaveform waveform = LFOWaveform::Triangle;
+    LFOMode lfoMode = LFOMode::Poly;
+    float contour = 0.0f;
+    float keyFollow = 0.0f;
+    int currentMidiNote = 60;
+    bool oneShotFinished = false;
     float fadeTimeSec = 0.0f;
     float fadeGain = 1.0f;
 

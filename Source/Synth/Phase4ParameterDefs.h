@@ -5,9 +5,9 @@ namespace Redtails::Synth::ParamIDs {
 
 // --- Oscillator 3 & TI2 Oscillator Parity ---
 inline constexpr const char* osc3Mode            = "osc3_mode";            // Off, Slave, Saw, Pulse, Tri, Sine
-inline constexpr const char* osc3Semi            = "osc3_semi";
-inline constexpr const char* osc3Detune          = "osc3_detune";
-inline constexpr const char* osc3Level           = "osc3_level";
+inline constexpr const char* osc3Semi            = "osc3Semi";           // Canonical core ID
+inline constexpr const char* osc3Detune          = "osc3Fine";           // Canonical core ID
+inline constexpr const char* osc3Level           = "osc3Mix";            // Canonical core ID
 
 inline constexpr const char* oscBalance          = "osc_balance";          // -1.0 (Osc1) .. +1.0 (Osc2)
 inline constexpr const char* oscFmMode           = "osc_fm_mode";          // Pos-Tri, Wave, Noise, In L/R
@@ -29,11 +29,11 @@ inline constexpr const char* ampSustainSlope     = "amp_sustain_slope";    // -1
 inline constexpr const char* fltSustainSlope     = "flt_sustain_slope";
 inline constexpr const char* lfo1Mode            = "lfo1_mode";            // Poly, Mono, Env (One-Shot)
 inline constexpr const char* lfo1Contour         = "lfo1_contour";         // Waveshaping contour
-inline constexpr const char* lfo1Sync            = "lfo1_sync";            // Free vs Clock Sync
+inline constexpr const char* lfo1Sync            = "lfo1Sync";             // Canonical core ID
 inline constexpr const char* lfo1Keyfollow       = "lfo1_keyfollow";
 inline constexpr const char* lfo2Mode            = "lfo2_mode";
 inline constexpr const char* lfo2Contour         = "lfo2_contour";
-inline constexpr const char* lfo2Sync            = "lfo2_sync";
+inline constexpr const char* lfo2Sync            = "lfo2Sync";             // Canonical core ID
 inline constexpr const char* lfo2Keyfollow       = "lfo2_keyfollow";
 
 // --- Analog Cascade Filter & Digital Lo-Fi Saturation ---
@@ -63,9 +63,7 @@ inline void addPhase4Parameters(juce::AudioProcessorValueTreeState::ParameterLay
     // Osc 3 & TI2 Osc Parity
     layout.add(std::make_unique<APC>(osc3Mode, "Osc 3 Mode",
         juce::StringArray{ "Off", "Slave", "Saw", "Pulse", "Triangle", "Sine" }, 0));
-    layout.add(std::make_unique<API>(osc3Semi,       "Osc 3 Semi",       -24, 24, 0));
-    layout.add(std::make_unique<APF>(osc3Detune,     "Osc 3 Detune",     NR(-50.0f, 50.0f, 0.1f), 0.0f));
-    layout.add(std::make_unique<APF>(osc3Level,      "Osc 3 Level",      NR(0.0f, 1.0f, 0.001f), 0.0f));
+    // osc3Semi, osc3Fine (osc3Detune), and osc3Mix (osc3Level) are registered in core layout
 
     layout.add(std::make_unique<APF>(oscBalance,     "Osc 1/2 Balance",  NR(-1.0f, 1.0f, 0.001f), 0.0f));
     layout.add(std::make_unique<APC>(oscFmMode,      "FM Mode",
@@ -90,12 +88,12 @@ inline void addPhase4Parameters(juce::AudioProcessorValueTreeState::ParameterLay
     const juce::StringArray lfoModes { "Poly", "Mono", "Env (One-Shot)" };
     layout.add(std::make_unique<APC>(lfo1Mode,      "LFO 1 Mode",      lfoModes, 0));
     layout.add(std::make_unique<APF>(lfo1Contour,   "LFO 1 Contour",   NR(-1.0f, 1.0f, 0.001f), 0.0f));
-    layout.add(std::make_unique<APB>(lfo1Sync,      "LFO 1 Sync",      false));
+    // lfo1Sync is registered in core layout
     layout.add(std::make_unique<APF>(lfo1Keyfollow, "LFO 1 Keyfollow", NR(0.0f, 1.0f, 0.001f), 0.0f));
 
     layout.add(std::make_unique<APC>(lfo2Mode,      "LFO 2 Mode",      lfoModes, 0));
     layout.add(std::make_unique<APF>(lfo2Contour,   "LFO 2 Contour",   NR(-1.0f, 1.0f, 0.001f), 0.0f));
-    layout.add(std::make_unique<APB>(lfo2Sync,      "LFO 2 Sync",      false));
+    // lfo2Sync is registered in core layout
     layout.add(std::make_unique<APF>(lfo2Keyfollow, "LFO 2 Keyfollow", NR(0.0f, 1.0f, 0.001f), 0.0f));
 
     // Analog Cascade & Lo-Fi Saturation

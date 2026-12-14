@@ -109,9 +109,40 @@ public:
         std::atomic<float>* chorusRate  = nullptr;
         std::atomic<float>* chorusDepth = nullptr;
 
-        std::atomic<float>* delayMix      = nullptr;
-        std::atomic<float>* delayTime     = nullptr;
-        std::atomic<float>* delayFeedback = nullptr;
+        std::atomic<float>* delayMix           = nullptr;
+        std::atomic<float>* delayTime          = nullptr;
+        std::atomic<float>* delayFeedback      = nullptr;
+        std::atomic<float>* delayTapeMode      = nullptr;
+        std::atomic<float>* delayFeedback200   = nullptr;
+        std::atomic<float>* knobQuantizeMode   = nullptr;
+
+        // Phase 4 TI2 Parity Cached Pointers
+        std::atomic<float>* osc3Mode           = nullptr;
+        std::atomic<float>* oscBalance         = nullptr;
+        std::atomic<float>* oscFmMode          = nullptr;
+        std::atomic<float>* oscFmAmount        = nullptr;
+        std::atomic<float>* oscPhaseInit       = nullptr;
+        std::atomic<float>* oscPunch           = nullptr;
+        std::atomic<float>* wtInterpolation    = nullptr;
+        std::atomic<float>* wtFormantShift     = nullptr;
+        std::atomic<float>* hypersawEnable     = nullptr;
+        std::atomic<float>* hypersawDensity    = nullptr;
+        std::atomic<float>* hypersawDetune     = nullptr;
+        std::atomic<float>* hypersawSubMix     = nullptr;
+        std::atomic<float>* hypersawSync       = nullptr;
+        std::atomic<float>* ampSustainSlope    = nullptr;
+        std::atomic<float>* fltSustainSlope    = nullptr;
+        std::atomic<float>* lfo1Mode           = nullptr;
+        std::atomic<float>* lfo1Contour        = nullptr;
+        std::atomic<float>* lfo1Keyfollow      = nullptr;
+        std::atomic<float>* lfo2Mode           = nullptr;
+        std::atomic<float>* lfo2Contour        = nullptr;
+        std::atomic<float>* lfo2Keyfollow      = nullptr;
+        std::atomic<float>* fltKeyBaseNote     = nullptr;
+        std::atomic<float>* fltCascadeMode     = nullptr;
+        std::atomic<float>* fltCascadeOverload = nullptr;
+        std::atomic<float>* satLoFiMode        = nullptr;
+        std::atomic<float>* satLoFiAmount      = nullptr;
 
         std::atomic<float>* reverbMix   = nullptr;
         std::atomic<float>* reverbDecay = nullptr;
@@ -190,6 +221,34 @@ public:
         std::atomic<float> animate2 { 0.0f };
 
         std::array<ModSlotVals, Redtails::Synth::ModMatrixEngine::kNumSlots> modSlots {};
+
+        // Phase 4 TI2 Parity Parameters
+        std::atomic<float> osc3Mode           { 0.0f };
+        std::atomic<float> oscBalance         { 0.0f };
+        std::atomic<float> oscFmMode          { 0.0f };
+        std::atomic<float> oscFmAmount        { 0.0f };
+        std::atomic<float> oscPhaseInit       { 0.0f };
+        std::atomic<float> oscPunch           { 0.0f };
+        std::atomic<float> wtInterpolation    { 1.0f };
+        std::atomic<float> wtFormantShift     { 0.0f };
+        std::atomic<float> hypersawEnable     { 0.0f };
+        std::atomic<float> hypersawDensity    { 5.0f };
+        std::atomic<float> hypersawDetune     { 0.35f };
+        std::atomic<float> hypersawSubMix     { 0.0f };
+        std::atomic<float> hypersawSync       { 0.0f };
+        std::atomic<float> ampSustainSlope    { 0.0f };
+        std::atomic<float> fltSustainSlope    { 0.0f };
+        std::atomic<float> lfo1Mode           { 0.0f };
+        std::atomic<float> lfo1Contour        { 0.0f };
+        std::atomic<float> lfo1Keyfollow      { 0.0f };
+        std::atomic<float> lfo2Mode           { 0.0f };
+        std::atomic<float> lfo2Contour        { 0.0f };
+        std::atomic<float> lfo2Keyfollow      { 0.0f };
+        std::atomic<float> fltKeyBaseNote     { 60.0f };
+        std::atomic<float> fltCascadeMode     { 0.0f };
+        std::atomic<float> fltCascadeOverload { 0.0f };
+        std::atomic<float> satLoFiMode        { 0.0f };
+        std::atomic<float> satLoFiAmount      { 0.0f };
     };
 
     HyperION16AudioProcessor();

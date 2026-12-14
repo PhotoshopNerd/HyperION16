@@ -49,6 +49,33 @@ public:
         morphPos = std::clamp(normalizedPos, 0.0f, 1.0f);
     }
 
+    // Phase 4 TI2 Oscillator & HyperSaw extended controls
+    void setExtendedOptions(bool steppedInterp,
+                            float formantShiftAmt,
+                            float punchAmt,
+                            bool lockPhaseOnNoteOn,
+                            float hsSubMixAmt = 0.0f,
+                            bool hsSyncEnable = false) noexcept
+    {
+        wtStepped     = steppedInterp;
+        formantShift  = std::clamp(formantShiftAmt, -1.0f, 1.0f);
+        punchAmount   = std::clamp(punchAmt, 0.0f, 1.0f);
+        phaseLocked   = lockPhaseOnNoteOn;
+        hsSubMix      = std::clamp(hsSubMixAmt, 0.0f, 1.0f);
+        hsSync        = hsSyncEnable;
+    }
+
+    void triggerNoteOn(double basePhase = 0.0) noexcept {
+        if (phaseLocked)
+            resetPhases(basePhase);
+        else
+            randomizePhases();
+        subPhase = 0.0;
+        punchEnv = 1.0f;
+        // ~18 ms exponential transient snap for TI2 Osc Punch
+        punchDecayCoef = static_cast<float>(std::exp(-1.0 / std::max(1.0, 0.018 * sampleRate)));
+    }
+
     // Default mixAmount = 0.75f preserves 3-arg backwards compatibility (classic JP-8000 sweet spot)
     void setUnison(int numVoices, float detuneAmount, float stereoSpread, float mixAmount = 0.75f) noexcept {
         const int clampedVoices   = std::clamp(numVoices, 1, kMaxUnisonVoices);
@@ -93,16 +120,33 @@ public:
         const float scaledFrame = effMorph * static_cast<float>(std::max(0, numFrames - 1));
         const int frameA = std::clamp(static_cast<int>(scaledFrame), 0, numFrames - 1);
         const int frameB = std::min(frameA + 1, numFrames - 1);
-        const float frameFrac = scaledFrame - static_cast<float>(frameA);
-        const bool morphFrames = (frameFrac > 1.0e-5f);
+        const float frameFrac = wtStepped ? 0.0f : (scaledFrame - static_cast<float>(frameA));
+        const bool morphFrames = (!wtStepped && frameFrac > 1.0e-5f);
 
         const auto& fA = table.frames[static_cast<size_t>(frameA)];
         const auto& fB = table.frames[static_cast<size_t>(frameB)];
 
         const double basePhaseInc = std::min(0.48, effFreqHz * invSampleRate);
+        const bool applyFormant = (std::abs(formantShift) > 0.001f);
+        const double formantMult = applyFormant ? std::pow(2.0, static_cast<double>(formantShift) * 1.5) : 1.0;
+
+        auto readWithFormant = [&](double ph, double pInc) noexcept -> float {
+            if (!applyFormant)
+                return readBandLimitedSample(fA, fB, frameFrac, morphFrames, pInc, ph);
+            const double warped = std::fmod(ph * formantMult, 1.0);
+            const float win = 0.5f - 0.5f * std::cos(6.2831853f * static_cast<float>(ph));
+            const float raw = readBandLimitedSample(fA, fB, frameFrac, morphFrames, std::min(0.48, pInc * formantMult), warped);
+            return raw * (0.35f + 0.65f * win);
+        };
+
+        float punchGain = 1.0f;
+        if (punchAmount > 0.001f && punchEnv > 1.0e-4f) {
+            punchGain = 1.0f + punchAmount * 0.65f * punchEnv;
+            punchEnv *= punchDecayCoef;
+        }
 
         if (unisonVoices <= 1) {
-            const float sample = readBandLimitedSample(fA, fB, frameFrac, morphFrames, basePhaseInc, phases[0]);
+            const float sample = readWithFormant(phases[0], basePhaseInc) * punchGain;
             phases[0] += basePhaseInc;
             if (phases[0] >= 1.0) phases[0] -= 1.0;
 
@@ -113,26 +157,43 @@ public:
 
         float sumL = 0.0f;
         float sumR = 0.0f;
+        bool masterWrapped = false;
 
         for (int v = 0; v < unisonVoices; ++v) {
             const auto uv = static_cast<size_t>(v);
             const double phaseInc = std::min(0.48, basePhaseInc * detuneMults[uv]);
 
             // Per-voice mip selection guarantees zero aliasing even at +273 cents (9-voice HyperSaw max)
-            const float s = readBandLimitedSample(fA, fB, frameFrac, morphFrames, phaseInc, phases[uv]);
+            const float s = readWithFormant(phases[uv], phaseInc);
             phases[uv] += phaseInc;
-            if (phases[uv] >= 1.0) phases[uv] -= 1.0;
+            if (phases[uv] >= 1.0) {
+                phases[uv] -= 1.0;
+                if (v == 0) masterWrapped = true;
+            }
+            if (hsSync && masterWrapped && v > 0) {
+                phases[uv] = phases[0];
+            }
 
             sumL += s * voiceGainL[uv];
             sumR += s * voiceGainR[uv];
         }
 
-        outL = sumL * unisonOutScale;
-        outR = sumR * unisonOutScale;
+        outL = sumL * unisonOutScale * punchGain;
+        outR = sumR * unisonOutScale * punchGain;
 
         // Adam Szabo Section 3.3: Pitch-tracked high-pass filter at fundamental f0
         hpf.setCutoff(effFreqHz, sampleRate);
         hpf.processStereo(outL, outR);
+
+        // HyperSaw dedicated sub-oscillator (1 octave down, blended post-HPF)
+        if (hsSubMix > 0.001f) {
+            subPhase += basePhaseInc * 0.5;
+            if (subPhase >= 1.0) subPhase -= 1.0;
+            const float subVal = (subPhase < 0.5) ? 0.85f : -0.85f;
+            const float subAmt = hsSubMix * 0.55f * punchGain;
+            outL += subVal * subAmt;
+            outR += subVal * subAmt;
+        }
     }
 
 private:
@@ -220,6 +281,16 @@ private:
     double invSampleRate = 1.0 / 48000.0;
     double baseFreqHz = 440.0;
     float morphPos = 0.0f;
+
+    bool wtStepped = false;
+    float formantShift = 0.0f;
+    float punchAmount = 0.0f;
+    float punchEnv = 0.0f;
+    float punchDecayCoef = 0.998f;
+    bool phaseLocked = false;
+    float hsSubMix = 0.0f;
+    bool hsSync = false;
+    double subPhase = 0.0;
 
     int unisonVoices = 1;
     float unisonDetune = 0.25f;

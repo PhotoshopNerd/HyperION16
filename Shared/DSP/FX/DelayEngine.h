@@ -17,6 +17,8 @@ public:
         float lowCutHz = 100.0f;     // 20 - 1000 Hz
         float highCutHz = 9000.0f;   // 1000 - 18000 Hz
         bool sustainHold = false;
+        int tapeMode = 0;            // 0=Classic, 1=Tape Clocked, 2=Tape Free, 3=Tape Doppler
+        bool feedback200 = false;    // Allows up to 2.0x feedback with soft-clip saturation
     };
 
     struct Telemetry {
@@ -60,7 +62,8 @@ public:
 
     void setParameters(const Parameters& newParams) {
         params = newParams;
-        const float targetFb = params.sustainHold ? 0.96f : params.feedback;
+        const float maxFb = params.feedback200 ? 2.0f : 0.96f;
+        const float targetFb = params.sustainHold ? 0.96f : std::clamp(params.feedback, 0.0f, maxFb);
         const float delaySamp = params.timeMs * 0.001f * static_cast<float>(currentSampleRate);
 
         tapL.setTarget(delaySamp);
@@ -102,16 +105,23 @@ public:
 
             const float fb = smoothFeedback.getNextValue();
 
-            const float readL = lpL.process(hpL.process(tapL.read(delayL)));
-            const float readR = lpR.process(hpR.process(tapR.read(delayR)));
+            float readL = lpL.process(hpL.process(tapL.read(delayL)));
+            float readR = lpR.process(hpR.process(tapR.read(delayR)));
+
+            // Tape saturation character when Tape Mode is active (1=Clocked, 2=Free, 3=Doppler)
+            const float tapeDrive = (params.tapeMode > 0) ? (1.15f + 0.12f * static_cast<float>(params.tapeMode)) : 1.0f;
+            if (params.tapeMode > 0) {
+                readL = fastTanh(readL * tapeDrive);
+                readR = fastTanh(readR * tapeDrive);
+            }
 
             if (params.pingPong) {
                 const float monoIn = 0.5f * (dryL + dryR);
-                delayL.push(fastTanh(monoIn + readR * fb));
-                delayR.push(fastTanh(readL * fb));
+                delayL.push(fastTanh((monoIn + readR * fb) * tapeDrive));
+                delayR.push(fastTanh((readL * fb) * tapeDrive));
             } else {
-                delayL.push(fastTanh(dryL + readL * fb));
-                delayR.push(fastTanh(dryR + readR * fb));
+                delayL.push(fastTanh((dryL + readL * fb) * tapeDrive));
+                delayR.push(fastTanh((dryR + readR * fb) * tapeDrive));
             }
 
             if (mixSmoothing) {
@@ -120,10 +130,12 @@ public:
                 wetGain = std::sin(mix * juce::MathConstants<float>::halfPi) * wetBoost;
             }
 
-            chL[i] = dryL * dryGain + readL * wetGain;
-            chR[i] = dryR * dryGain + readR * wetGain;
+            const float outL = dryL * dryGain + readL * wetGain;
+            const float outR = dryR * dryGain + readR * wetGain;
+            chL[i] = outL;
+            chR[i] = outR;
 
-            out.blockPeak = std::max(out.blockPeak, std::max(std::abs(dryL), std::abs(dryR)));
+            out.blockPeak = std::max(out.blockPeak, std::max(std::abs(outL), std::abs(outR)));
         }
 
         return out;

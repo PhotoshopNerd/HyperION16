@@ -51,18 +51,39 @@ public:
             lfo2.prepare(sr);
             lfo3.prepare(sr);
         } else {
-            osc1.randomizePhases();
-            osc2.resetPhases(0.0);
-            osc3.resetPhases(0.0);
             filter1Ladder.reset();
             filter1SEM.reset();
             filter2Ladder.reset();
             filter2SVF.reset();
         }
 
+        const bool lockPhase = (params.oscPhaseInit.load(std::memory_order_relaxed) > 0.5f);
+        osc1.setExtendedOptions(
+            params.wtInterpolation.load(std::memory_order_relaxed) < 0.5f,
+            params.wtFormantShift.load(std::memory_order_relaxed),
+            params.oscPunch.load(std::memory_order_relaxed),
+            lockPhase,
+            params.hypersawSubMix.load(std::memory_order_relaxed),
+            params.hypersawSync.load(std::memory_order_relaxed) > 0.5f);
+        osc1.triggerNoteOn(0.0);
+        if (lockPhase) {
+            osc2.resetPhases(0.0);
+            osc3.resetPhases(0.0);
+        } else {
+            osc2.randomizePhases();
+            osc3.randomizePhases();
+        }
+
         subPhase = 0.0;
+        osc3BuiltinPhase = 0.0;
         lastOsc3Mono = 0.0f;
+        lastOsc2Mono = 0.0f;
         noiseFilterState = 0.0f;
+        lofiHoldL = lofiHoldR = 0.0f;
+        lofiRateCounter = 0;
+        lofiFilterL = lofiFilterR = 0.0f;
+        cascadeStateL.fill(0.0f);
+        cascadeStateR.fill(0.0f);
 
         const float vintageAmt = params.vintageDrift.load(std::memory_order_relaxed);
         const float spreadAmt  = params.voiceSpread.load(std::memory_order_relaxed);
@@ -111,12 +132,38 @@ public:
         const int wave3Idx = static_cast<int>(params.osc3Wave.load(std::memory_order_relaxed));
         const float wavePosBase = params.wavePos.load(std::memory_order_relaxed);
 
+        const bool hsEnabled = (params.hypersawEnable.load(std::memory_order_relaxed) > 0.5f);
         const int unisonIdx = static_cast<int>(params.unisonVoices.load(std::memory_order_relaxed));
         static constexpr int kUnisonCounts[5] = { 1, 3, 5, 7, 9 };
-        const int unisonCount = kUnisonCounts[std::clamp(unisonIdx, 0, 4)];
-        const float unisonDetuneBase = params.unisonDetune.load(std::memory_order_relaxed);
+        const int unisonCount = hsEnabled
+            ? std::clamp(static_cast<int>(std::lround(params.hypersawDensity.load(std::memory_order_relaxed))), 1, 9)
+            : kUnisonCounts[std::clamp(unisonIdx, 0, 4)];
+        const float unisonDetuneBase = hsEnabled
+            ? params.hypersawDetune.load(std::memory_order_relaxed)
+            : params.unisonDetune.load(std::memory_order_relaxed);
         const float unisonSpreadBase = params.unisonSpread.load(std::memory_order_relaxed);
         const float unisonMixBase    = params.unisonMix.load(std::memory_order_relaxed);
+
+        // Phase 4 TI2 Parity Voice Parameters
+        const int   osc3ModeVal     = static_cast<int>(params.osc3Mode.load(std::memory_order_relaxed));
+        const float oscBalanceVal   = std::clamp(params.oscBalance.load(std::memory_order_relaxed), -1.0f, 1.0f);
+        const float osc1BalGain     = std::clamp(1.0f - std::max(0.0f, oscBalanceVal), 0.0f, 1.0f);
+        const float osc2BalGain     = std::clamp(1.0f + std::min(0.0f, oscBalanceVal), 0.0f, 1.0f);
+        const int   oscFmModeVal    = static_cast<int>(params.oscFmMode.load(std::memory_order_relaxed));
+        const float oscFmAmtVal     = params.oscFmAmount.load(std::memory_order_relaxed);
+        const bool  wtSteppedVal    = (params.wtInterpolation.load(std::memory_order_relaxed) < 0.5f);
+        const float wtFormantVal    = params.wtFormantShift.load(std::memory_order_relaxed);
+        const float oscPunchVal     = params.oscPunch.load(std::memory_order_relaxed);
+        const bool  oscPhaseLockVal = (params.oscPhaseInit.load(std::memory_order_relaxed) > 0.5f);
+        const float hsSubMixVal     = hsEnabled ? params.hypersawSubMix.load(std::memory_order_relaxed) : 0.0f;
+        const bool  hsSyncVal       = hsEnabled && (params.hypersawSync.load(std::memory_order_relaxed) > 0.5f);
+        const double fltKeyBase     = static_cast<double>(std::clamp(params.fltKeyBaseNote.load(std::memory_order_relaxed), 0.0f, 127.0f));
+        const int   fltCascadePoles = std::clamp(static_cast<int>(params.fltCascadeMode.load(std::memory_order_relaxed)), 0, 4);
+        const float fltCascadeDrive = params.fltCascadeOverload.load(std::memory_order_relaxed);
+        const int   satLoFiModeVal  = static_cast<int>(params.satLoFiMode.load(std::memory_order_relaxed));
+        const float satLoFiAmtVal   = params.satLoFiAmount.load(std::memory_order_relaxed);
+
+        osc1.setExtendedOptions(wtSteppedVal, wtFormantVal, oscPunchVal, oscPhaseLockVal, hsSubMixVal, hsSyncVal);
 
         const float osc2MixBase  = params.osc2Mix.load(std::memory_order_relaxed);
         const float osc2SemiBase = params.osc2Semi.load(std::memory_order_relaxed);
@@ -184,12 +231,22 @@ public:
         const float aftertouch = processor.getAftertouchValue();
         const float keyTrackBipolar = std::clamp(static_cast<float>(baseMidiNote - 60) / 48.0f, -1.0f, 1.0f);
 
+        lfo1.setExtendedParameters(
+            static_cast<Redtails::Synth::LFOMode>(static_cast<int>(params.lfo1Mode.load(std::memory_order_relaxed))),
+            params.lfo1Contour.load(std::memory_order_relaxed),
+            params.lfo1Keyfollow.load(std::memory_order_relaxed),
+            baseMidiNote);
         lfo1.setParameters(
             static_cast<Redtails::Synth::LFOWaveform>(static_cast<int>(params.lfo1Wave.load(std::memory_order_relaxed))),
             params.lfo1Sync.load(std::memory_order_relaxed) > 0.5f,
             params.lfo1Rate.load(std::memory_order_relaxed),
             static_cast<Redtails::Synth::LFOSyncDivision>(static_cast<int>(params.lfo1Div.load(std::memory_order_relaxed))),
             hostBpm, 0.0f, cachedLfo1RateMod);
+        lfo2.setExtendedParameters(
+            static_cast<Redtails::Synth::LFOMode>(static_cast<int>(params.lfo2Mode.load(std::memory_order_relaxed))),
+            params.lfo2Contour.load(std::memory_order_relaxed),
+            params.lfo2Keyfollow.load(std::memory_order_relaxed),
+            baseMidiNote);
         lfo2.setParameters(
             static_cast<Redtails::Synth::LFOWaveform>(static_cast<int>(params.lfo2Wave.load(std::memory_order_relaxed))),
             params.lfo2Sync.load(std::memory_order_relaxed) > 0.5f,
@@ -208,7 +265,7 @@ public:
         const float lfo3Val = lfo3.advanceBlock(numSamples);
 
         const double baseNote = static_cast<double>(baseMidiNote) + pitchWheelSemis + offsets.pitchSemis;
-        const float keyTrackRatio = static_cast<float>(std::pow(2.0, (baseNote - 60.0) * static_cast<double>(keyTrackAmt) / 12.0));
+        const float keyTrackRatio = static_cast<float>(std::pow(2.0, (baseNote - fltKeyBase) * static_cast<double>(keyTrackAmt) / 12.0));
         const float f2StereoSpreadMult = std::pow(2.0f, ((voiceIndex % 2 == 0) ? -f2Spread : f2Spread) * 0.75f);
         const float f1BaseScaled = f1CutoffBase * offsets.cutoffMult * keyTrackRatio;
         const float f2BaseScaled = f2CutoffBase * offsets.cutoffMult * keyTrackRatio * f2StereoSpreadMult;
@@ -277,8 +334,11 @@ public:
 
                 const double freq1 = 440.0 * std::pow(2.0, (baseNote + osc1ModSemis - 69.0) / 12.0);
                 const double freq2 = 440.0 * std::pow(2.0, (baseNote + static_cast<double>(osc2SemiBase + osc2FineBase * 0.01f) + osc2ModSemis - 69.0) / 12.0);
-                const double freq3 = 440.0 * std::pow(2.0, (baseNote + static_cast<double>(osc3SemiBase + osc3FineBase * 0.01f) + osc3ModSemis - 69.0) / 12.0);
+                const double freq3 = (osc3ModeVal == 1)
+                    ? freq1
+                    : 440.0 * std::pow(2.0, (baseNote + static_cast<double>(osc3SemiBase + osc3FineBase * 0.01f) + osc3ModSemis - 69.0) / 12.0);
                 cachedSubInc = (freq1 * 0.5) * invSrSafe;
+                cachedOsc3Inc = std::min(0.48, freq3 * invSrSafe);
 
                 const float effWavePos = std::clamp(wavePosBase + getMod(Redtails::Synth::ModDest::Osc1WavePos), 0.0f, 1.0f);
                 const float effDetune  = std::clamp(unisonDetuneBase + getMod(Redtails::Synth::ModDest::UnisonDetune), 0.0f, 1.0f);
@@ -336,15 +396,49 @@ public:
             float s3L = 0.0f, s3R = 0.0f;
             const bool needOsc3 = (osc3Mix > 0.001f) || (xmod.osc3ToOsc1Pitch > 0.001f)
                                || (xmod.osc3ToWavePos > 0.001f) || hasAudioRateFilterFM;
-            if (needOsc3 && table3 != nullptr) {
-                osc3.processSample(*table3, s3L, s3R);
-                lastOsc3Mono = 0.5f * (s3L + s3R);
+            if (needOsc3) {
+                if (osc3ModeVal >= 2) {
+                    // Built-in TI2 Osc 3 analog waveforms: 2=Saw, 3=Pulse, 4=Triangle, 5=Sine
+                    float s3 = 0.0f;
+                    if (osc3ModeVal == 2)      s3 = static_cast<float>(2.0 * osc3BuiltinPhase - 1.0);
+                    else if (osc3ModeVal == 3) s3 = (osc3BuiltinPhase < 0.5) ? 0.9f : -0.9f;
+                    else if (osc3ModeVal == 4) s3 = static_cast<float>((osc3BuiltinPhase < 0.5) ? (4.0 * osc3BuiltinPhase - 1.0) : (3.0 - 4.0 * osc3BuiltinPhase));
+                    else                       s3 = static_cast<float>(std::sin(osc3BuiltinPhase * juce::MathConstants<double>::twoPi));
+                    osc3BuiltinPhase += cachedOsc3Inc;
+                    if (osc3BuiltinPhase >= 1.0) osc3BuiltinPhase -= 1.0;
+                    s3L = s3R = s3;
+                    lastOsc3Mono = s3;
+                } else if (table3 != nullptr) {
+                    osc3.processSample(*table3, s3L, s3R);
+                    lastOsc3Mono = 0.5f * (s3L + s3R);
+                } else {
+                    lastOsc3Mono = 0.0f;
+                }
             } else {
                 lastOsc3Mono = 0.0f;
             }
 
+            float noiseSample = 0.0f;
+            float rawNoise = 0.0f;
+            if (noiseLevel > 0.001f || (oscFmAmtVal > 0.001f && oscFmModeVal == 2)) {
+                noiseRng = noiseRng * 1664525u + 1013904223u;
+                const float white = (static_cast<float>(noiseRng & 0x00FFFFFFu) / static_cast<float>(0x00800000u)) - 1.0f;
+                noiseFilterState += noiseAlpha * (white - noiseFilterState);
+                rawNoise = noiseFilterState;
+                noiseSample = rawNoise * noiseLevel * 0.45f;
+            }
+
+            float fmModSignal = 0.0f;
+            if (oscFmAmtVal > 0.001f) {
+                if (oscFmModeVal == 0)      fmModSignal = std::abs(lastOsc2Mono); // Pos-Tri
+                else if (oscFmModeVal == 1) fmModSignal = lastOsc2Mono;           // Wave
+                else if (oscFmModeVal == 2) fmModSignal = rawNoise;               // Noise
+                else                        fmModSignal = lastOsc3Mono;           // In L/R / Osc3
+            }
+
             const double xmodSemis = static_cast<double>(lastOsc3Mono * xmod.osc3ToOsc1Pitch * 24.0f)
-                                   + static_cast<double>(e2 * xmod.env2ToOsc1Pitch * 24.0f);
+                                   + static_cast<double>(e2 * xmod.env2ToOsc1Pitch * 24.0f)
+                                   + static_cast<double>(fmModSignal * oscFmAmtVal * 24.0f);
             const double osc1FreqMult = (std::abs(xmodSemis) > 1.0e-4) ? std::pow(2.0, xmodSemis / 12.0) : 1.0;
             const float  osc1MorphOff = lastOsc3Mono * xmod.osc3ToWavePos * 0.5f;
 
@@ -352,8 +446,12 @@ public:
             osc1.processSampleModulated(*table1, osc1FreqMult, osc1MorphOff, s1L, s1R);
 
             float s2L = 0.0f, s2R = 0.0f;
-            if (osc2Mix > 0.001f && table2 != nullptr)
+            if ((osc2Mix > 0.001f || (oscFmAmtVal > 0.001f && oscFmModeVal <= 1)) && table2 != nullptr) {
                 osc2.processSample(*table2, s2L, s2R);
+                lastOsc2Mono = 0.5f * (s2L + s2R);
+            } else {
+                lastOsc2Mono = 0.0f;
+            }
 
             float subSample = 0.0f;
             if (subMix > 0.001f) {
@@ -370,18 +468,17 @@ public:
             subPhase += cachedSubInc;
             if (subPhase >= 1.0) subPhase -= 1.0;
 
-            float noiseSample = 0.0f;
-            if (noiseLevel > 0.001f) {
-                noiseRng = noiseRng * 1664525u + 1013904223u;
-                const float white = (static_cast<float>(noiseRng & 0x00FFFFFFu) / static_cast<float>(0x00800000u)) - 1.0f;
-                noiseFilterState += noiseAlpha * (white - noiseFilterState);
-                noiseSample = noiseFilterState * noiseLevel * 0.45f;
-            }
-
-            const float busAL = s1L + osc2Mix * s2L + noiseSample;
-            const float busAR = s1R + osc2Mix * s2R + noiseSample;
+            float busAL = s1L * osc1BalGain + (osc2Mix * osc2BalGain) * s2L + noiseSample;
+            float busAR = s1R * osc1BalGain + (osc2Mix * osc2BalGain) * s2R + noiseSample;
             const float busBL = osc3Mix * s3L + subSample;
             const float busBR = osc3Mix * s3R + subSample;
+
+            // Phase 4 Analog Cascade Overload (pre-filter warm saturation)
+            if (fltCascadeDrive > 0.001f) {
+                const float cDrive = 1.0f + fltCascadeDrive * 3.5f;
+                busAL = std::tanh(busAL * cDrive);
+                busAR = std::tanh(busAR * cDrive);
+            }
 
             auto runFilter1 = [&](float inL, float inR, float& oL, float& oR) noexcept {
                 Redtails::Synth::processFilter1ModelStereo(
@@ -413,6 +510,79 @@ public:
                 filtR = f1R + f2R;
             }
 
+            // Phase 4 Analog Cascade extra 1..4-pole ladder warmth
+            if (fltCascadePoles > 0) {
+                const float cCut = std::clamp(f1BaseScaled * std::pow(2.0f, f1EnvOctaves), 40.0f, 18000.0f);
+                const float g = std::clamp(1.0f - std::exp(-6.2831853f * cCut * static_cast<float>(invSrSafe)), 0.001f, 0.99f);
+                float cL = filtL;
+                float cR = filtR;
+                for (int p = 0; p < fltCascadePoles; ++p) {
+                    const auto up = static_cast<size_t>(p);
+                    cascadeStateL[up] += g * (cL - cascadeStateL[up]);
+                    cascadeStateR[up] += g * (cR - cascadeStateR[up]);
+                    cL = cascadeStateL[up];
+                    cR = cascadeStateR[up];
+                }
+                filtL = cL;
+                filtR = cR;
+            }
+
+            // Phase 4 Digital Lo-Fi Saturation (1=BitRed, 2=RateRed, 3=Rectifier, 4=WaveShaper, 5=LP Sat, 6=HP Sat)
+            if (satLoFiModeVal > 0 && satLoFiAmtVal > 0.001f) {
+                float wetL = filtL;
+                float wetR = filtR;
+                switch (satLoFiModeVal) {
+                    case 1: { // Bit Reducer
+                        const float steps = std::pow(2.0f, 12.0f - satLoFiAmtVal * 10.0f);
+                        wetL = std::round(wetL * steps) / steps;
+                        wetR = std::round(wetR * steps) / steps;
+                        break;
+                    }
+                    case 2: { // Rate Reducer
+                        const int decimate = 1 + static_cast<int>(satLoFiAmtVal * 24.0f);
+                        if (lofiRateCounter <= 0) {
+                            lofiHoldL = wetL;
+                            lofiHoldR = wetR;
+                            lofiRateCounter = decimate;
+                        }
+                        --lofiRateCounter;
+                        wetL = lofiHoldL;
+                        wetR = lofiHoldR;
+                        break;
+                    }
+                    case 3: { // Full-wave Rectifier
+                        wetL = std::abs(wetL) * 2.0f - 0.5f;
+                        wetR = std::abs(wetR) * 2.0f - 0.5f;
+                        break;
+                    }
+                    case 4: { // WaveShaper
+                        const float drv = 1.0f + satLoFiAmtVal * 6.0f;
+                        wetL = std::sin(std::clamp(wetL * drv, -3.14159f, 3.14159f));
+                        wetR = std::sin(std::clamp(wetR * drv, -3.14159f, 3.14159f));
+                        break;
+                    }
+                    case 5: { // LP Saturation
+                        const float a = std::clamp(0.35f - satLoFiAmtVal * 0.30f, 0.03f, 0.5f);
+                        lofiFilterL += a * (std::tanh(wetL * (1.0f + satLoFiAmtVal * 3.0f)) - lofiFilterL);
+                        lofiFilterR += a * (std::tanh(wetR * (1.0f + satLoFiAmtVal * 3.0f)) - lofiFilterR);
+                        wetL = lofiFilterL;
+                        wetR = lofiFilterR;
+                        break;
+                    }
+                    case 6: { // HP Saturation
+                        const float a = std::clamp(0.05f + satLoFiAmtVal * 0.25f, 0.03f, 0.5f);
+                        lofiFilterL += a * (wetL - lofiFilterL);
+                        lofiFilterR += a * (wetR - lofiFilterR);
+                        wetL = std::tanh((wetL - lofiFilterL) * (1.0f + satLoFiAmtVal * 3.5f));
+                        wetR = std::tanh((wetR - lofiFilterR) * (1.0f + satLoFiAmtVal * 3.5f));
+                        break;
+                    }
+                    default: break;
+                }
+                filtL += (wetL - filtL) * satLoFiAmtVal;
+                filtR += (wetR - filtR) * satLoFiAmtVal;
+            }
+
             const float envGain = gainScale * e1;
             outL[startSample] += filtL * envGain * voiceGainL;
             if (outR != outL)
@@ -439,14 +609,16 @@ private:
             params.env1D.load(std::memory_order_relaxed),
             params.env1S.load(std::memory_order_relaxed),
             params.env1R.load(std::memory_order_relaxed),
-            voiceEnvScale);
+            voiceEnvScale,
+            params.ampSustainSlope.load(std::memory_order_relaxed));
 
         env2Filter.setParameters(
             params.env2A.load(std::memory_order_relaxed),
             params.env2D.load(std::memory_order_relaxed),
             params.env2S.load(std::memory_order_relaxed),
             params.env2R.load(std::memory_order_relaxed),
-            voiceEnvScale);
+            voiceEnvScale,
+            params.fltSustainSlope.load(std::memory_order_relaxed));
 
         env3Mod.setParameters(
             params.env3A.load(std::memory_order_relaxed),
@@ -471,7 +643,15 @@ private:
     Redtails::Synth::WavetableOscillator osc3;
     double subPhase = 0.0;
     double cachedSubInc = 0.005;
+    double osc3BuiltinPhase = 0.0;
+    double cachedOsc3Inc = 0.0;
     float lastOsc3Mono = 0.0f;
+    float lastOsc2Mono = 0.0f;
+    float lofiHoldL = 0.0f, lofiHoldR = 0.0f;
+    int lofiRateCounter = 0;
+    float lofiFilterL = 0.0f, lofiFilterR = 0.0f;
+    std::array<float, 4> cascadeStateL { 0.0f, 0.0f, 0.0f, 0.0f };
+    std::array<float, 4> cascadeStateR { 0.0f, 0.0f, 0.0f, 0.0f };
 
     uint32_t noiseRng = 0x19842026u;
     float noiseFilterState = 0.0f;
@@ -620,6 +800,33 @@ void HyperION16AudioProcessor::syncPartParamValuesFromTree(int partIndex, const 
         dst.modSlots[us].dst.store(readParam(prefix + "Dst", 0.0f), std::memory_order_relaxed);
         dst.modSlots[us].amt.store(readParam(prefix + "Amt", 0.0f), std::memory_order_relaxed);
     }
+
+    store(dst.osc3Mode,           Redtails::Synth::ParamIDs::osc3Mode,           0.0f);
+    store(dst.oscBalance,         Redtails::Synth::ParamIDs::oscBalance,         0.0f);
+    store(dst.oscFmMode,          Redtails::Synth::ParamIDs::oscFmMode,          0.0f);
+    store(dst.oscFmAmount,        Redtails::Synth::ParamIDs::oscFmAmount,        0.0f);
+    store(dst.oscPhaseInit,       Redtails::Synth::ParamIDs::oscPhaseInit,       0.0f);
+    store(dst.oscPunch,           Redtails::Synth::ParamIDs::oscPunch,           0.0f);
+    store(dst.wtInterpolation,    Redtails::Synth::ParamIDs::wtInterpolation,    1.0f);
+    store(dst.wtFormantShift,     Redtails::Synth::ParamIDs::wtFormantShift,     0.0f);
+    store(dst.hypersawEnable,     Redtails::Synth::ParamIDs::hypersawEnable,     0.0f);
+    store(dst.hypersawDensity,    Redtails::Synth::ParamIDs::hypersawDensity,    5.0f);
+    store(dst.hypersawDetune,     Redtails::Synth::ParamIDs::hypersawDetune,     0.35f);
+    store(dst.hypersawSubMix,     Redtails::Synth::ParamIDs::hypersawSubMix,     0.0f);
+    store(dst.hypersawSync,       Redtails::Synth::ParamIDs::hypersawSync,       0.0f);
+    store(dst.ampSustainSlope,    Redtails::Synth::ParamIDs::ampSustainSlope,    0.0f);
+    store(dst.fltSustainSlope,    Redtails::Synth::ParamIDs::fltSustainSlope,    0.0f);
+    store(dst.lfo1Mode,           Redtails::Synth::ParamIDs::lfo1Mode,           0.0f);
+    store(dst.lfo1Contour,        Redtails::Synth::ParamIDs::lfo1Contour,        0.0f);
+    store(dst.lfo1Keyfollow,      Redtails::Synth::ParamIDs::lfo1Keyfollow,      0.0f);
+    store(dst.lfo2Mode,           Redtails::Synth::ParamIDs::lfo2Mode,           0.0f);
+    store(dst.lfo2Contour,        Redtails::Synth::ParamIDs::lfo2Contour,        0.0f);
+    store(dst.lfo2Keyfollow,      Redtails::Synth::ParamIDs::lfo2Keyfollow,      0.0f);
+    store(dst.fltKeyBaseNote,     Redtails::Synth::ParamIDs::fltKeyBaseNote,     60.0f);
+    store(dst.fltCascadeMode,     Redtails::Synth::ParamIDs::fltCascadeMode,     0.0f);
+    store(dst.fltCascadeOverload, Redtails::Synth::ParamIDs::fltCascadeOverload, 0.0f);
+    store(dst.satLoFiMode,        Redtails::Synth::ParamIDs::satLoFiMode,        0.0f);
+    store(dst.satLoFiAmount,      Redtails::Synth::ParamIDs::satLoFiAmount,      0.0f);
 }
 
 void HyperION16AudioProcessor::syncActivePartParamValuesFromLiveAPVTS(int activePartIdx) noexcept {
@@ -702,6 +909,33 @@ void HyperION16AudioProcessor::syncActivePartParamValuesFromLiveAPVTS(int active
         copy(dst.modSlots[us].dst, cachedParams.modSlots[us].dst);
         copy(dst.modSlots[us].amt, cachedParams.modSlots[us].amt);
     }
+
+    copy(dst.osc3Mode,           cachedParams.osc3Mode);
+    copy(dst.oscBalance,         cachedParams.oscBalance);
+    copy(dst.oscFmMode,          cachedParams.oscFmMode);
+    copy(dst.oscFmAmount,        cachedParams.oscFmAmount);
+    copy(dst.oscPhaseInit,       cachedParams.oscPhaseInit);
+    copy(dst.oscPunch,           cachedParams.oscPunch);
+    copy(dst.wtInterpolation,    cachedParams.wtInterpolation);
+    copy(dst.wtFormantShift,     cachedParams.wtFormantShift);
+    copy(dst.hypersawEnable,     cachedParams.hypersawEnable);
+    copy(dst.hypersawDensity,    cachedParams.hypersawDensity);
+    copy(dst.hypersawDetune,     cachedParams.hypersawDetune);
+    copy(dst.hypersawSubMix,     cachedParams.hypersawSubMix);
+    copy(dst.hypersawSync,       cachedParams.hypersawSync);
+    copy(dst.ampSustainSlope,    cachedParams.ampSustainSlope);
+    copy(dst.fltSustainSlope,    cachedParams.fltSustainSlope);
+    copy(dst.lfo1Mode,           cachedParams.lfo1Mode);
+    copy(dst.lfo1Contour,        cachedParams.lfo1Contour);
+    copy(dst.lfo1Keyfollow,      cachedParams.lfo1Keyfollow);
+    copy(dst.lfo2Mode,           cachedParams.lfo2Mode);
+    copy(dst.lfo2Contour,        cachedParams.lfo2Contour);
+    copy(dst.lfo2Keyfollow,      cachedParams.lfo2Keyfollow);
+    copy(dst.fltKeyBaseNote,     cachedParams.fltKeyBaseNote);
+    copy(dst.fltCascadeMode,     cachedParams.fltCascadeMode);
+    copy(dst.fltCascadeOverload, cachedParams.fltCascadeOverload);
+    copy(dst.satLoFiMode,        cachedParams.satLoFiMode);
+    copy(dst.satLoFiAmount,      cachedParams.satLoFiAmount);
 }
 
 void HyperION16AudioProcessor::syncActivePartFromProcessorState() {
@@ -879,9 +1113,39 @@ void HyperION16AudioProcessor::cacheParameterPointers() {
     cachedParams.chorusRate  = get("chorusRate");
     cachedParams.chorusDepth = get("chorusDepth");
 
-    cachedParams.delayMix      = get("delayMix");
-    cachedParams.delayTime     = get("delayTime");
-    cachedParams.delayFeedback = get("delayFeedback");
+    cachedParams.delayMix           = get("delayMix");
+    cachedParams.delayTime          = get("delayTime");
+    cachedParams.delayFeedback      = get("delayFeedback");
+    cachedParams.delayTapeMode      = get(Redtails::Synth::ParamIDs::delayTapeMode);
+    cachedParams.delayFeedback200   = get(Redtails::Synth::ParamIDs::delayFeedback200);
+    cachedParams.knobQuantizeMode   = get(Redtails::Synth::ParamIDs::knobQuantizeMode);
+
+    cachedParams.osc3Mode           = get(Redtails::Synth::ParamIDs::osc3Mode);
+    cachedParams.oscBalance         = get(Redtails::Synth::ParamIDs::oscBalance);
+    cachedParams.oscFmMode          = get(Redtails::Synth::ParamIDs::oscFmMode);
+    cachedParams.oscFmAmount        = get(Redtails::Synth::ParamIDs::oscFmAmount);
+    cachedParams.oscPhaseInit       = get(Redtails::Synth::ParamIDs::oscPhaseInit);
+    cachedParams.oscPunch           = get(Redtails::Synth::ParamIDs::oscPunch);
+    cachedParams.wtInterpolation    = get(Redtails::Synth::ParamIDs::wtInterpolation);
+    cachedParams.wtFormantShift     = get(Redtails::Synth::ParamIDs::wtFormantShift);
+    cachedParams.hypersawEnable     = get(Redtails::Synth::ParamIDs::hypersawEnable);
+    cachedParams.hypersawDensity    = get(Redtails::Synth::ParamIDs::hypersawDensity);
+    cachedParams.hypersawDetune     = get(Redtails::Synth::ParamIDs::hypersawDetune);
+    cachedParams.hypersawSubMix     = get(Redtails::Synth::ParamIDs::hypersawSubMix);
+    cachedParams.hypersawSync       = get(Redtails::Synth::ParamIDs::hypersawSync);
+    cachedParams.ampSustainSlope    = get(Redtails::Synth::ParamIDs::ampSustainSlope);
+    cachedParams.fltSustainSlope    = get(Redtails::Synth::ParamIDs::fltSustainSlope);
+    cachedParams.lfo1Mode           = get(Redtails::Synth::ParamIDs::lfo1Mode);
+    cachedParams.lfo1Contour        = get(Redtails::Synth::ParamIDs::lfo1Contour);
+    cachedParams.lfo1Keyfollow      = get(Redtails::Synth::ParamIDs::lfo1Keyfollow);
+    cachedParams.lfo2Mode           = get(Redtails::Synth::ParamIDs::lfo2Mode);
+    cachedParams.lfo2Contour        = get(Redtails::Synth::ParamIDs::lfo2Contour);
+    cachedParams.lfo2Keyfollow      = get(Redtails::Synth::ParamIDs::lfo2Keyfollow);
+    cachedParams.fltKeyBaseNote     = get(Redtails::Synth::ParamIDs::fltKeyBaseNote);
+    cachedParams.fltCascadeMode     = get(Redtails::Synth::ParamIDs::fltCascadeMode);
+    cachedParams.fltCascadeOverload = get(Redtails::Synth::ParamIDs::fltCascadeOverload);
+    cachedParams.satLoFiMode        = get(Redtails::Synth::ParamIDs::satLoFiMode);
+    cachedParams.satLoFiAmount      = get(Redtails::Synth::ParamIDs::satLoFiAmount);
 
     cachedParams.reverbMix   = get("reverbMix");
     cachedParams.reverbDecay = get("reverbDecay");
@@ -1434,10 +1698,17 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         cachedParams.delayMix->load(std::memory_order_relaxed) + delayModOffset, 0.0f, 1.0f);
     if (effDelayMix > 0.0001f) {
         SingleSuite::FX::DelayEngine::Parameters delayParams;
-        delayParams.timeMs   = cachedParams.delayTime->load(std::memory_order_relaxed);
-        delayParams.feedback = cachedParams.delayFeedback->load(std::memory_order_relaxed);
-        delayParams.mix      = effDelayMix;
-        delayParams.pingPong = true;
+        const int tapeMode   = cachedParams.delayTapeMode
+            ? static_cast<int>(cachedParams.delayTapeMode->load(std::memory_order_relaxed)) : 0;
+        const float coreFb   = cachedParams.delayFeedback->load(std::memory_order_relaxed);
+        const float tapeFb   = cachedParams.delayFeedback200
+            ? cachedParams.delayFeedback200->load(std::memory_order_relaxed) : coreFb;
+        delayParams.timeMs      = cachedParams.delayTime->load(std::memory_order_relaxed);
+        delayParams.feedback    = (tapeMode > 0) ? tapeFb : coreFb;
+        delayParams.mix         = effDelayMix;
+        delayParams.pingPong    = true;
+        delayParams.tapeMode    = tapeMode;
+        delayParams.feedback200 = (tapeMode > 0);
         delayEngine.setParameters(delayParams);
         delayEngine.process(mainBus, 2);
         delayWasActive = true;
