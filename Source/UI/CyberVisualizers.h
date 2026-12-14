@@ -290,7 +290,7 @@ private:
 };
 
 // =========================================================================
-// 3. Multi-Envelope & Dual-LFO Scope Visualizer
+// 3. Full-Width Multi-Envelope Scope Visualizer
 // =========================================================================
 class EnvLfoVisualizer : public juce::Component {
 public:
@@ -304,13 +304,8 @@ public:
         g.setColour(pal.scopeBg);
         g.fillRoundedRectangle(bounds, 6.0f);
 
-        auto area = bounds.reduced(6.0f, 5.0f);
-        const float envSectionW = area.getWidth() * 0.68f;
-        auto envArea = area.removeFromLeft(envSectionW);
-        area.removeFromLeft(6.0f);
-        auto lfoArea = area;
-
-        // Draw 3 side-by-side ADSR envelope curves
+        // Draw 3 side-by-side ADSR envelope curves across full scope width
+        auto envArea = bounds.reduced(6.0f, 5.0f);
         const float singleEnvW = (envArea.getWidth() - 8.0f) / 3.0f;
         const char* envNames[3] = { "ENV 1", "ENV 2", "ENV 3" };
         const char* prefixes[3] = { "env1", "env2", "env3" };
@@ -329,16 +324,16 @@ public:
             const float s = std::clamp(apvts.getRawParameterValue(p + "S")->load(), 0.0f, 1.0f);
             const float r = std::clamp(apvts.getRawParameterValue(p + "R")->load() / 4.0f, 0.06f, 0.30f);
 
-            const float x0 = box.getX() + 4.0f;
-            const float w  = box.getWidth() - 8.0f;
+            const float x0 = box.getX() + 5.0f;
+            const float w  = box.getWidth() - 10.0f;
             const float yBottom = box.getBottom() - 5.0f;
             const float yTop    = box.getY() + 15.0f;
             const float h       = yBottom - yTop;
 
             const float xA = x0 + a * w;
             const float xD = xA + d * w;
-            const float xS = std::max(xD + 4.0f, box.getRight() - 4.0f - r * w);
-            const float xR = box.getRight() - 4.0f;
+            const float xS = std::max(xD + 6.0f, box.getRight() - 5.0f - r * w);
+            const float xR = box.getRight() - 5.0f;
             const float yS = yBottom - s * h;
 
             juce::Path envPath;
@@ -355,53 +350,12 @@ public:
 
             // Breakpoint nodes
             for (auto pt : { juce::Point<float>(xA, yTop), juce::Point<float>(xD, yS), juce::Point<float>(xS, yS) }) {
-                g.fillEllipse(pt.x - 2.2f, pt.y - 2.2f, 4.4f, 4.4f);
+                g.fillEllipse(pt.x - 2.3f, pt.y - 2.3f, 4.6f, 4.6f);
             }
 
             g.setColour(col);
             g.setFont(juce::FontOptions(8.5f, juce::Font::bold));
-            g.drawText(envNames[e], box.reduced(4.0f, 2.0f).removeFromTop(12.0f), juce::Justification::centredLeft);
-        }
-
-        // Draw LFO 1 & LFO 2 stacked mini-waveforms on the right
-        const float halfLfoH = (lfoArea.getHeight() - 4.0f) * 0.5f;
-        for (int l = 0; l < 2; ++l) {
-            auto box = (l == 0) ? lfoArea.removeFromTop(halfLfoH) : lfoArea.withTrimmedTop(4.0f);
-            const auto col = (l == 0) ? pal.accentPrimary : pal.accentSecondary;
-
-            g.setColour(pal.borderSubtle.withAlpha(0.55f));
-            g.drawRoundedRectangle(box, 4.0f, 0.8f);
-
-            const int waveType = static_cast<int>(apvts.getRawParameterValue("lfo" + juce::String(l + 1) + "Wave")->load());
-            const float lx0 = box.getX() + 5.0f;
-            const float lw  = box.getWidth() - 10.0f;
-            const float lyMid = box.getCentreY() + 3.0f;
-            const float lAmp  = (box.getHeight() - 16.0f) * 0.44f;
-
-            juce::Path lfoPath;
-            for (int i = 0; i <= 48; ++i) {
-                const float p = static_cast<float>(i) / 48.0f;
-                float val = 0.0f;
-                switch (waveType) {
-                    case 0: val = std::sin(p * juce::MathConstants<float>::twoPi); break;
-                    case 1: val = (p < 0.5f) ? (4.0f * p - 1.0f) : (3.0f - 4.0f * p); break;
-                    case 2: val = 2.0f * p - 1.0f; break;
-                    case 3: val = 1.0f - 2.0f * p; break;
-                    case 4: val = (p < 0.5f) ? 1.0f : -1.0f; break;
-                    case 5: val = (i < 12) ? 0.7f : ((i < 24) ? -0.5f : ((i < 36) ? 0.9f : -0.8f)); break;
-                    default: val = std::sin(p * 6.28318f) * 0.65f + std::cos(p * 12.566f) * 0.35f; break;
-                }
-                const float px = lx0 + p * lw;
-                const float py = lyMid - val * lAmp;
-                if (i == 0) lfoPath.startNewSubPath(px, py);
-                else        lfoPath.lineTo(px, py);
-            }
-
-            g.setColour(col);
-            g.strokePath(lfoPath, juce::PathStrokeType(1.5f));
-
-            g.setFont(juce::FontOptions(8.5f, juce::Font::bold));
-            g.drawText("LFO " + juce::String(l + 1), box.reduced(4.0f, 1.0f).removeFromTop(11.0f), juce::Justification::centredLeft);
+            g.drawText(envNames[e], box.reduced(5.0f, 2.0f).removeFromTop(12.0f), juce::Justification::centredLeft);
         }
 
         g.setColour(pal.borderGlow);
@@ -411,6 +365,98 @@ public:
 private:
     CyberThemeEngine& themeEngine;
     juce::AudioProcessorValueTreeState& apvts;
+};
+
+// =========================================================================
+// 3B. Selected LFO Waveform Scope Visualizer (Embedded in LFO Card)
+// =========================================================================
+class SingleLfoVisualizer : public juce::Component {
+public:
+    SingleLfoVisualizer(CyberThemeEngine& themeRef, juce::AudioProcessorValueTreeState& stateRef)
+        : themeEngine(themeRef), apvts(stateRef) {}
+
+    void setSelectedLfo(int lfoIndex) {
+        const int clamped = std::clamp(lfoIndex, 0, 2);
+        if (selectedLfo != clamped) {
+            selectedLfo = clamped;
+            repaint();
+        }
+    }
+
+    void paint(juce::Graphics& g) override {
+        const auto pal = themeEngine.getCurrentPalette();
+        const auto bounds = getLocalBounds().toFloat().reduced(1.0f);
+
+        g.setColour(pal.scopeBg);
+        g.fillRoundedRectangle(bounds, 5.0f);
+
+        const auto col = (selectedLfo == 0)
+            ? pal.accentPrimary
+            : ((selectedLfo == 1) ? pal.accentSecondary : pal.accentTertiary);
+
+        const float lx0   = bounds.getX() + 6.0f;
+        const float lw    = bounds.getWidth() - 12.0f;
+        const float lyMid = bounds.getCentreY() + 4.0f;
+        const float lAmp  = (bounds.getHeight() - 20.0f) * 0.44f;
+
+        // Subtle center zero-axis line
+        g.setColour(pal.borderSubtle.withAlpha(0.45f));
+        g.drawHorizontalLine(static_cast<int>(lyMid), lx0, lx0 + lw);
+
+        const juce::String prefix = "lfo" + juce::String(selectedLfo + 1);
+        const int waveType = static_cast<int>(apvts.getRawParameterValue(prefix + "Wave")->load());
+        float contour = 0.0f;
+        if (selectedLfo < 2) {
+            if (auto* cParam = apvts.getRawParameterValue(prefix + "_contour"))
+                contour = std::clamp(cParam->load(), -1.0f, 1.0f);
+        }
+
+        juce::Path lfoPath;
+        constexpr int kPoints = 64;
+        for (int i = 0; i <= kPoints; ++i) {
+            const float p = static_cast<float>(i) / static_cast<float>(kPoints);
+            float val = 0.0f;
+            switch (waveType) {
+                case 0: val = std::sin(p * juce::MathConstants<float>::twoPi); break;
+                case 1: val = (p < 0.5f) ? (4.0f * p - 1.0f) : (3.0f - 4.0f * p); break;
+                case 2: val = 2.0f * p - 1.0f; break;
+                case 3: val = 1.0f - 2.0f * p; break;
+                case 4: val = (p < 0.5f) ? 1.0f : -1.0f; break;
+                case 5: val = (i < 16) ? 0.7f : ((i < 32) ? -0.5f : ((i < 48) ? 0.9f : -0.8f)); break;
+                default: val = std::sin(p * 6.28318f) * 0.65f + std::cos(p * 12.566f) * 0.35f; break;
+            }
+
+            if (std::abs(contour) > 0.001f) {
+                const float shaped = std::tanh(val * (1.0f + std::abs(contour) * 2.2f));
+                val = (contour > 0.0f)
+                    ? juce::jmap(contour, 0.0f, 1.0f, val, shaped)
+                    : juce::jmap(-contour, 0.0f, 1.0f, val, val * std::abs(val));
+            }
+
+            const float px = lx0 + p * lw;
+            const float py = lyMid - std::clamp(val, -1.0f, 1.0f) * lAmp;
+            if (i == 0) lfoPath.startNewSubPath(px, py);
+            else        lfoPath.lineTo(px, py);
+        }
+
+        g.setColour(col.withAlpha(0.24f));
+        g.strokePath(lfoPath, juce::PathStrokeType(3.8f));
+        g.setColour(col);
+        g.strokePath(lfoPath, juce::PathStrokeType(1.75f));
+
+        g.setColour(col);
+        g.setFont(juce::FontOptions(8.5f, juce::Font::bold));
+        g.drawText("LFO " + juce::String(selectedLfo + 1),
+                   bounds.reduced(6.0f, 2.0f).removeFromTop(12.0f), juce::Justification::centredLeft);
+
+        g.setColour(pal.borderGlow);
+        g.drawRoundedRectangle(bounds, 5.0f, 1.0f);
+    }
+
+private:
+    CyberThemeEngine& themeEngine;
+    juce::AudioProcessorValueTreeState& apvts;
+    int selectedLfo = 0;
 };
 
 // =========================================================================

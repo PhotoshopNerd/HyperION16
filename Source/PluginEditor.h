@@ -49,6 +49,7 @@ private:
     Redtails::UI::Wavetable3DVisualizer wave3DScope;
     Redtails::UI::DualFilterVisualizer  dualFilterScope;
     Redtails::UI::EnvLfoVisualizer      envLfoScope;
+    Redtails::UI::SingleLfoVisualizer   singleLfoScope;
     Redtails::UI::StereoLevelMeter      stereoMeter;
 
     ActiveView activeView = ActiveView::SignalFlow;

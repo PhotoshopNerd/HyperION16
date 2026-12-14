@@ -97,6 +97,7 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
       wave3DScope(themeEngine, p.getWavetableBank(), p.apvts),
       dualFilterScope(themeEngine, p.apvts),
       envLfoScope(themeEngine, p.apvts),
+      singleLfoScope(themeEngine, p.apvts),
       stereoMeter(themeEngine),
       presetBrowser(p, themeEngine),
       multiMixerView(p.getMultiEngine(), themeEngine, [this](int partIdx) {
@@ -558,6 +559,7 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
     // COLUMN 03: 5-STAGE ADSTR ENVELOPES & EXTENDED TI2 LFOs
     // =====================================================================
     addAndMakeVisible(envLfoScope);
+    addAndMakeVisible(singleLfoScope);
 
     static constexpr const char* kEnvIds[12] = {
         "env1A", "env1D", "env1S", "env1R",
@@ -880,17 +882,19 @@ void HyperION16AudioProcessorEditor::timerCallback() {
     }
 
     float envLfoHash = 0.0f;
-    static constexpr const char* kEnvLfoKeys[15] = {
+    static constexpr const char* kEnvLfoKeys[17] = {
         "env1A", "env1D", "env1S", "env1R",
         "env2A", "env2D", "env2S", "env2R",
         "env3A", "env3D", "env3S", "env3R",
-        "lfo1Wave", "lfo2Wave", "lfo3Wave"
+        "lfo1Wave", "lfo2Wave", "lfo3Wave",
+        "lfo1_contour", "lfo2_contour"
     };
-    for (int i = 0; i < 15; ++i)
+    for (int i = 0; i < 17; ++i)
         envLfoHash += audioProcessor.apvts.getRawParameterValue(kEnvLfoKeys[i])->load() * static_cast<float>(i + 3);
     if (std::abs(envLfoHash - lastEnvLfoHash) > 1.0e-4f) {
         lastEnvLfoHash = envLfoHash;
         envLfoScope.repaint();
+        singleLfoScope.repaint();
     }
 }
 
@@ -1010,6 +1014,7 @@ void HyperION16AudioProcessorEditor::setActiveView(ActiveView newView) {
 
     // Column 03
     envLfoScope.setVisible(showMain);
+    singleLfoScope.setVisible(showMain);
     for (size_t i = 0; i < 12; ++i) {
         envSliders[i].setVisible(showMain);
         envLabels[i].setVisible(showMain);
@@ -1099,6 +1104,7 @@ void HyperION16AudioProcessorEditor::setActiveView(ActiveView newView) {
 
 void HyperION16AudioProcessorEditor::setSelectedLfoTab(int lfoIndex) {
     selectedLfoTab = std::clamp(lfoIndex, 0, 2);
+    singleLfoScope.setSelectedLfo(selectedLfoTab);
     for (int i = 0; i < 3; ++i) {
         const auto idx = static_cast<size_t>(i);
         lfoTabBtns[idx].setToggleState(i == selectedLfoTab, juce::dontSendNotification);
@@ -1513,14 +1519,26 @@ void HyperION16AudioProcessorEditor::paint(juce::Graphics& g) {
             innerCol.removeFromTop(4.0f);
             drawRowTag(innerCol.removeFromTop(rH), "OSC 3 / TI2", pal.accentPrimary);
             innerCol.removeFromTop(4.0f);
-            drawRowTag(innerCol.removeFromTop(rH), "HYPERSAW", pal.accentTertiary);
+
+            // Row D: Split SUB OSC, NOISE & HYPERSAW section tags aligned over their columns
+            auto rowDRect = innerCol.removeFromTop(rH);
+            drawRecessedSubCard(g, rowDRect, 4.0f, pal.subCardBg.withAlpha(0.88f), pal.borderSubtle);
+            auto rDTagStrip = rowDRect.reduced(6.0f, 2.0f).removeFromTop(12.0f);
+            const float w7Tag = (rowDRect.getWidth() - 6.0f) / 7.0f;
+            g.setFont(juce::FontOptions(8.6f, juce::Font::bold));
+            g.setColour(pal.accentPrimary);
+            g.drawText("SUB OSC", rDTagStrip.withWidth(w7Tag * 2.0f), juce::Justification::centredLeft);
+            g.drawText("NOISE",   rDTagStrip.withX(rowDRect.getX() + 3.0f + w7Tag * 2.0f).withWidth(w7Tag * 2.0f), juce::Justification::centredLeft);
+            g.setColour(pal.accentTertiary);
+            g.drawText("HYPERSAW", rDTagStrip.withX(rowDRect.getX() + 3.0f + w7Tag * 4.0f).withWidth(w7Tag), juce::Justification::centredLeft);
+
             innerCol.removeFromTop(4.0f);
             drawRowTag(innerCol, "POLY-MOD", pal.accentSecondary);
         } else if (c == 1) {
             innerCol.removeFromTop(144.0f);
             const float midH = 108.0f;
             const float remH = innerCol.getHeight() - midH - 12.0f;
-            const float f1H = remH * 0.58f;
+            const float f1H = remH * 0.53f;
 
             auto f1Card = innerCol.removeFromTop(f1H);
             drawRecessedSubCard(g, f1Card, 4.0f, pal.subCardBg.withAlpha(0.88f), pal.borderSubtle);
@@ -1797,8 +1815,9 @@ void HyperION16AudioProcessorEditor::resized() {
         // Row D: HyperSaw Enable Toggle in Header Strip + Sub, Noise & HyperSaw Knobs
         auto rDCard = inner.removeFromTop(rowH);
         auto rDHeader = rDCard.removeFromTop(15);
-        rDHeader.removeFromLeft(74);
-        hypersawEnableToggle.setBounds(rDHeader.removeFromLeft(84).reduced(0, 1));
+        const int w7Hdr = (rDCard.getWidth() - 6) / 7;
+        rDHeader.removeFromLeft(3 + w7Hdr * 5);
+        hypersawEnableToggle.setBounds(rDHeader.removeFromLeft(w7Hdr * 2).reduced(0, 1));
 
         auto rD = rDCard.reduced(3, 1);
         const int w7D = rD.getWidth() / 7;
@@ -1811,7 +1830,7 @@ void HyperION16AudioProcessorEditor::resized() {
         placeKnob(rD,                     hypersawDetuneSlider,  hypersawDetuneLabel,  13, kOscDialD);
         inner.removeFromTop(4);
 
-        // Row E: Audio-Rate Poly-Mod + Phase Init & WT Interpolation
+        // Row E: Audio-Rate Poly-Mod + Phase Init & Larger WT Interpolation Knob
         auto rE = inner.withTrimmedTop(14).reduced(3, 1);
         const int w6E = rE.getWidth() / 6;
         placeKnob(rE.removeFromLeft(w6E), xmodOsc3PitchSlider, xmodOsc3PitchLabel, 13, kOscDialD);
@@ -1819,7 +1838,7 @@ void HyperION16AudioProcessorEditor::resized() {
         placeKnob(rE.removeFromLeft(w6E), xmodOsc3FiltSlider,  xmodOsc3FiltLabel,  13, kOscDialD);
         placeKnob(rE.removeFromLeft(w6E), xmodEnv2PitchSlider, xmodEnv2PitchLabel, 13, kOscDialD);
         placeKnob(rE.removeFromLeft(w6E), oscPhaseInitSlider,  oscPhaseInitLabel,  13, kOscDialD);
-        placeKnob(rE,                     wtInterpSlider,      wtInterpLabel,      13, kOscDialD);
+        placeKnob(rE,                     wtInterpSlider,      wtInterpLabel,      13, 62);
     }
 
     // =====================================================================
@@ -1839,7 +1858,7 @@ void HyperION16AudioProcessorEditor::resized() {
         inner.removeFromTop(6);
         const int midH = 108;
         const int remH = inner.getHeight() - midH - 12;
-        const int f1H = static_cast<int>(static_cast<float>(remH) * 0.58f);
+        const int f1H = static_cast<int>(static_cast<float>(remH) * 0.53f);
         auto f1Area = inner.removeFromTop(f1H).reduced(4, 3);
 
         // Filter 1 Header + Model Selector
@@ -1888,7 +1907,7 @@ void HyperION16AudioProcessorEditor::resized() {
 
         inner.removeFromTop(6);
 
-        // Filter 2 Area (Full F2 Cutoff + Smaller F2 Res, Env Amt, and Spread Knobs)
+        // Filter 2 Area (Full F2 Cutoff + Scaled-Up F2 Res, Env Amt, and Spread Knobs)
         auto f2Area = inner.reduced(4, 3);
         auto f2Top = f2Area.removeFromTop(22);
         f2Top.removeFromLeft(64);
@@ -1899,9 +1918,9 @@ void HyperION16AudioProcessorEditor::resized() {
         const int wCutoff = static_cast<int>(static_cast<float>(f2Area.getWidth()) * 0.36f);
         const int wSmall  = (f2Area.getWidth() - wCutoff) / 3;
         placeKnob(f2Area.removeFromLeft(wCutoff), f2CutoffSlider, f2CutoffLabel, 13, 96);
-        placeKnob(f2Area.removeFromLeft(wSmall),  f2ResSlider,    f2ResLabel,    13, 40);
-        placeKnob(f2Area.removeFromLeft(wSmall),  f2EnvAmtSlider, f2EnvAmtLabel, 13, 40);
-        placeKnob(f2Area,                       f2SpreadSlider, f2SpreadLabel, 13, 40);
+        placeKnob(f2Area.removeFromLeft(wSmall),  f2ResSlider,    f2ResLabel,    13, 54);
+        placeKnob(f2Area.removeFromLeft(wSmall),  f2EnvAmtSlider, f2EnvAmtLabel, 13, 54);
+        placeKnob(f2Area,                       f2SpreadSlider, f2SpreadLabel, 13, 54);
     }
 
     // =====================================================================
@@ -1929,7 +1948,7 @@ void HyperION16AudioProcessorEditor::resized() {
             inner.removeFromTop(4);
         }
 
-        // Compact LFO Section: Rate/Wave/Div Left, Stacked Contour & Keytrk Center, Stacked Buttons Right
+        // LFO Section: Large Rate + Wave/Div Left, Stacked Contour & Keytrk Center, Active-LFO Scope + Controls Right
         auto lfoBox = inner.reduced(4, 4);
         auto tabRow = lfoBox.removeFromTop(22);
         const int tW = tabRow.getWidth() / 3;
@@ -1940,8 +1959,8 @@ void HyperION16AudioProcessorEditor::resized() {
 
         const auto idx = static_cast<size_t>(selectedLfoTab);
         const int totalLfoW = lfoBox.getWidth();
-        const int leftColW  = static_cast<int>(static_cast<float>(totalLfoW) * 0.36f);
-        const int midColW   = static_cast<int>(static_cast<float>(totalLfoW) * 0.28f);
+        const int leftColW  = static_cast<int>(static_cast<float>(totalLfoW) * 0.35f);
+        const int midColW   = static_cast<int>(static_cast<float>(totalLfoW) * 0.25f);
 
         auto lfoLeftCol  = lfoBox.removeFromLeft(leftColW);
         lfoBox.removeFromLeft(6);
@@ -1949,30 +1968,35 @@ void HyperION16AudioProcessorEditor::resized() {
         lfoBox.removeFromLeft(6);
         auto lfoRightCol = lfoBox;
 
-        // Left: LFO Rate Knob + Wave & Div Selectors
-        const int rateH = std::max(78, lfoLeftCol.getHeight() - 56);
-        placeKnob(lfoLeftCol.removeFromTop(rateH), lfoRateSliders[idx], lfoRateLabels[idx], 13, 58);
+        // Left: Large 80px LFO Rate Knob + Wave & Div Selectors
+        const int rateH = std::max(96, lfoLeftCol.getHeight() - 56);
+        placeKnob(lfoLeftCol.removeFromTop(rateH), lfoRateSliders[idx], lfoRateLabels[idx], 13, 80);
         lfoLeftCol.removeFromTop(4);
-        lfoWaveBoxes[idx].setBounds(lfoLeftCol.removeFromTop(23));
+        lfoWaveBoxes[idx].setBounds(lfoLeftCol.removeFromTop(24));
         lfoLeftCol.removeFromTop(4);
-        lfoDivBoxes[idx].setBounds(lfoLeftCol.removeFromTop(23));
+        lfoDivBoxes[idx].setBounds(lfoLeftCol.removeFromTop(24));
 
-        // Center: Vertically Stacked Contour & Keytrk Knobs (50px dial = prior Env Attack knob size)
+        // Center: Vertically Stacked 56px Contour & Keytrk Knobs
         if (selectedLfoTab < 2) {
             const auto ti2Idx = static_cast<size_t>(selectedLfoTab);
             const int halfK = (lfoMidCol.getHeight() - 4) / 2;
-            placeKnob(lfoMidCol.removeFromTop(halfK), lfoContourSliders[ti2Idx],   lfoContourLabels[ti2Idx],   13, 50);
+            placeKnob(lfoMidCol.removeFromTop(halfK), lfoContourSliders[ti2Idx],   lfoContourLabels[ti2Idx],   13, 56);
             lfoMidCol.removeFromTop(4);
-            placeKnob(lfoMidCol,                      lfoKeyfollowSliders[ti2Idx], lfoKeyfollowLabels[ti2Idx], 13, 50);
+            placeKnob(lfoMidCol,                      lfoKeyfollowSliders[ti2Idx], lfoKeyfollowLabels[ti2Idx], 13, 56);
         }
 
-        // Right: Vertically Stacked LFO Buttons to the Right of the Knobs
-        const int btnH = 25;
-        const int btnGap = 5;
+        // Right: Live Active-LFO Waveform Scope on Top + Stacked Controls Below
+        const int scopeH = std::min(106, static_cast<int>(static_cast<float>(lfoRightCol.getHeight()) * 0.42f));
+        singleLfoScope.setBounds(lfoRightCol.removeFromTop(scopeH));
+        lfoRightCol.removeFromTop(6);
+
         const int numBtns = (selectedLfoTab < 2) ? 4 : 2;
-        const int btnStackH = numBtns * btnH + (numBtns - 1) * btnGap;
+        const int btnGap  = 5;
+        const int maxBtnH = (lfoRightCol.getHeight() - (numBtns - 1) * btnGap) / numBtns;
+        const int btnH    = std::clamp(maxBtnH, 23, 30);
+        const int stackH  = numBtns * btnH + (numBtns - 1) * btnGap;
         auto btnArea = lfoRightCol.withSizeKeepingCentre(lfoRightCol.getWidth(),
-                                                         std::min(lfoRightCol.getHeight(), btnStackH));
+                                                         std::min(lfoRightCol.getHeight(), stackH));
 
         lfoSyncToggles[idx].setBounds(btnArea.removeFromTop(btnH));
         btnArea.removeFromTop(btnGap);
@@ -2011,9 +2035,9 @@ void HyperION16AudioProcessorEditor::resized() {
 
         if (modFxTab == 0) {
             const int w3 = c1.getWidth() / 3;
-            placeKnob(c1.removeFromLeft(w3), chorusMixSlider,   chorusMixLabel,   13, 44);
-            placeKnob(c1.removeFromLeft(w3), chorusRateSlider,  chorusRateLabel,  13, 44);
-            placeKnob(c1,                    chorusDepthSlider, chorusDepthLabel, 13, 44);
+            placeKnob(c1.removeFromLeft(w3), chorusMixSlider,   chorusMixLabel,   13, 54);
+            placeKnob(c1.removeFromLeft(w3), chorusRateSlider,  chorusRateLabel,  13, 54);
+            placeKnob(c1,                    chorusDepthSlider, chorusDepthLabel, 13, 54);
         } else {
             const int w4 = c1.getWidth() / 4;
             placeKnob(c1.removeFromLeft(w4), phaserMixSlider,      phaserMixLabel,      13, 40);
@@ -2056,8 +2080,8 @@ void HyperION16AudioProcessorEditor::resized() {
 
         if (dynFxTab == 0) {
             const int w2 = c3.getWidth() / 2;
-            placeKnob(c3.removeFromLeft(w2), vintageSlider, vintageLabel, 13, 44);
-            placeKnob(c3,                    spreadSlider,  spreadLabel,  13, 44);
+            placeKnob(c3.removeFromLeft(w2), vintageSlider, vintageLabel, 13, 56);
+            placeKnob(c3,                    spreadSlider,  spreadLabel,  13, 56);
         } else {
             const int halfH = c3.getHeight() / 2;
             auto topRow = c3.removeFromTop(halfH);
@@ -2078,6 +2102,6 @@ void HyperION16AudioProcessorEditor::resized() {
         knobQuantizeBox.setBounds(qRow);
         c4.removeFromTop(2);
         grReadoutLabel.setBounds(c4.removeFromBottom(14));
-        placeKnob(c4, masterGainSlider, masterGainLabel, 13, 96);
+        placeKnob(c4, masterGainSlider, masterGainLabel, 13, 116);
     }
 }
