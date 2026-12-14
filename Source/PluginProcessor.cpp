@@ -724,8 +724,8 @@ void HyperION16AudioProcessor::syncPartParamValuesFromTree(int partIndex, const 
             paramMap[idVar.toString().toStdString()] = static_cast<float>(child.getProperty("value", 0.0f));
     }
 
-    auto readParam = [&](const char* id, float fallback) -> float {
-        const auto it = paramMap.find(id);
+    auto readParam = [&](const juce::String& id, float fallback) -> float {
+        const auto it = paramMap.find(id.toStdString());
         return (it != paramMap.end()) ? it->second : fallback;
     };
 
