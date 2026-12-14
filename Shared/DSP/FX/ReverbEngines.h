@@ -245,7 +245,7 @@ public:
 
         for (int i = 0; i < 8; ++i) {
             const auto ui = static_cast<size_t>(i);
-            delays[ui].prepare(static_cast<int>(sr * 0.30));
+            delays[ui].prepare(static_cast<int>(sr * 0.35));
             scatDelays[ui].prepare(static_cast<int>(sr * 0.01));
             baseDelaySamp[ui] = baseMs[i] * 0.001f * sampleRate;
             scatDelaySamp[ui] = scatMs[i] * 0.001f * sampleRate;
@@ -291,7 +291,7 @@ public:
         static constexpr float modeScale[4] = { 0.62f, 0.85f, 1.15f, 1.55f };
 
         const float diff = std::clamp(p.diffusion, 0.0f, 1.0f);
-        targetScale = modeScale[std::clamp(p.subMode, 0, 3)] * std::clamp(p.size, 0.4f, 2.0f);
+        targetScale = modeScale[std::clamp(p.subMode, 0, 3)] * std::clamp(p.size, 0.2f, 2.5f);
 
         inDiff.setDiffusion(diff, 0.12f, 0.68f, 0.56f);
 
@@ -299,10 +299,10 @@ public:
         vnDryGain = std::cos(vnAngle);
         vnWetGain = std::sin(vnAngle);
 
-        const float safeDecay = std::max(0.15f, p.decay);
-        const float clampedDamp = std::clamp(p.damping, 500.0f, 18000.0f);
-        const float normDamp = std::clamp((std::log(clampedDamp) - std::log(500.0f))
-                                        / (std::log(18000.0f) - std::log(500.0f)), 0.0f, 1.0f);
+        const float safeDecay = std::max(0.10f, p.decay);
+        const float clampedDamp = std::clamp(p.damping, 250.0f, 20000.0f);
+        const float normDamp = std::clamp((std::log(clampedDamp) - std::log(250.0f))
+                                        / (std::log(20000.0f) - std::log(250.0f)), 0.0f, 1.0f);
         const float tHiRatio = 0.12f + 0.80f * std::pow(normDamp, 1.35f);
         const float tHi = std::max(0.08f, safeDecay * tHiRatio);
         const float tLo = std::max(0.08f, safeDecay / (1.0f + 4.5f * std::clamp(p.bassDamp, 0.0f, 1.0f)));

@@ -118,7 +118,7 @@ public:
         lastResCurve = resCurveExponent;
         lastMinDamp = minDamping;
 
-        const double fc = std::clamp(static_cast<double>(cutoffHz), 18.0, sampleRate * 0.47);
+        const double fc = std::clamp(static_cast<double>(cutoffHz), 15.0, sampleRate * 0.47);
         const double gd = std::tan(juce::MathConstants<double>::pi * fc * invSampleRate);
 
         const double res = std::clamp(static_cast<double>(resonance), 0.0, 1.0);
@@ -331,7 +331,7 @@ public:
         lastBassCompScale = bassCompScale;
         isFourPole = fourPole;
 
-        const double fc = std::clamp(static_cast<double>(cutoffHz), 18.0, sampleRate * 0.46);
+        const double fc = std::clamp(static_cast<double>(cutoffHz), 15.0, sampleRate * 0.46);
         const double wd = juce::MathConstants<double>::twoPi * fc;
         const double wa = (2.0 * sampleRate) * std::tan(wd * invSampleRate * 0.5);
         const double gVal = wa * invSampleRate * 0.5;

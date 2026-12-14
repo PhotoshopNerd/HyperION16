@@ -73,7 +73,7 @@ public:
         waveform = wave;
         fadeTimeSec = std::max(0.0f, fadeSeconds);
 
-        double baseHz = static_cast<double>(std::clamp(freeRateHz, 0.02f, 50.0f));
+        double baseHz = static_cast<double>(std::clamp(freeRateHz, 0.01f, 100.0f));
         if (syncToHost) {
             static constexpr double kBeatsPerCycle[14] = {
                 16.0, 8.0, 4.0, 3.0, 2.0, 4.0 / 3.0,
@@ -90,7 +90,7 @@ public:
             : 0.0;
         const double totalModOct = std::clamp(static_cast<double>(rateModOctaves) + keyOctaves, -4.0, 4.0);
         const double modMult = (std::abs(totalModOct) > 1.0e-6) ? std::pow(2.0, totalModOct) : 1.0;
-        effectiveHz = std::clamp(baseHz * modMult, 0.01, 80.0);
+        effectiveHz = std::clamp(baseHz * modMult, 0.01, 120.0);
     }
 
     // Advances LFO by `numSamples` (control-rate block) and returns bipolar value [-1.0 .. +1.0]

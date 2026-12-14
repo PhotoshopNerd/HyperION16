@@ -28,8 +28,8 @@ public:
 
     void prepare(double sampleRate) {
         currentSampleRate = sampleRate;
-        delayL.prepare(static_cast<int>(sampleRate * 1.5));
-        delayR.prepare(static_cast<int>(sampleRate * 1.5));
+        delayL.prepare(static_cast<int>(sampleRate * 3.0));
+        delayR.prepare(static_cast<int>(sampleRate * 3.0));
 
         const float initSamp = params.timeMs * 0.001f * static_cast<float>(sampleRate);
         tapL.prepare(sampleRate, 35.0f);

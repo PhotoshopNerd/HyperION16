@@ -103,8 +103,8 @@ private:
     juce::Label      bankLabel, waveLabel, osc2WaveLabel, osc3WaveLabel, unisonLabel, subShapeLabel;
     juce::TextButton loadWavButton { "LOAD .WAV" };
 
-    juce::Slider wavePosSlider, unisonDetuneSlider, unisonSpreadSlider;
-    juce::Label  wavePosLabel,  unisonDetuneLabel,  unisonSpreadLabel;
+    juce::Slider wavePosSlider, unisonDetuneSlider, unisonSpreadSlider, unisonMixSlider;
+    juce::Label  wavePosLabel,  unisonDetuneLabel,  unisonSpreadLabel,  unisonMixLabel;
 
     juce::Slider osc2MixSlider, osc2SemiSlider, osc2FineSlider;
     juce::Label  osc2MixLabel,  osc2SemiLabel,  osc2FineLabel;
@@ -233,7 +233,7 @@ private:
     std::unique_ptr<SliderAtt> animate1Att, animate2Att;
 
     std::unique_ptr<ComboAtt>  bankAtt, waveAtt, osc2WaveAtt, osc3WaveAtt, unisonAtt, subShapeAtt;
-    std::unique_ptr<SliderAtt> wavePosAtt, unisonDetuneAtt, unisonSpreadAtt;
+    std::unique_ptr<SliderAtt> wavePosAtt, unisonDetuneAtt, unisonSpreadAtt, unisonMixAtt;
     std::unique_ptr<SliderAtt> osc2MixAtt, osc2SemiAtt, osc2FineAtt;
     std::unique_ptr<SliderAtt> osc3MixAtt, osc3SemiAtt, osc3FineAtt;
     std::unique_ptr<SliderAtt> subMixAtt, noiseLevelAtt, noiseColorAtt;
@@ -271,6 +271,7 @@ private:
     std::unique_ptr<SliderAtt> vintageAtt, spreadAtt;
     std::unique_ptr<SliderAtt> glueThreshAtt, glueRatioAtt, glueMakeupAtt, limiterCeilingAtt;
     std::unique_ptr<ComboAtt>  knobQuantizeAtt;
+    std::atomic<float>* knobQuantizeParam = nullptr;
     std::unique_ptr<SliderAtt> masterGainAtt;
 
     std::array<std::unique_ptr<ComboAtt>, 32>  modSrcAtts, modDstAtts;

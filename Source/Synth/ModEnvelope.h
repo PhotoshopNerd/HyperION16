@@ -28,7 +28,7 @@ public:
     void setParameters(float attackSec, float decaySec, float sustainLevel, float releaseSec,
                        float rcScale = 1.0f, float newSustainSlope = 0.0f) noexcept {
         const float scale = std::clamp(rcScale, 0.5f, 2.0f);
-        const float newAttack  = std::max(0.0008f, attackSec * scale);
+        const float newAttack  = std::max(0.0005f, attackSec * scale);
         const float newDecay   = std::max(0.0015f, decaySec * scale);
         const float newSustain = std::clamp(sustainLevel, 0.0f, 1.0f);
         const float newRelease = std::max(0.0020f, releaseSec * scale);

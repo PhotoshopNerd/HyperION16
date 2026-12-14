@@ -52,9 +52,12 @@ public:
 
     void setParameters(const Parameters& newParams) {
         params = newParams;
+        const float clampedFb = std::clamp(params.feedback, -0.95f, 0.95f);
         const float targetFb = params.sustainBoost
-            ? std::min(0.90f, params.feedback + 0.28f)
-            : params.feedback;
+            ? (clampedFb < 0.0f
+                ? std::max(-0.95f, clampedFb - 0.28f)
+                : std::min(0.95f, clampedFb + 0.28f))
+            : clampedFb;
 
         smoothSweep.setTargetValue(params.sweep);
         smoothFeedback.setTargetValue(targetFb);

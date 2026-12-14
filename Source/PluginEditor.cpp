@@ -360,6 +360,7 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
     configureKnob(wavePosSlider,      wavePosLabel,      "WAVE POS",      false);
     configureKnob(unisonDetuneSlider, unisonDetuneLabel, "DETUNE",        false);
     configureKnob(unisonSpreadSlider, unisonSpreadLabel, "UNISON SPREAD", false);
+    configureKnob(unisonMixSlider,    unisonMixLabel,    "UNISON MIX",    false);
 
     configureKnob(osc2MixSlider,      osc2MixLabel,      "OSC 2 MIX",     false);
     configureKnob(osc2SemiSlider,     osc2SemiLabel,     "OSC 2 SEMI",    false);
@@ -381,6 +382,7 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
     wavePosAtt      = std::make_unique<SliderAtt>(audioProcessor.apvts, "wavePos",       wavePosSlider);
     unisonDetuneAtt = std::make_unique<SliderAtt>(audioProcessor.apvts, "unisonDetune",  unisonDetuneSlider);
     unisonSpreadAtt = std::make_unique<SliderAtt>(audioProcessor.apvts, "unisonSpread",  unisonSpreadSlider);
+    unisonMixAtt    = std::make_unique<SliderAtt>(audioProcessor.apvts, "unisonMix",     unisonMixSlider);
 
     osc2MixAtt      = std::make_unique<SliderAtt>(audioProcessor.apvts, "osc2Mix",       osc2MixSlider);
     osc2SemiAtt     = std::make_unique<SliderAtt>(audioProcessor.apvts, "osc2Semi",      osc2SemiSlider);
@@ -691,6 +693,7 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
     setupCombo(knobQuantizeBox, knobQuantizeLabel, "QUANTIZE");
     knobQuantizeBox.addItemList({ "Off", "1/4", "1/8", "1/16", "1/32" }, 1);
     knobQuantizeAtt = std::make_unique<ComboAtt>(audioProcessor.apvts, PID::knobQuantizeMode, knobQuantizeBox);
+    knobQuantizeParam = audioProcessor.apvts.getRawParameterValue(PID::knobQuantizeMode);
 
     configureKnob(masterGainSlider, masterGainLabel, "MASTER GAIN", false);
 
@@ -960,6 +963,7 @@ void HyperION16AudioProcessorEditor::setActiveView(ActiveView newView) {
     wavePosSlider.setVisible(showMain);       wavePosLabel.setVisible(showMain);
     unisonDetuneSlider.setVisible(showMain);  unisonDetuneLabel.setVisible(showMain);
     unisonSpreadSlider.setVisible(showMain);  unisonSpreadLabel.setVisible(showMain);
+    unisonMixSlider.setVisible(showMain);     unisonMixLabel.setVisible(showMain);
     osc2MixSlider.setVisible(showMain);       osc2MixLabel.setVisible(showMain);
     osc2SemiSlider.setVisible(showMain);      osc2SemiLabel.setVisible(showMain);
     osc2FineSlider.setVisible(showMain);      osc2FineLabel.setVisible(showMain);
@@ -1203,9 +1207,28 @@ void HyperION16AudioProcessorEditor::configureKnob(juce::Slider& slider, juce::L
     slider.setPaintingIsUnclipped(true);
     addAndMakeVisible(slider);
 
+    slider.onValueChange = [this, &slider] {
+        if (!slider.isMouseButtonDown() || juce::ModifierKeys::currentModifiers.isShiftDown())
+            return;
+        if (knobQuantizeParam == nullptr)
+            return;
+        const int qMode = static_cast<int>(knobQuantizeParam->load(std::memory_order_relaxed) + 0.5f);
+        if (qMode <= 0 || slider.getInterval() >= 0.5)
+            return;
+        static constexpr double kSteps[5] = { 0.0, 4.0, 8.0, 16.0, 32.0 };
+        const double steps = kSteps[std::clamp(qMode, 0, 4)];
+        if (steps <= 0.0)
+            return;
+        const double norm = slider.valueToProportionOfLength(slider.getValue());
+        const double snappedNorm = std::clamp(std::round(norm * steps) / steps, 0.0, 1.0);
+        const double snappedVal = slider.proportionOfLengthToValue(snappedNorm);
+        if (std::abs(snappedVal - slider.getValue()) > 1.0e-6)
+            slider.setValue(snappedVal, juce::sendNotificationSync);
+    };
+
     label.setText(text, juce::dontSendNotification);
     label.setJustificationType(juce::Justification::centred);
-    label.setFont(juce::FontOptions(10.2f, juce::Font::bold));
+    label.setFont(juce::FontOptions(11.2f, juce::Font::bold));
     label.setMinimumHorizontalScale(0.75f);
     addAndMakeVisible(label);
 }
@@ -1731,17 +1754,18 @@ void HyperION16AudioProcessorEditor::resized() {
     // Tightly packs above-knob label and below-knob numeric readout close to the rotary dial
     auto placeKnob = [](juce::Rectangle<int> cell, juce::Slider& s, juce::Label& l,
                         int labelH = 13, int fixedDialD = -1) {
+        const int effLabelH = labelH + 1;
         constexpr int textBoxH = 12;
         const int maxDialW = std::max(24, cell.getWidth() - 4);
-        const int maxDialH = std::max(24, cell.getHeight() - labelH - textBoxH);
+        const int maxDialH = std::max(24, cell.getHeight() - effLabelH - textBoxH);
         const int dialD = (fixedDialD > 0)
             ? std::min({ fixedDialD, maxDialW, maxDialH })
             : std::min(maxDialW, maxDialH);
 
-        const int stackH = std::min(cell.getHeight(), labelH + dialD + textBoxH);
+        const int stackH = std::min(cell.getHeight(), effLabelH + dialD + textBoxH);
         auto stack = cell.withSizeKeepingCentre(cell.getWidth(), stackH);
 
-        l.setBounds(stack.removeFromTop(labelH));
+        l.setBounds(stack.removeFromTop(effLabelH));
         s.setTextBoxStyle(juce::Slider::TextBoxBelow, false, std::max(36, stack.getWidth()), textBoxH);
         s.setBounds(stack);
     };
@@ -1780,13 +1804,14 @@ void HyperION16AudioProcessorEditor::resized() {
         const int rowH = (inner.getHeight() - 16) / 5;
         constexpr int kOscDialD = 52; // Uniform diameter across all Oscillator & Unison rows
 
-        // Row A: Osc 1 Wave Pos, Detune, Unison Spread, Osc 1/2 Balance, Punch
+        // Row A: Osc 1 Wave Pos, Detune, Unison Spread, Unison Mix, Osc 1/2 Balance, Punch
         auto rA = inner.removeFromTop(rowH).withTrimmedTop(14).reduced(3, 1);
-        const int w5A = rA.getWidth() / 5;
-        placeKnob(rA.removeFromLeft(w5A), wavePosSlider,      wavePosLabel,      13, kOscDialD);
-        placeKnob(rA.removeFromLeft(w5A), unisonDetuneSlider, unisonDetuneLabel, 13, kOscDialD);
-        placeKnob(rA.removeFromLeft(w5A), unisonSpreadSlider, unisonSpreadLabel, 13, kOscDialD);
-        placeKnob(rA.removeFromLeft(w5A), oscBalanceSlider,   oscBalanceLabel,   13, kOscDialD);
+        const int w6A = rA.getWidth() / 6;
+        placeKnob(rA.removeFromLeft(w6A), wavePosSlider,      wavePosLabel,      13, kOscDialD);
+        placeKnob(rA.removeFromLeft(w6A), unisonDetuneSlider, unisonDetuneLabel, 13, kOscDialD);
+        placeKnob(rA.removeFromLeft(w6A), unisonSpreadSlider, unisonSpreadLabel, 13, kOscDialD);
+        placeKnob(rA.removeFromLeft(w6A), unisonMixSlider,    unisonMixLabel,    13, kOscDialD);
+        placeKnob(rA.removeFromLeft(w6A), oscBalanceSlider,   oscBalanceLabel,   13, kOscDialD);
         placeKnob(rA,                     oscPunchSlider,     oscPunchLabel,     13, kOscDialD);
         inner.removeFromTop(4);
 
@@ -1812,22 +1837,23 @@ void HyperION16AudioProcessorEditor::resized() {
         placeKnob(rC, wtFormantSlider, wtFormantLabel, 13, kOscDialD);
         inner.removeFromTop(4);
 
-        // Row D: HyperSaw Enable Toggle in Header Strip + Sub, Noise & HyperSaw Knobs
+        // Row D: HyperSaw Enable Toggle in Header Strip + Sub, Noise & HyperSaw Knobs (8 slots)
         auto rDCard = inner.removeFromTop(rowH);
         auto rDHeader = rDCard.removeFromTop(15);
-        const int w7Hdr = (rDCard.getWidth() - 6) / 7;
-        rDHeader.removeFromLeft(3 + w7Hdr * 5);
-        hypersawEnableToggle.setBounds(rDHeader.removeFromLeft(w7Hdr * 2).reduced(0, 1));
+        const int w8Hdr = (rDCard.getWidth() - 6) / 8;
+        rDHeader.removeFromLeft(3 + w8Hdr * 5);
+        hypersawEnableToggle.setBounds(rDHeader.removeFromLeft(w8Hdr * 3).reduced(0, 1));
 
         auto rD = rDCard.reduced(3, 1);
-        const int w7D = rD.getWidth() / 7;
-        placeKnob(rD.removeFromLeft(w7D), subMixSlider,          subMixLabel,          13, kOscDialD);
-        placeComboCentered(rD.removeFromLeft(w7D), subShapeBox, subShapeLabel);
-        placeKnob(rD.removeFromLeft(w7D), noiseLevelSlider,      noiseLevelLabel,      13, kOscDialD);
-        placeKnob(rD.removeFromLeft(w7D), noiseColorSlider,      noiseColorLabel,      13, kOscDialD);
-        placeKnob(rD.removeFromLeft(w7D), hypersawSyncSlider,    hypersawSyncLabel,    13, kOscDialD);
-        placeKnob(rD.removeFromLeft(w7D), hypersawDensitySlider, hypersawDensityLabel, 13, kOscDialD);
-        placeKnob(rD,                     hypersawDetuneSlider,  hypersawDetuneLabel,  13, kOscDialD);
+        const int w8D = rD.getWidth() / 8;
+        placeKnob(rD.removeFromLeft(w8D), subMixSlider,          subMixLabel,          13, kOscDialD);
+        placeComboCentered(rD.removeFromLeft(w8D), subShapeBox, subShapeLabel);
+        placeKnob(rD.removeFromLeft(w8D), noiseLevelSlider,      noiseLevelLabel,      13, kOscDialD);
+        placeKnob(rD.removeFromLeft(w8D), noiseColorSlider,      noiseColorLabel,      13, kOscDialD);
+        placeKnob(rD.removeFromLeft(w8D), hypersawSyncSlider,    hypersawSyncLabel,    13, kOscDialD);
+        placeKnob(rD.removeFromLeft(w8D), hypersawDensitySlider, hypersawDensityLabel, 13, kOscDialD);
+        placeKnob(rD.removeFromLeft(w8D), hypersawDetuneSlider,  hypersawDetuneLabel,  13, kOscDialD);
+        placeKnob(rD,                     hypersawSubMixSlider,  hypersawSubMixLabel,  13, kOscDialD);
         inner.removeFromTop(4);
 
         // Row E: Audio-Rate Poly-Mod + Phase Init & Larger WT Interpolation Knob
