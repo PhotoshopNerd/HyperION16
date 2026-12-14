@@ -84,7 +84,7 @@ private:
                 { "osc2Mix", 0.35f }, { "osc2Semi", -12.0f }, { "osc2Fine", 14.0f },
                 { "osc3Mix", 0.20f }, { "osc3Semi", 7.0f }, { "osc3Fine", -8.0f },
                 { "subMix", 0.25f }, { "subShape", 0.0f }, { "noiseLevel", 0.05f },
-                { "filter1Model", 0.0f }, { "filterRouting", 0.0f },
+                { "filter1Model", 6.0f }, { "filterRouting", 0.0f },
                 { "filter1Cutoff", 3200.0f }, { "filter1Res", 0.22f }, { "filter1EnvAmt", 0.35f }, { "filter1Drive", 0.20f },
                 { "filter2Mode", 0.0f }, { "filter2Cutoff", 14000.0f }, { "filter2Res", 0.12f },
                 { "vintageDrift", 0.30f }, { "voiceSpread", 0.45f },
@@ -148,7 +148,7 @@ private:
                 { "unisonVoices", 0.0f }, { "unisonDetune", 0.05f }, { "unisonSpread", 0.20f },
                 { "osc2Mix", 0.20f }, { "osc2Semi", 0.0f }, { "osc2Fine", 4.0f },
                 { "osc3Mix", 0.0f }, { "subMix", 0.45f }, { "subShape", 2.0f },
-                { "filter1Model", 0.0f }, { "filterRouting", 0.0f },
+                { "filter1Model", 9.0f }, { "filterRouting", 0.0f },
                 { "filter1Cutoff", 460.0f }, { "filter1Res", 0.78f }, { "filter1EnvAmt", 0.68f }, { "filter1Drive", 0.62f },
                 { "filter2Mode", 0.0f }, { "filter2Cutoff", 9500.0f },
                 { "vintageDrift", 0.18f }, { "voiceSpread", 0.15f },
@@ -171,7 +171,7 @@ private:
                 { "osc3Mix", 0.18f }, { "osc3Semi", 19.0f }, { "osc3Fine", 0.0f },
                 { "subMix", 0.15f }, { "subShape", 0.0f },
                 { "xmodOsc3Pitch", 0.24f }, { "xmodOsc3Wave", 0.18f }, { "xmodOsc3Filt", 0.15f },
-                { "filter1Model", 1.0f }, { "filterRouting", 0.0f },
+                { "filter1Model", 14.0f }, { "filterRouting", 0.0f },
                 { "filter1Cutoff", 4800.0f }, { "filter1Res", 0.25f }, { "filter1EnvAmt", 0.40f }, { "filter1Drive", 0.14f },
                 { "vintageDrift", 0.36f }, { "voiceSpread", 0.70f },
                 { "env1A", 0.002f }, { "env1D", 0.950f }, { "env1S", 0.18f }, { "env1R", 1.100f },
@@ -190,7 +190,7 @@ private:
                 { "osc2Mix", 0.42f }, { "osc2Semi", 12.0f }, { "osc2Fine", -10.0f },
                 { "osc3Mix", 0.28f }, { "osc3Semi", 0.0f }, { "osc3Fine", 12.0f },
                 { "subMix", 0.22f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 980.0f }, { "filter1Res", 0.34f }, { "filter1EnvAmt", 0.66f }, { "filter1Drive", 0.24f },
+                { "filter1Model", 6.0f }, { "filter1Cutoff", 980.0f }, { "filter1Res", 0.34f }, { "filter1EnvAmt", 0.66f }, { "filter1Drive", 0.24f },
                 { "env1A", 0.002f }, { "env1D", 0.280f }, { "env1S", 0.14f }, { "env1R", 0.340f },
                 { "env2A", 0.002f }, { "env2D", 0.230f }, { "env2S", 0.05f }, { "env2R", 0.260f },
                 { "chorusMix", 0.32f }, { "delayMix", 0.36f }, { "delayTime", 375.0f }, { "delayFeedback", 0.48f },
@@ -208,7 +208,7 @@ private:
                 { "osc2Mix", 0.58f }, { "osc2Semi", 0.0f }, { "osc2Fine", 13.0f },
                 { "osc3Mix", 0.0f }, { "osc3Semi", -12.0f }, { "osc3Fine", -9.0f },
                 { "subMix", 0.25f },
-                { "filter1Model", 1.0f }, { "filterRouting", 0.0f },
+                { "filter1Model", 4.0f }, { "filterRouting", 0.0f },
                 { "filter1Cutoff", 1150.0f }, { "filter1Res", 0.38f }, { "filter1EnvAmt", 0.56f }, { "filter1Drive", 0.32f },
                 { "filter2Mode", 2.0f }, { "filter2Cutoff", 140.0f }, { "filter2Res", 0.20f },
                 { "vintageDrift", 0.68f }, { "voiceSpread", 0.78f },
@@ -230,7 +230,7 @@ private:
                 { "osc2Mix", 0.62f }, { "osc2Semi", -12.0f }, { "osc2Fine", -16.0f },
                 { "osc3Mix", 0.35f }, { "osc3Semi", -12.0f }, { "osc3Fine", 15.0f },
                 { "subMix", 0.55f }, { "subShape", 0.0f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 680.0f }, { "filter1Res", 0.30f }, { "filter1EnvAmt", 0.25f }, { "filter1Drive", 0.58f },
+                { "filter1Model", 13.0f }, { "filter1Cutoff", 680.0f }, { "filter1Res", 0.30f }, { "filter1EnvAmt", 0.25f }, { "filter1Drive", 0.58f },
                 { "vintageDrift", 0.25f }, { "voiceSpread", 0.35f },
                 { "env1A", 0.015f }, { "env1D", 0.350f }, { "env1S", 0.92f }, { "env1R", 0.280f },
                 { "phaserMix", 0.18f }, { "phaserRate", 0.18f }, { "phaserDepth", 0.48f },
@@ -248,7 +248,7 @@ private:
                 { "osc2Mix", 0.45f }, { "osc2Semi", 12.0f }, { "osc2Fine", 8.0f },
                 { "osc3Mix", 0.38f }, { "osc3Semi", 7.0f }, { "osc3Fine", -7.0f },
                 { "subMix", 0.18f }, { "noiseLevel", 0.08f }, { "noiseColor", 0.78f },
-                { "filter1Model", 2.0f }, { "filterRouting", 2.0f },
+                { "filter1Model", 11.0f }, { "filterRouting", 2.0f },
                 { "filter1Cutoff", 3600.0f }, { "filter1Res", 0.24f }, { "semMorph", 0.22f },
                 { "filter2Mode", 1.0f }, { "filter2Cutoff", 2200.0f }, { "filter2Res", 0.35f }, { "f2Spread", 0.65f },
                 { "env1A", 0.550f }, { "env1D", 1.400f }, { "env1S", 0.88f }, { "env1R", 1.900f },
@@ -260,13 +260,13 @@ private:
 
         // 9: Vector Pulse Arp (Virus TI 3-Osc: Hard Sync Sweep + Classic Saw-Pulse + Sub-Octave Saw)
         presets.push_back({
-            "Vector Pulse Arp", "Arp", "Redtails Audio Lab",
+            "Vector Pulse Arp", "Arp / Seq", "Redtails Audio Lab",
             {
                 { "osc1Bank", 0.0f }, { "osc1Wave", 2.0f }, { "osc2Wave", 4.0f }, { "osc3Wave", 9.0f }, { "wavePos", 0.48f },
                 { "unisonVoices", 1.0f }, { "unisonDetune", 0.16f }, { "unisonSpread", 0.72f },
                 { "osc2Mix", 0.40f }, { "osc2Semi", 0.0f }, { "osc2Fine", 7.0f },
                 { "osc3Mix", 0.25f }, { "osc3Semi", -12.0f }, { "osc3Fine", -5.0f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 1850.0f }, { "filter1Res", 0.42f }, { "filter1EnvAmt", 0.48f }, { "filter1Drive", 0.26f },
+                { "filter1Model", 6.0f }, { "filter1Cutoff", 1850.0f }, { "filter1Res", 0.42f }, { "filter1EnvAmt", 0.48f }, { "filter1Drive", 0.26f },
                 { "lfo1Wave", 5.0f }, { "lfo1Sync", 1.0f }, { "lfo1Div", 12.0f },
                 { "mod5Src", 4.0f }, { "mod5Dst", 2.0f }, { "mod5Amt", 0.42f },
                 { "mod6Src", 4.0f }, { "mod6Dst", 9.0f }, { "mod6Amt", 0.26f },
@@ -301,7 +301,7 @@ private:
                 { "osc2Mix", 0.52f }, { "osc2Semi", 7.0f }, { "osc2Fine", 6.0f },
                 { "osc3Mix", 0.0f }, { "osc3Semi", 12.0f }, { "osc3Fine", -4.0f },
                 { "xmodEnv2Pitch", 0.32f }, { "xmodOsc3Filt", 0.18f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 2900.0f }, { "filter1Res", 0.36f }, { "filter1EnvAmt", 0.44f }, { "filter1Drive", 0.45f },
+                { "filter1Model", 3.0f }, { "filter1Cutoff", 2900.0f }, { "filter1Res", 0.36f }, { "filter1EnvAmt", 0.44f }, { "filter1Drive", 0.45f },
                 { "vintageDrift", 0.42f }, { "voiceSpread", 0.40f },
                 { "env1A", 0.005f }, { "env1D", 0.340f }, { "env1S", 0.80f }, { "env1R", 0.320f },
                 { "env2A", 0.004f }, { "env2D", 0.180f }, { "env2S", 0.0f }, { "env2R", 0.180f },
@@ -319,7 +319,7 @@ private:
                 { "osc2Mix", 0.48f }, { "osc2Semi", -12.0f }, { "osc2Fine", 16.0f },
                 { "osc3Mix", 0.42f }, { "osc3Semi", 7.0f }, { "osc3Fine", -14.0f },
                 { "subMix", 0.35f }, { "noiseLevel", 0.10f },
-                { "filter1Model", 2.0f }, { "filterRouting", 1.0f },
+                { "filter1Model", 11.0f }, { "filterRouting", 1.0f },
                 { "filter1Cutoff", 1900.0f }, { "filter1Res", 0.44f }, { "semMorph", 0.35f },
                 { "filter2Mode", 1.0f }, { "filter2Cutoff", 1600.0f }, { "filter2Res", 0.48f }, { "f2Spread", 0.80f },
                 { "lfo1Rate", 0.14f }, { "lfo2Rate", 0.09f }, { "lfo3Rate", 0.06f },
@@ -342,7 +342,7 @@ private:
                 { "osc2Mix", 0.48f }, { "osc2Semi", -12.0f }, { "osc2Fine", 6.0f },
                 { "osc3Mix", 0.0f },
                 { "subMix", 0.42f }, { "subShape", 1.0f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 540.0f }, { "filter1Res", 0.45f }, { "filter1EnvAmt", 0.62f }, { "filter1Drive", 0.36f },
+                { "filter1Model", 13.0f }, { "filter1Cutoff", 540.0f }, { "filter1Res", 0.45f }, { "filter1EnvAmt", 0.62f }, { "filter1Drive", 0.36f },
                 { "env1A", 0.002f }, { "env1D", 0.190f }, { "env1S", 0.22f }, { "env1R", 0.160f },
                 { "env2A", 0.002f }, { "env2D", 0.175f }, { "env2S", 0.08f }, { "env2R", 0.150f },
                 { "phaserMix", 0.20f }, { "phaserRate", 0.32f },
@@ -360,7 +360,7 @@ private:
                 { "unisonVoices", 1.0f }, { "unisonDetune", 0.14f }, { "unisonSpread", 0.75f },
                 { "osc2Mix", 0.36f }, { "osc2Semi", 12.0f }, { "osc2Fine", -6.0f },
                 { "osc3Mix", 0.22f }, { "osc3Semi", 24.0f }, { "osc3Fine", 5.0f },
-                { "filter1Model", 1.0f }, { "filter1Cutoff", 5200.0f }, { "filter1Res", 0.20f }, { "filter1EnvAmt", 0.32f },
+                { "filter1Model", 7.0f }, { "filter1Cutoff", 5200.0f }, { "filter1Res", 0.20f }, { "filter1EnvAmt", 0.32f },
                 { "env1A", 0.004f }, { "env1D", 0.780f }, { "env1S", 0.32f }, { "env1R", 0.850f },
                 { "phaserMix", 0.34f }, { "phaserRate", 0.38f }, { "phaserDepth", 0.68f },
                 { "chorusMix", 0.40f }, { "delayMix", 0.26f }, { "delayTime", 440.0f },
@@ -392,7 +392,7 @@ private:
                 { "osc1Bank", 0.0f }, { "osc1Wave", 5.0f }, { "osc2Wave", 4.0f }, { "osc3Wave", 4.0f }, { "wavePos", 0.10f },
                 { "unisonVoices", 0.0f }, { "unisonDetune", 0.0f }, { "unisonSpread", 0.0f },
                 { "osc2Mix", 0.0f }, { "osc3Mix", 0.0f }, { "subMix", 0.20f }, { "subShape", 2.0f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 380.0f }, { "filter1Res", 0.84f }, { "filter1EnvAmt", 0.76f }, { "filter1Drive", 0.68f },
+                { "filter1Model", 6.0f }, { "filter1Cutoff", 380.0f }, { "filter1Res", 0.84f }, { "filter1EnvAmt", 0.76f }, { "filter1Drive", 0.68f },
                 { "env1A", 0.002f }, { "env1D", 0.220f }, { "env1S", 0.15f }, { "env1R", 0.120f },
                 { "env2A", 0.002f }, { "env2D", 0.190f }, { "env2S", 0.0f }, { "env2R", 0.120f },
                 { "phaserMix", 0.26f }, { "phaserRate", 0.55f }, { "phaserDepth", 0.75f },
@@ -410,7 +410,7 @@ private:
                 { "osc2Mix", 0.25f }, { "osc2Semi", 0.0f }, { "osc2Fine", 4.0f },
                 { "osc3Mix", 0.12f }, { "osc3Semi", 12.0f }, { "osc3Fine", 0.0f },
                 { "xmodOsc3Pitch", 0.28f }, { "xmodOsc3Wave", 0.14f },
-                { "filter1Model", 1.0f }, { "filter1Cutoff", 3800.0f }, { "filter1Res", 0.15f }, { "filter1EnvAmt", 0.38f },
+                { "filter1Model", 10.0f }, { "filter1Cutoff", 3800.0f }, { "filter1Res", 0.15f }, { "filter1EnvAmt", 0.38f },
                 { "env1A", 0.003f }, { "env1D", 1.150f }, { "env1S", 0.24f }, { "env1R", 0.750f },
                 { "env2A", 0.003f }, { "env2D", 0.360f }, { "env2S", 0.12f }, { "env2R", 0.450f },
                 { "phaserMix", 0.22f }, { "phaserRate", 0.45f },
@@ -428,7 +428,7 @@ private:
                 { "osc2Mix", 0.52f }, { "osc2Semi", -12.0f }, { "osc2Fine", -12.0f },
                 { "osc3Mix", 0.40f }, { "osc3Semi", -24.0f }, { "osc3Fine", 11.0f },
                 { "subMix", 0.48f }, { "subShape", 0.0f }, { "noiseLevel", 0.09f }, { "noiseColor", 0.25f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 920.0f }, { "filter1Res", 0.32f }, { "filter1EnvAmt", 0.22f }, { "filter1Drive", 0.35f },
+                { "filter1Model", 13.0f }, { "filter1Cutoff", 920.0f }, { "filter1Res", 0.32f }, { "filter1EnvAmt", 0.22f }, { "filter1Drive", 0.35f },
                 { "vintageDrift", 0.65f }, { "voiceSpread", 0.88f },
                 { "env1A", 0.850f }, { "env1D", 1.600f }, { "env1S", 0.90f }, { "env1R", 2.400f },
                 { "phaserMix", 0.28f }, { "phaserRate", 0.12f }, { "phaserDepth", 0.70f },
@@ -446,7 +446,7 @@ private:
                 { "osc2Mix", 0.0f }, { "osc2Semi", 0.0f }, { "osc2Fine", 0.0f },
                 { "osc3Mix", 0.0f }, { "osc3Semi", 0.0f }, { "osc3Fine", 0.0f },
                 { "subMix", 0.0f }, { "noiseLevel", 0.0f },
-                { "filter1Model", 0.0f }, { "filterRouting", 0.0f },
+                { "filter1Model", 6.0f }, { "filterRouting", 0.0f },
                 { "filter1Cutoff", 16000.0f }, { "filter1Res", 0.0f }, { "filter1EnvAmt", 0.0f }, { "filter1Drive", 0.0f },
                 { "filter2Cutoff", 18000.0f }, { "filter2Res", 0.0f }, { "f2EnvAmt", 0.0f },
                 { "vintageDrift", 0.0f }, { "voiceSpread", 0.0f },
@@ -471,7 +471,7 @@ private:
                 { "osc2Mix", 0.50f }, { "osc2Semi", 12.0f }, { "osc2Fine", -12.0f },
                 { "osc3Mix", 0.26f }, { "osc3Semi", 0.0f }, { "osc3Fine", 10.0f },
                 { "subMix", 0.20f }, { "noiseLevel", 0.06f }, { "noiseColor", 0.85f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 4600.0f }, { "filter1Res", 0.18f }, { "filter1EnvAmt", 0.32f }, { "filter1Drive", 0.24f },
+                { "filter1Model", 6.0f }, { "filter1Cutoff", 4600.0f }, { "filter1Res", 0.18f }, { "filter1EnvAmt", 0.32f }, { "filter1Drive", 0.24f },
                 { "env1A", 0.006f }, { "env1D", 0.300f }, { "env1S", 0.85f }, { "env1R", 0.450f },
                 { "chorusMix", 0.42f }, { "delayMix", 0.30f }, { "delayTime", 375.0f }, { "delayFeedback", 0.42f },
                 { "reverbMix", 0.36f }, { "reverbDecay", 4.2f }, { "reverbSize", 1.30f },
@@ -487,7 +487,7 @@ private:
                 { "unisonVoices", 2.0f }, { "unisonDetune", 0.22f }, { "unisonSpread", 0.92f },
                 { "osc2Mix", 0.46f }, { "osc2Semi", 0.0f }, { "osc2Fine", 9.0f },
                 { "osc3Mix", 0.30f }, { "osc3Semi", 12.0f }, { "osc3Fine", -8.0f },
-                { "filter1Model", 2.0f }, { "filter1Cutoff", 3100.0f }, { "filter1Res", 0.24f }, { "semMorph", 0.25f },
+                { "filter1Model", 8.0f }, { "filter1Cutoff", 3100.0f }, { "filter1Res", 0.24f }, { "semMorph", 0.25f },
                 { "lfo2Rate", 0.18f }, { "mod5Src", 5.0f }, { "mod5Dst", 2.0f }, { "mod5Amt", 0.38f },
                 { "env1A", 0.580f }, { "env1D", 1.200f }, { "env1S", 0.88f }, { "env1R", 1.800f },
                 { "chorusMix", 0.50f }, { "delayMix", 0.26f }, { "delayTime", 480.0f },
@@ -503,7 +503,7 @@ private:
                 { "unisonVoices", 0.0f }, { "unisonDetune", 0.06f }, { "unisonSpread", 0.40f },
                 { "osc2Mix", 0.42f }, { "osc2Semi", 12.0f }, { "osc2Fine", 4.0f },
                 { "osc3Mix", 0.18f }, { "osc3Semi", 19.0f }, { "osc3Fine", -3.0f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 2400.0f }, { "filter1Res", 0.16f }, { "filter1EnvAmt", 0.42f },
+                { "filter1Model", 6.0f }, { "filter1Cutoff", 2400.0f }, { "filter1Res", 0.16f }, { "filter1EnvAmt", 0.42f },
                 { "env1A", 0.002f }, { "env1D", 0.340f }, { "env1S", 0.28f }, { "env1R", 0.220f },
                 { "env2A", 0.002f }, { "env2D", 0.180f }, { "env2S", 0.12f }, { "env2R", 0.180f },
                 { "chorusMix", 0.36f }, { "delayMix", 0.22f }, { "delayTime", 340.0f },
@@ -520,7 +520,7 @@ private:
                 { "osc2Mix", 0.55f }, { "osc2Semi", -12.0f }, { "osc2Fine", -6.0f },
                 { "osc3Mix", 0.22f }, { "osc3Semi", 0.0f }, { "osc3Fine", 8.0f },
                 { "subMix", 0.48f }, { "subShape", 1.0f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 820.0f }, { "filter1Res", 0.44f }, { "filter1EnvAmt", 0.54f }, { "filter1Drive", 0.65f },
+                { "filter1Model", 6.0f }, { "filter1Cutoff", 820.0f }, { "filter1Res", 0.44f }, { "filter1EnvAmt", 0.54f }, { "filter1Drive", 0.65f },
                 { "env1A", 0.003f }, { "env1D", 0.280f }, { "env1S", 0.65f }, { "env1R", 0.180f },
                 { "env2A", 0.003f }, { "env2D", 0.220f }, { "env2S", 0.18f }, { "env2R", 0.160f },
                 { "phaserMix", 0.18f }, { "reverbMix", 0.12f }, { "reverbDecay", 1.2f },
@@ -536,7 +536,7 @@ private:
                 { "unisonVoices", 1.0f }, { "unisonDetune", 0.14f }, { "unisonSpread", 0.70f },
                 { "osc2Mix", 0.34f }, { "osc2Semi", 12.0f }, { "osc2Fine", 6.0f },
                 { "osc3Mix", 0.20f }, { "osc3Semi", 0.0f }, { "osc3Fine", -6.0f },
-                { "filter1Model", 1.0f }, { "filter1Cutoff", 1600.0f }, { "filter1Res", 0.26f }, { "filter1EnvAmt", 0.58f },
+                { "filter1Model", 7.0f }, { "filter1Cutoff", 1600.0f }, { "filter1Res", 0.26f }, { "filter1EnvAmt", 0.58f },
                 { "env1A", 0.002f }, { "env1D", 0.320f }, { "env1S", 0.16f }, { "env1R", 0.420f },
                 { "env2A", 0.002f }, { "env2D", 0.240f }, { "env2S", 0.08f }, { "env2R", 0.280f },
                 { "chorusMix", 0.28f }, { "delayMix", 0.32f }, { "delayTime", 360.0f }, { "reverbMix", 0.28f }, { "reverbDecay", 2.8f }
@@ -551,7 +551,7 @@ private:
                 { "unisonVoices", 0.0f }, { "unisonDetune", 0.05f }, { "unisonSpread", 0.30f },
                 { "osc2Mix", 0.32f }, { "osc2Semi", 0.0f }, { "osc2Fine", 5.0f },
                 { "osc3Mix", 0.18f }, { "osc3Semi", 12.0f }, { "osc3Fine", -4.0f },
-                { "filter1Model", 1.0f }, { "filter1Cutoff", 2600.0f }, { "filter1Res", 0.30f }, { "filter1EnvAmt", 0.34f },
+                { "filter1Model", 7.0f }, { "filter1Cutoff", 2600.0f }, { "filter1Res", 0.30f }, { "filter1EnvAmt", 0.34f },
                 { "env1A", 0.025f }, { "env1D", 0.400f }, { "env1S", 0.82f }, { "env1R", 0.320f },
                 { "chorusMix", 0.24f }, { "delayMix", 0.24f }, { "delayTime", 410.0f }, { "reverbMix", 0.30f }, { "reverbDecay", 2.9f }
             }
@@ -559,13 +559,13 @@ private:
 
         // 26: TI Bit-Crush Glitch Arp
         presets.push_back({
-            "TI Bit-Crush Glitch Arp", "Arp", "Redtails Audio Lab",
+            "TI Bit-Crush Glitch Arp", "Arp / Seq", "Redtails Audio Lab",
             {
                 { "osc1Bank", 0.0f }, { "osc1Wave", 11.0f }, { "osc2Wave", 3.0f }, { "osc3Wave", 12.0f }, { "wavePos", 0.58f },
                 { "unisonVoices", 1.0f }, { "unisonDetune", 0.15f }, { "unisonSpread", 0.80f },
                 { "osc2Mix", 0.38f }, { "osc2Semi", 12.0f }, { "osc2Fine", -7.0f },
                 { "osc3Mix", 0.24f }, { "osc3Semi", -12.0f }, { "osc3Fine", 7.0f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 2100.0f }, { "filter1Res", 0.46f }, { "filter1EnvAmt", 0.52f }, { "filter1Drive", 0.38f },
+                { "filter1Model", 6.0f }, { "filter1Cutoff", 2100.0f }, { "filter1Res", 0.46f }, { "filter1EnvAmt", 0.52f }, { "filter1Drive", 0.38f },
                 { "lfo1Wave", 5.0f }, { "lfo1Sync", 1.0f }, { "lfo1Div", 12.0f },
                 { "mod5Src", 4.0f }, { "mod5Dst", 2.0f }, { "mod5Amt", 0.50f },
                 { "env1A", 0.002f }, { "env1D", 0.180f }, { "env1S", 0.18f }, { "env1R", 0.200f },
@@ -582,7 +582,7 @@ private:
                 { "osc2Mix", 0.46f }, { "osc2Semi", -12.0f }, { "osc2Fine", 5.0f },
                 { "osc3Mix", 0.22f }, { "osc3Semi", 0.0f }, { "osc3Fine", -6.0f },
                 { "subMix", 0.50f }, { "subShape", 0.0f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 520.0f }, { "filter1Res", 0.38f }, { "filter1EnvAmt", 0.64f }, { "filter1Drive", 0.48f },
+                { "filter1Model", 6.0f }, { "filter1Cutoff", 520.0f }, { "filter1Res", 0.38f }, { "filter1EnvAmt", 0.64f }, { "filter1Drive", 0.48f },
                 { "env1A", 0.002f }, { "env1D", 0.240f }, { "env1S", 0.35f }, { "env1R", 0.160f },
                 { "env2A", 0.002f }, { "env2D", 0.200f }, { "env2S", 0.10f }, { "env2R", 0.140f },
                 { "reverbMix", 0.10f }, { "glueThresh", -14.0f }, { "glueRatio", 4.5f }, { "glueMakeup", 3.0f }
@@ -597,7 +597,7 @@ private:
                 { "unisonVoices", 2.0f }, { "unisonDetune", 0.24f }, { "unisonSpread", 0.85f },
                 { "osc2Mix", 0.44f }, { "osc2Semi", 0.0f }, { "osc2Fine", 9.0f },
                 { "osc3Mix", 0.30f }, { "osc3Semi", -12.0f }, { "osc3Fine", -8.0f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 1100.0f }, { "filter1Res", 0.32f }, { "filter1EnvAmt", 0.62f }, { "filter1Drive", 0.30f },
+                { "filter1Model", 6.0f }, { "filter1Cutoff", 1100.0f }, { "filter1Res", 0.32f }, { "filter1EnvAmt", 0.62f }, { "filter1Drive", 0.30f },
                 { "env1A", 0.003f }, { "env1D", 0.260f }, { "env1S", 0.18f }, { "env1R", 0.320f },
                 { "env2A", 0.003f }, { "env2D", 0.220f }, { "env2S", 0.08f }, { "env2R", 0.240f },
                 { "chorusMix", 0.30f }, { "delayMix", 0.34f }, { "delayTime", 375.0f }, { "delayFeedback", 0.44f },
@@ -614,7 +614,7 @@ private:
                 { "osc2Mix", 0.45f }, { "osc2Semi", 12.0f }, { "osc2Fine", 11.0f },
                 { "osc3Mix", 0.38f }, { "osc3Semi", -12.0f }, { "osc3Fine", -10.0f },
                 { "noiseLevel", 0.08f }, { "noiseColor", 0.80f },
-                { "filter1Model", 2.0f }, { "filter1Cutoff", 3800.0f }, { "filter1Res", 0.30f }, { "semMorph", 0.30f },
+                { "filter1Model", 8.0f }, { "filter1Cutoff", 3800.0f }, { "filter1Res", 0.30f }, { "semMorph", 0.30f },
                 { "lfo1Rate", 0.12f }, { "mod5Src", 4.0f }, { "mod5Dst", 2.0f }, { "mod5Amt", 0.48f },
                 { "env1A", 0.850f }, { "env1D", 1.600f }, { "env1S", 0.90f }, { "env1R", 2.400f },
                 { "phaserMix", 0.32f }, { "chorusMix", 0.48f }, { "delayMix", 0.38f }, { "delayTime", 560.0f },
@@ -704,7 +704,7 @@ private:
 
         // 35: JP-8 Narrow Pulse Arp
         presets.push_back({
-            "JP-8 Narrow Pulse Arp", "Arp", "Redtails Audio Lab",
+            "JP-8 Narrow Pulse Arp", "Arp / Seq", "Redtails Audio Lab",
             {
                 { "osc1Bank", 1.0f }, { "osc1Wave", 6.0f }, { "osc2Wave", 5.0f }, { "osc3Wave", 0.0f }, { "wavePos", 0.20f },
                 { "unisonVoices", 1.0f }, { "unisonDetune", 0.14f }, { "unisonSpread", 0.60f },
@@ -806,7 +806,7 @@ private:
                 { "unisonVoices", 1.0f }, { "unisonDetune", 0.12f }, { "unisonSpread", 0.60f },
                 { "osc2Mix", 0.46f }, { "osc2Semi", 0.0f }, { "osc2Fine", 6.0f },
                 { "osc3Mix", 0.0f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 2600.0f }, { "filter1Res", 0.26f }, { "filter1EnvAmt", 0.44f },
+                { "filter1Model", 3.0f }, { "filter1Cutoff", 2600.0f }, { "filter1Res", 0.26f }, { "filter1EnvAmt", 0.44f },
                 { "vintageDrift", 0.52f }, { "voiceSpread", 0.65f },
                 { "env1A", 0.005f }, { "env1D", 0.720f }, { "env1S", 0.36f }, { "env1R", 0.680f },
                 { "chorusMix", 0.34f }, { "delayMix", 0.24f }, { "reverbMix", 0.30f }, { "reverbDecay", 2.8f }
@@ -821,7 +821,7 @@ private:
                 { "unisonVoices", 1.0f }, { "unisonDetune", 0.14f }, { "unisonSpread", 0.78f },
                 { "osc2Mix", 0.42f }, { "osc2Semi", 12.0f }, { "osc2Fine", -6.0f },
                 { "osc3Mix", 0.28f }, { "osc3Semi", 0.0f }, { "osc3Fine", 8.0f },
-                { "filter1Model", 1.0f }, { "filter1Cutoff", 4800.0f }, { "filter1Res", 0.22f }, { "filter1EnvAmt", 0.36f },
+                { "filter1Model", 4.0f }, { "filter1Cutoff", 4800.0f }, { "filter1Res", 0.22f }, { "filter1EnvAmt", 0.36f },
                 { "env1A", 0.004f }, { "env1D", 0.920f }, { "env1S", 0.26f }, { "env1R", 1.100f },
                 { "chorusMix", 0.44f }, { "delayMix", 0.32f }, { "delayTime", 440.0f }, { "reverbMix", 0.42f }, { "reverbDecay", 4.0f }
             }
@@ -865,7 +865,7 @@ private:
                 { "unisonVoices", 0.0f }, { "unisonDetune", 0.05f }, { "unisonSpread", 0.25f },
                 { "osc2Mix", 0.52f }, { "osc2Semi", -12.0f }, { "osc2Fine", 5.0f },
                 { "osc3Mix", 0.0f }, { "subMix", 0.40f }, { "subShape", 1.0f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 520.0f }, { "filter1Res", 0.36f }, { "filter1EnvAmt", 0.66f }, { "filter1Drive", 0.42f },
+                { "filter1Model", 3.0f }, { "filter1Cutoff", 520.0f }, { "filter1Res", 0.36f }, { "filter1EnvAmt", 0.66f }, { "filter1Drive", 0.42f },
                 { "vintageDrift", 0.34f },
                 { "env1A", 0.002f }, { "env1D", 0.230f }, { "env1S", 0.38f }, { "env1R", 0.150f },
                 { "env2A", 0.002f }, { "env2D", 0.190f }, { "env2S", 0.10f }, { "env2R", 0.140f },
@@ -875,13 +875,13 @@ private:
 
         // 46: P5 PWM Electro Arp
         presets.push_back({
-            "P5 PWM Electro Arp", "Arp", "Redtails Audio Lab",
+            "P5 PWM Electro Arp", "Arp / Seq", "Redtails Audio Lab",
             {
                 { "osc1Bank", 2.0f }, { "osc1Wave", 6.0f }, { "osc2Wave", 5.0f }, { "osc3Wave", 0.0f }, { "wavePos", 0.40f },
                 { "unisonVoices", 1.0f }, { "unisonDetune", 0.14f }, { "unisonSpread", 0.65f },
                 { "osc2Mix", 0.48f }, { "osc2Semi", 0.0f }, { "osc2Fine", 7.0f },
                 { "osc3Mix", 0.0f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 1650.0f }, { "filter1Res", 0.34f }, { "filter1EnvAmt", 0.54f },
+                { "filter1Model", 3.0f }, { "filter1Cutoff", 1650.0f }, { "filter1Res", 0.34f }, { "filter1EnvAmt", 0.54f },
                 { "lfo1Rate", 0.65f }, { "mod5Src", 4.0f }, { "mod5Dst", 2.0f }, { "mod5Amt", 0.40f },
                 { "env1A", 0.002f }, { "env1D", 0.210f }, { "env1S", 0.20f }, { "env1R", 0.220f },
                 { "delayMix", 0.34f }, { "delayTime", 340.0f }, { "reverbMix", 0.24f }
@@ -896,7 +896,7 @@ private:
                 { "unisonVoices", 1.0f }, { "unisonDetune", 0.10f }, { "unisonSpread", 0.60f },
                 { "osc2Mix", 0.34f }, { "osc2Semi", 12.0f }, { "osc2Fine", 4.0f },
                 { "osc3Mix", 0.22f }, { "osc3Semi", -12.0f }, { "osc3Fine", -4.0f },
-                { "filter1Model", 1.0f }, { "filter1Cutoff", 4200.0f }, { "filter1Res", 0.18f },
+                { "filter1Model", 4.0f }, { "filter1Cutoff", 4200.0f }, { "filter1Res", 0.18f },
                 { "env1A", 0.004f }, { "env1D", 0.450f }, { "env1S", 0.78f }, { "env1R", 0.350f },
                 { "chorusMix", 0.42f }, { "delayMix", 0.20f }, { "reverbMix", 0.30f }, { "reverbDecay", 2.8f }
             }
@@ -925,7 +925,7 @@ private:
                 { "unisonVoices", 2.0f }, { "unisonDetune", 0.26f }, { "unisonSpread", 0.95f },
                 { "osc2Mix", 0.44f }, { "osc2Semi", 12.0f }, { "osc2Fine", 8.0f },
                 { "osc3Mix", 0.36f }, { "osc3Semi", -12.0f }, { "osc3Fine", -9.0f },
-                { "filter1Model", 1.0f }, { "filter1Cutoff", 4400.0f }, { "filter1Res", 0.18f },
+                { "filter1Model", 4.0f }, { "filter1Cutoff", 4400.0f }, { "filter1Res", 0.18f },
                 { "env1A", 0.500f }, { "env1D", 1.200f }, { "env1S", 0.90f }, { "env1R", 1.850f },
                 { "chorusMix", 0.56f }, { "delayMix", 0.24f }, { "reverbMix", 0.52f }, { "reverbDecay", 5.8f }
             }
@@ -941,7 +941,7 @@ private:
                 { "unisonVoices", 1.0f }, { "unisonDetune", 0.12f }, { "unisonSpread", 0.65f },
                 { "osc2Mix", 0.40f }, { "osc2Semi", 12.0f }, { "osc2Fine", 5.0f },
                 { "osc3Mix", 0.26f }, { "osc3Semi", -12.0f }, { "osc3Fine", -4.0f },
-                { "filter1Model", 1.0f }, { "filter1Cutoff", 2400.0f }, { "filter1Res", 0.28f }, { "filter1EnvAmt", 0.52f },
+                { "filter1Model", 10.0f }, { "filter1Cutoff", 2400.0f }, { "filter1Res", 0.28f }, { "filter1EnvAmt", 0.52f },
                 { "env1A", 0.003f }, { "env1D", 0.420f }, { "env1S", 0.18f }, { "env1R", 0.500f },
                 { "env2A", 0.003f }, { "env2D", 0.300f }, { "env2S", 0.10f }, { "env2R", 0.360f },
                 { "delayMix", 0.34f }, { "delayTime", 380.0f }, { "reverbMix", 0.34f }, { "reverbDecay", 3.4f }
@@ -957,7 +957,7 @@ private:
                 { "osc2Mix", 0.54f }, { "osc2Semi", 0.0f }, { "osc2Fine", -14.0f },
                 { "osc3Mix", 0.32f }, { "osc3Semi", -12.0f }, { "osc3Fine", 12.0f },
                 { "subMix", 0.55f }, { "subShape", 0.0f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 740.0f }, { "filter1Res", 0.42f }, { "filter1EnvAmt", 0.48f }, { "filter1Drive", 0.68f },
+                { "filter1Model", 9.0f }, { "filter1Cutoff", 740.0f }, { "filter1Res", 0.42f }, { "filter1EnvAmt", 0.48f }, { "filter1Drive", 0.68f },
                 { "env1A", 0.006f }, { "env1D", 0.320f }, { "env1S", 0.86f }, { "env1R", 0.220f },
                 { "phaserMix", 0.24f }, { "reverbMix", 0.10f },
                 { "glueThresh", -15.0f }, { "glueRatio", 5.0f }, { "glueMakeup", 3.5f }
@@ -972,7 +972,7 @@ private:
                 { "unisonVoices", 2.0f }, { "unisonDetune", 0.18f }, { "unisonSpread", 0.78f },
                 { "osc2Mix", 0.46f }, { "osc2Semi", 0.0f }, { "osc2Fine", 8.0f },
                 { "osc3Mix", 0.26f }, { "osc3Semi", -12.0f }, { "osc3Fine", -6.0f },
-                { "filter1Model", 1.0f }, { "filter1Cutoff", 1900.0f }, { "filter1Res", 0.24f }, { "filter1EnvAmt", 0.50f }, { "filter1Drive", 0.26f },
+                { "filter1Model", 10.0f }, { "filter1Cutoff", 1900.0f }, { "filter1Res", 0.24f }, { "filter1EnvAmt", 0.50f }, { "filter1Drive", 0.26f },
                 { "env1A", 0.035f }, { "env1D", 0.450f }, { "env1S", 0.80f }, { "env1R", 0.460f },
                 { "chorusMix", 0.40f }, { "delayMix", 0.18f }, { "reverbMix", 0.32f }, { "reverbDecay", 3.1f }
             }
@@ -987,7 +987,7 @@ private:
                 { "osc2Mix", 0.50f }, { "osc2Semi", 0.0f }, { "osc2Fine", 7.0f },
                 { "osc3Mix", 0.24f }, { "osc3Semi", 12.0f }, { "osc3Fine", -8.0f },
                 { "noiseLevel", 0.07f }, { "noiseColor", 0.35f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 1850.0f }, { "filter1Res", 0.18f }, { "filter1EnvAmt", 0.28f },
+                { "filter1Model", 9.0f }, { "filter1Cutoff", 1850.0f }, { "filter1Res", 0.18f }, { "filter1EnvAmt", 0.28f },
                 { "vintageDrift", 0.72f }, { "voiceSpread", 0.62f },
                 { "env1A", 0.008f }, { "env1D", 0.780f }, { "env1S", 0.34f }, { "env1R", 0.650f },
                 { "chorusMix", 0.48f }, { "delayMix", 0.22f }, { "reverbMix", 0.34f }, { "reverbDecay", 2.9f }
@@ -1002,7 +1002,7 @@ private:
                 { "unisonVoices", 2.0f }, { "unisonDetune", 0.24f }, { "unisonSpread", 0.94f },
                 { "osc2Mix", 0.46f }, { "osc2Semi", 0.0f }, { "osc2Fine", 9.0f },
                 { "osc3Mix", 0.34f }, { "osc3Semi", 12.0f }, { "osc3Fine", -9.0f },
-                { "filter1Model", 2.0f }, { "filter1Cutoff", 2900.0f }, { "filter1Res", 0.26f }, { "semMorph", 0.24f },
+                { "filter1Model", 11.0f }, { "filter1Cutoff", 2900.0f }, { "filter1Res", 0.26f }, { "semMorph", 0.24f },
                 { "lfo2Rate", 0.15f }, { "mod5Src", 5.0f }, { "mod5Dst", 2.0f }, { "mod5Amt", 0.44f },
                 { "env1A", 0.550f }, { "env1D", 1.300f }, { "env1S", 0.88f }, { "env1R", 1.850f },
                 { "chorusMix", 0.50f }, { "delayMix", 0.28f }, { "reverbMix", 0.54f }, { "reverbDecay", 6.0f }
@@ -1017,7 +1017,7 @@ private:
                 { "unisonVoices", 2.0f }, { "unisonDetune", 0.22f }, { "unisonSpread", 0.80f },
                 { "osc2Mix", 0.46f }, { "osc2Semi", 0.0f }, { "osc2Fine", 9.0f },
                 { "osc3Mix", 0.24f }, { "osc3Semi", -12.0f }, { "osc3Fine", -7.0f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 3200.0f }, { "filter1Res", 0.34f }, { "filter1EnvAmt", 0.44f }, { "filter1Drive", 0.36f },
+                { "filter1Model", 9.0f }, { "filter1Cutoff", 3200.0f }, { "filter1Res", 0.34f }, { "filter1EnvAmt", 0.44f }, { "filter1Drive", 0.36f },
                 { "env1A", 0.005f }, { "env1D", 0.340f }, { "env1S", 0.82f }, { "env1R", 0.360f },
                 { "chorusMix", 0.32f }, { "delayMix", 0.28f }, { "delayTime", 375.0f }, { "reverbMix", 0.28f }
             }
@@ -1031,7 +1031,7 @@ private:
                 { "unisonVoices", 1.0f }, { "unisonDetune", 0.12f }, { "unisonSpread", 0.72f },
                 { "osc2Mix", 0.36f }, { "osc2Semi", 12.0f }, { "osc2Fine", 5.0f },
                 { "osc3Mix", 0.22f }, { "osc3Semi", 24.0f }, { "osc3Fine", -5.0f },
-                { "filter1Model", 1.0f }, { "filter1Cutoff", 4600.0f }, { "filter1Res", 0.20f }, { "filter1EnvAmt", 0.36f },
+                { "filter1Model", 10.0f }, { "filter1Cutoff", 4600.0f }, { "filter1Res", 0.20f }, { "filter1EnvAmt", 0.36f },
                 { "env1A", 0.002f }, { "env1D", 0.880f }, { "env1S", 0.20f }, { "env1R", 1.050f },
                 { "chorusMix", 0.36f }, { "delayMix", 0.34f }, { "delayTime", 420.0f }, { "reverbMix", 0.40f }, { "reverbDecay", 3.8f }
             }
@@ -1039,13 +1039,13 @@ private:
 
         // 57: Peak Chord Fifths Arp
         presets.push_back({
-            "Peak Chord Fifths Arp", "Arp", "Redtails Audio Lab",
+            "Peak Chord Fifths Arp", "Arp / Seq", "Redtails Audio Lab",
             {
                 { "osc1Bank", 3.0f }, { "osc1Wave", 10.0f }, { "osc2Wave", 1.0f }, { "osc3Wave", 5.0f }, { "wavePos", 0.50f },
                 { "unisonVoices", 1.0f }, { "unisonDetune", 0.16f }, { "unisonSpread", 0.78f },
                 { "osc2Mix", 0.42f }, { "osc2Semi", 0.0f }, { "osc2Fine", 8.0f },
                 { "osc3Mix", 0.28f }, { "osc3Semi", 12.0f }, { "osc3Fine", -6.0f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 1700.0f }, { "filter1Res", 0.30f }, { "filter1EnvAmt", 0.52f },
+                { "filter1Model", 9.0f }, { "filter1Cutoff", 1700.0f }, { "filter1Res", 0.30f }, { "filter1EnvAmt", 0.52f },
                 { "env1A", 0.002f }, { "env1D", 0.240f }, { "env1S", 0.16f }, { "env1R", 0.280f },
                 { "delayMix", 0.36f }, { "delayTime", 350.0f }, { "delayFeedback", 0.46f }, { "reverbMix", 0.30f }
             }
@@ -1060,7 +1060,7 @@ private:
                 { "osc2Mix", 0.48f }, { "osc2Semi", 12.0f }, { "osc2Fine", 10.0f },
                 { "osc3Mix", 0.40f }, { "osc3Semi", -12.0f }, { "osc3Fine", -11.0f },
                 { "noiseLevel", 0.08f }, { "noiseColor", 0.85f },
-                { "filter1Model", 2.0f }, { "filter1Cutoff", 4200.0f }, { "filter1Res", 0.24f },
+                { "filter1Model", 11.0f }, { "filter1Cutoff", 4200.0f }, { "filter1Res", 0.24f },
                 { "lfo1Rate", 0.10f }, { "mod5Src", 4.0f }, { "mod5Dst", 2.0f }, { "mod5Amt", 0.45f },
                 { "env1A", 0.900f }, { "env1D", 1.700f }, { "env1S", 0.92f }, { "env1R", 2.600f },
                 { "chorusMix", 0.54f }, { "delayMix", 0.38f }, { "delayTime", 580.0f },
@@ -1076,7 +1076,7 @@ private:
                 { "unisonVoices", 0.0f }, { "unisonDetune", 0.06f }, { "unisonSpread", 0.40f },
                 { "osc2Mix", 0.38f }, { "osc2Semi", 7.0f }, { "osc2Fine", 6.0f },
                 { "osc3Mix", 0.24f }, { "osc3Semi", 19.0f }, { "osc3Fine", -5.0f },
-                { "filter1Model", 1.0f }, { "filter1Cutoff", 2800.0f }, { "filter1Res", 0.36f }, { "filter1EnvAmt", 0.56f },
+                { "filter1Model", 10.0f }, { "filter1Cutoff", 2800.0f }, { "filter1Res", 0.36f }, { "filter1EnvAmt", 0.56f },
                 { "env1A", 0.002f }, { "env1D", 0.220f }, { "env1S", 0.08f }, { "env1R", 0.260f },
                 { "env2A", 0.002f }, { "env2D", 0.160f }, { "env2S", 0.04f }, { "env2R", 0.180f },
                 { "delayMix", 0.30f }, { "delayTime", 310.0f }, { "reverbMix", 0.28f }
@@ -1093,7 +1093,7 @@ private:
                 { "unisonVoices", 0.0f }, { "unisonDetune", 0.05f }, { "unisonSpread", 0.15f },
                 { "osc2Mix", 0.56f }, { "osc2Semi", 0.0f }, { "osc2Fine", 7.0f },
                 { "osc3Mix", 0.48f }, { "osc3Semi", -12.0f }, { "osc3Fine", -5.0f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 480.0f }, { "filter1Res", 0.32f }, { "filter1EnvAmt", 0.68f }, { "filter1Drive", 0.56f },
+                { "filter1Model", 13.0f }, { "filter1Cutoff", 480.0f }, { "filter1Res", 0.32f }, { "filter1EnvAmt", 0.68f }, { "filter1Drive", 0.56f },
                 { "vintageDrift", 0.44f },
                 { "env1A", 0.002f }, { "env1D", 0.260f }, { "env1S", 0.48f }, { "env1R", 0.160f },
                 { "env2A", 0.002f }, { "env2D", 0.220f }, { "env2S", 0.12f }, { "env2R", 0.150f },
@@ -1109,7 +1109,7 @@ private:
                 { "unisonVoices", 1.0f }, { "unisonDetune", 0.12f }, { "unisonSpread", 0.78f },
                 { "osc2Mix", 0.45f }, { "osc2Semi", 0.0f }, { "osc2Fine", 4.0f },
                 { "osc3Mix", 0.0f }, { "subMix", 0.35f }, { "subShape", 1.0f },
-                { "filter1Model", 1.0f }, { "filter1Cutoff", 2400.0f }, { "filter1Res", 0.20f }, { "filter1EnvAmt", 0.26f },
+                { "filter1Model", 14.0f }, { "filter1Cutoff", 2400.0f }, { "filter1Res", 0.20f }, { "filter1EnvAmt", 0.26f },
                 { "vintageDrift", 0.30f }, { "voiceSpread", 0.70f },
                 { "env1A", 0.280f }, { "env1D", 0.900f }, { "env1S", 0.86f }, { "env1R", 1.250f },
                 { "chorusMix", 0.72f }, { "chorusRate", 0.54f }, { "chorusDepth", 0.78f },
@@ -1125,7 +1125,7 @@ private:
                 { "unisonVoices", 3.0f }, { "unisonDetune", 0.34f }, { "unisonSpread", 0.96f },
                 { "osc2Mix", 0.44f }, { "osc2Semi", 12.0f }, { "osc2Fine", -10.0f },
                 { "osc3Mix", 0.0f }, { "subMix", 0.22f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 4800.0f }, { "filter1Res", 0.20f }, { "filter1EnvAmt", 0.32f }, { "filter1Drive", 0.26f },
+                { "filter1Model", 13.0f }, { "filter1Cutoff", 4800.0f }, { "filter1Res", 0.20f }, { "filter1EnvAmt", 0.32f }, { "filter1Drive", 0.26f },
                 { "env1A", 0.006f }, { "env1D", 0.320f }, { "env1S", 0.84f }, { "env1R", 0.440f },
                 { "chorusMix", 0.44f }, { "delayMix", 0.30f }, { "delayTime", 375.0f }, { "reverbMix", 0.38f }, { "reverbDecay", 4.2f },
                 { "glueThresh", -11.0f }, { "glueRatio", 3.5f }, { "glueMakeup", 2.0f }
@@ -1140,7 +1140,7 @@ private:
                 { "unisonVoices", 1.0f }, { "unisonDetune", 0.14f }, { "unisonSpread", 0.50f },
                 { "osc2Mix", 0.48f }, { "osc2Semi", 0.0f }, { "osc2Fine", 8.0f },
                 { "osc3Mix", 0.0f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 2200.0f }, { "filter1Res", 0.58f }, { "filter1EnvAmt", 0.46f }, { "filter1Drive", 0.62f },
+                { "filter1Model", 13.0f }, { "filter1Cutoff", 2200.0f }, { "filter1Res", 0.58f }, { "filter1EnvAmt", 0.46f }, { "filter1Drive", 0.62f },
                 { "vintageDrift", 0.48f },
                 { "env1A", 0.004f }, { "env1D", 0.300f }, { "env1S", 0.80f }, { "env1R", 0.260f },
                 { "delayMix", 0.24f }, { "reverbMix", 0.20f }
@@ -1155,7 +1155,7 @@ private:
                 { "unisonVoices", 0.0f }, { "unisonDetune", 0.06f }, { "unisonSpread", 0.25f },
                 { "osc2Mix", 0.48f }, { "osc2Semi", 0.0f }, { "osc2Fine", 6.0f },
                 { "osc3Mix", 0.30f }, { "osc3Semi", -12.0f }, { "osc3Fine", -5.0f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 1600.0f }, { "filter1Res", 0.42f }, { "filter1EnvAmt", 0.54f }, { "filter1Drive", 0.44f },
+                { "filter1Model", 13.0f }, { "filter1Cutoff", 1600.0f }, { "filter1Res", 0.42f }, { "filter1EnvAmt", 0.54f }, { "filter1Drive", 0.44f },
                 { "vintageDrift", 0.42f },
                 { "env1A", 0.004f }, { "env1D", 0.280f }, { "env1S", 0.76f }, { "env1R", 0.240f },
                 { "chorusMix", 0.22f }, { "delayMix", 0.22f }, { "reverbMix", 0.20f }
@@ -1170,7 +1170,7 @@ private:
                 { "unisonVoices", 2.0f }, { "unisonDetune", 0.22f }, { "unisonSpread", 0.80f },
                 { "osc2Mix", 0.52f }, { "osc2Semi", 0.0f }, { "osc2Fine", 10.0f },
                 { "osc3Mix", 0.28f }, { "osc3Semi", -12.0f }, { "osc3Fine", -8.0f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 1550.0f }, { "filter1Res", 0.26f }, { "filter1EnvAmt", 0.50f }, { "filter1Drive", 0.42f },
+                { "filter1Model", 13.0f }, { "filter1Cutoff", 1550.0f }, { "filter1Res", 0.26f }, { "filter1EnvAmt", 0.50f }, { "filter1Drive", 0.42f },
                 { "vintageDrift", 0.62f }, { "voiceSpread", 0.72f },
                 { "env1A", 0.042f }, { "env1D", 0.460f }, { "env1S", 0.82f }, { "env1R", 0.480f },
                 { "chorusMix", 0.42f }, { "reverbMix", 0.30f }, { "reverbDecay", 3.0f }
@@ -1185,7 +1185,7 @@ private:
                 { "unisonVoices", 1.0f }, { "unisonDetune", 0.14f }, { "unisonSpread", 0.48f },
                 { "osc2Mix", 0.46f }, { "osc2Semi", 0.0f }, { "osc2Fine", -7.0f },
                 { "osc3Mix", 0.0f }, { "xmodEnv2Pitch", 0.30f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 2800.0f }, { "filter1Res", 0.36f }, { "filter1EnvAmt", 0.46f }, { "filter1Drive", 0.50f },
+                { "filter1Model", 13.0f }, { "filter1Cutoff", 2800.0f }, { "filter1Res", 0.36f }, { "filter1EnvAmt", 0.46f }, { "filter1Drive", 0.50f },
                 { "vintageDrift", 0.46f },
                 { "env1A", 0.004f }, { "env1D", 0.320f }, { "env1S", 0.80f }, { "env1R", 0.300f },
                 { "env2A", 0.004f }, { "env2D", 0.200f }, { "env2S", 0.0f }, { "env2R", 0.180f },
@@ -1201,7 +1201,7 @@ private:
                 { "unisonVoices", 2.0f }, { "unisonDetune", 0.22f }, { "unisonSpread", 0.84f },
                 { "osc2Mix", 0.42f }, { "osc2Semi", 12.0f }, { "osc2Fine", 8.0f },
                 { "osc3Mix", 0.0f },
-                { "filter1Model", 1.0f }, { "filter1Cutoff", 1500.0f }, { "filter1Res", 0.28f }, { "filter1EnvAmt", 0.58f },
+                { "filter1Model", 14.0f }, { "filter1Cutoff", 1500.0f }, { "filter1Res", 0.28f }, { "filter1EnvAmt", 0.58f },
                 { "env1A", 0.002f }, { "env1D", 0.290f }, { "env1S", 0.14f }, { "env1R", 0.340f },
                 { "env2A", 0.002f }, { "env2D", 0.220f }, { "env2S", 0.06f }, { "env2R", 0.240f },
                 { "chorusMix", 0.36f }, { "delayMix", 0.34f }, { "delayTime", 360.0f }, { "reverbMix", 0.34f }, { "reverbDecay", 3.4f }
@@ -1210,13 +1210,13 @@ private:
 
         // 68: Diva Juno DCO Arp
         presets.push_back({
-            "Diva Juno DCO Arp", "Arp", "Redtails Audio Lab",
+            "Diva Juno DCO Arp", "Arp / Seq", "Redtails Audio Lab",
             {
                 { "osc1Bank", 4.0f }, { "osc1Wave", 7.0f }, { "osc2Wave", 8.0f }, { "osc3Wave", 7.0f }, { "wavePos", 0.30f },
                 { "unisonVoices", 1.0f }, { "unisonDetune", 0.12f }, { "unisonSpread", 0.65f },
                 { "osc2Mix", 0.44f }, { "osc2Semi", 0.0f }, { "osc2Fine", 5.0f },
                 { "osc3Mix", 0.0f }, { "subMix", 0.30f }, { "subShape", 1.0f },
-                { "filter1Model", 1.0f }, { "filter1Cutoff", 1450.0f }, { "filter1Res", 0.32f }, { "filter1EnvAmt", 0.56f },
+                { "filter1Model", 14.0f }, { "filter1Cutoff", 1450.0f }, { "filter1Res", 0.32f }, { "filter1EnvAmt", 0.56f },
                 { "env1A", 0.002f }, { "env1D", 0.210f }, { "env1S", 0.18f }, { "env1R", 0.220f },
                 { "chorusMix", 0.60f }, { "delayMix", 0.30f }, { "delayTime", 340.0f }, { "reverbMix", 0.26f }
             }
@@ -1230,7 +1230,7 @@ private:
                 { "unisonVoices", 1.0f }, { "unisonDetune", 0.14f }, { "unisonSpread", 0.70f },
                 { "osc2Mix", 0.40f }, { "osc2Semi", 12.0f }, { "osc2Fine", 6.0f },
                 { "osc3Mix", 0.22f }, { "osc3Semi", 0.0f }, { "osc3Fine", -7.0f },
-                { "filter1Model", 0.0f }, { "filter1Cutoff", 2200.0f }, { "filter1Res", 0.18f }, { "filter1EnvAmt", 0.34f }, { "filter1Drive", 0.24f },
+                { "filter1Model", 13.0f }, { "filter1Cutoff", 2200.0f }, { "filter1Res", 0.18f }, { "filter1EnvAmt", 0.34f }, { "filter1Drive", 0.24f },
                 { "vintageDrift", 0.56f }, { "voiceSpread", 0.65f },
                 { "env1A", 0.006f }, { "env1D", 0.820f }, { "env1S", 0.36f }, { "env1R", 0.750f },
                 { "phaserMix", 0.20f }, { "chorusMix", 0.44f }, { "delayMix", 0.22f }, { "reverbMix", 0.34f }, { "reverbDecay", 3.0f }

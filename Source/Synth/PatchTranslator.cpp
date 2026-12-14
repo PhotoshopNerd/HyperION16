@@ -698,7 +698,7 @@ PatchTranslator::TranslationResult PatchTranslator::importUheH2P(
             ++mappedCount;
         } else if (key == "cut" || key == "cutoff" || key == "vcf_cutoff" || key == "f1cutoff") {
             if (rawVal > 127.0f)
-                setParamPlain(apvts, "filter1Cutoff", std::clamp(rawVal, 20.0f, 18000.0f));
+                setParamPlain(apvts, "filter1Cutoff", std::clamp(rawVal, 15.0f, 22000.0f));
             else
                 setParamNormalized(apvts, "filter1Cutoff", normVal);
             ++mappedCount;
@@ -744,7 +744,7 @@ PatchTranslator::TranslationResult PatchTranslator::importUheH2P(
             setParamNormalized(apvts, "delayMix", normVal);
             ++mappedCount;
         } else if (key == "delaytime" || key == "dlytime" || key == "delay_time") {
-            if (rawVal >= 40.0f && rawVal <= 1200.0f)
+            if (rawVal >= 1.0f && rawVal <= 2500.0f)
                 setParamPlain(apvts, "delayTime", rawVal);
             else
                 setParamNormalized(apvts, "delayTime", normVal);
@@ -756,7 +756,7 @@ PatchTranslator::TranslationResult PatchTranslator::importUheH2P(
             setParamNormalized(apvts, "reverbMix", normVal);
             ++mappedCount;
         } else if (key == "reverbdecay" || key == "revdecay" || key == "reverbtime" || key == "revtime" || key == "reverb_decay") {
-            if (rawVal >= 0.3f && rawVal <= 12.0f)
+            if (rawVal >= 0.1f && rawVal <= 30.0f)
                 setParamPlain(apvts, "reverbDecay", rawVal);
             else
                 setParamNormalized(apvts, "reverbDecay", normVal);
@@ -765,31 +765,31 @@ PatchTranslator::TranslationResult PatchTranslator::importUheH2P(
             setParamNormalized(apvts, "reverbSize", normVal);
             ++mappedCount;
         } else if (key == "reverbdamp" || key == "revdamp" || key == "reverb_damp") {
-            if (rawVal >= 1000.0f && rawVal <= 16000.0f)
+            if (rawVal >= 250.0f && rawVal <= 20000.0f)
                 setParamPlain(apvts, "reverbDamp", rawVal);
             else
                 setParamNormalized(apvts, "reverbDamp", normVal);
             ++mappedCount;
         } else if (key == "gluethresh" || key == "compthresh" || key == "comp_thresh" || key == "compressor" || key == "comp") {
-            if (rawVal <= 0.0f && rawVal >= -30.0f)
+            if (rawVal <= 0.0f && rawVal >= -40.0f)
                 setParamPlain(apvts, "glueThresh", rawVal);
             else
-                setParamPlain(apvts, "glueThresh", -30.0f * normVal);
+                setParamPlain(apvts, "glueThresh", -40.0f * normVal);
             ++mappedCount;
         } else if (key == "glueratio" || key == "compratio" || key == "comp_ratio") {
-            if (rawVal >= 1.5f && rawVal <= 10.0f)
+            if (rawVal >= 1.0f && rawVal <= 20.0f)
                 setParamPlain(apvts, "glueRatio", rawVal);
             else
                 setParamNormalized(apvts, "glueRatio", normVal);
             ++mappedCount;
         } else if (key == "gluemakeup" || key == "compmakeup" || key == "comp_makeup") {
-            if (rawVal >= 0.0f && rawVal <= 12.0f)
+            if (rawVal >= 0.0f && rawVal <= 24.0f)
                 setParamPlain(apvts, "glueMakeup", rawVal);
             else
                 setParamNormalized(apvts, "glueMakeup", normVal);
             ++mappedCount;
         } else if (key == "limiterceiling" || key == "ceiling" || key == "lim_ceiling") {
-            if (rawVal <= -0.1f && rawVal >= -6.0f)
+            if (rawVal <= 0.0f && rawVal >= -12.0f)
                 setParamPlain(apvts, "limiterCeiling", rawVal);
             else
                 setParamNormalized(apvts, "limiterCeiling", normVal);
@@ -883,6 +883,7 @@ PatchTranslator::TranslationResult PatchTranslator::importSysExBytes(
         synthTag = "Jupiter-8";
     } else if (payload[0] == 0x01) {
         targetBank = 2;
+        targetFilter = 3;
         synthFamily = "Sequential";
         synthTag = "Sequential";
     } else if (payload[0] == 0x10) {
@@ -892,6 +893,7 @@ PatchTranslator::TranslationResult PatchTranslator::importSysExBytes(
         synthTag = "Oberheim";
     } else if (payloadLen >= 3 && payload[0] == 0x00 && payload[1] == 0x20 && payload[2] == 0x29) {
         targetBank = 3;
+        targetFilter = 9;
         synthFamily = "Novation";
         synthTag = "Novation Peak";
     }

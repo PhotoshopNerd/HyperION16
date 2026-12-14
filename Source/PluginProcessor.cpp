@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "Synth/Phase4ParameterDefs.h"
+#include <unordered_map>
 
 namespace {
 struct HyperION16Sound : public juce::SynthesiserSound {
@@ -713,13 +714,19 @@ void HyperION16AudioProcessor::syncPartParamValuesFromTree(int partIndex, const 
     if (!stateTree.isValid())
         return;
 
-    auto readParam = [&](const juce::String& id, float fallback) -> float {
-        for (int i = 0; i < stateTree.getNumChildren(); ++i) {
-            const auto child = stateTree.getChild(i);
-            if (child.getProperty("id").toString() == id)
-                return static_cast<float>(child.getProperty("value", fallback));
-        }
-        return fallback;
+    std::unordered_map<std::string, float> paramMap;
+    const int numChildren = stateTree.getNumChildren();
+    paramMap.reserve(static_cast<size_t>(numChildren));
+    for (int i = 0; i < numChildren; ++i) {
+        const auto child = stateTree.getChild(i);
+        const auto idVar = child.getProperty("id");
+        if (!idVar.isVoid())
+            paramMap[idVar.toString().toStdString()] = static_cast<float>(child.getProperty("value", 0.0f));
+    }
+
+    auto readParam = [&](const char* id, float fallback) -> float {
+        const auto it = paramMap.find(id);
+        return (it != paramMap.end()) ? it->second : fallback;
     };
 
     auto store = [&](std::atomic<float>& target, const char* id, float fallback) {
@@ -1207,9 +1214,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "osc2Mix", "Osc 2 Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.35f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        "osc2Semi", "Osc 2 Semitones", juce::NormalisableRange<float>(-24.0f, 24.0f, 1.0f), -12.0f));
+        "osc2Semi", "Osc 2 Semitones", juce::NormalisableRange<float>(-48.0f, 48.0f, 1.0f), -12.0f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        "osc2Fine", "Osc 2 Fine", juce::NormalisableRange<float>(-50.0f, 50.0f, 1.0f), 14.0f));
+        "osc2Fine", "Osc 2 Fine", juce::NormalisableRange<float>(-100.0f, 100.0f, 1.0f), 14.0f));
 
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         "osc3Wave", "Osc 3 Waveform",
@@ -1223,9 +1230,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "osc3Mix", "Osc 3 Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.20f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        "osc3Semi", "Osc 3 Semitones", juce::NormalisableRange<float>(-24.0f, 24.0f, 1.0f), 7.0f));
+        "osc3Semi", "Osc 3 Semitones", juce::NormalisableRange<float>(-48.0f, 48.0f, 1.0f), 7.0f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        "osc3Fine", "Osc 3 Fine", juce::NormalisableRange<float>(-50.0f, 50.0f, 1.0f), -8.0f));
+        "osc3Fine", "Osc 3 Fine", juce::NormalisableRange<float>(-100.0f, 100.0f, 1.0f), -8.0f));
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "subMix", "Sub Osc Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.25f));
@@ -1267,7 +1274,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
         0));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "filter1Cutoff", "Filter 1 Cutoff",
-        juce::NormalisableRange<float>(20.0f, 18000.0f, 1.0f, 0.28f), 3200.0f));
+        juce::NormalisableRange<float>(15.0f, 22000.0f, 1.0f, 0.28f), 3200.0f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "filter1Res", "Filter 1 Resonance", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.22f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
@@ -1277,7 +1284,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "semMorph", "SEM LP-Notch-HP", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.0f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        "keyTrack", "Key Track", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.50f));
+        "keyTrack", "Key Track", juce::NormalisableRange<float>(-1.0f, 2.0f, 0.001f), 0.50f));
 
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         "filter2Mode", "Filter 2 Mode",
@@ -1298,7 +1305,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
         0));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "filter2Cutoff", "Filter 2 Cutoff",
-        juce::NormalisableRange<float>(20.0f, 18000.0f, 1.0f, 0.28f), 14000.0f));
+        juce::NormalisableRange<float>(15.0f, 22000.0f, 1.0f, 0.28f), 14000.0f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "filter2Res", "Filter 2 Resonance", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.12f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
@@ -1311,7 +1318,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "voiceSpread", "Voice Pan Spread", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.45f));
 
-    auto timeRange = juce::NormalisableRange<float>(0.001f, 8.0f, 0.001f, 0.32f);
+    auto timeRange = juce::NormalisableRange<float>(0.0005f, 20.0f, 0.0005f, 0.26f);
     params.push_back(std::make_unique<juce::AudioParameterFloat>("env1A", "Env 1 Attack",  timeRange, 0.008f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>("env1D", "Env 1 Decay",   timeRange, 0.320f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>("env1S", "Env 1 Sustain", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.78f));
@@ -1329,7 +1336,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
 
     const juce::StringArray lfoWaves { "Sine", "Triangle", "Saw Up", "Ramp Down", "Square", "S&H Random", "Smooth Rand" };
     const juce::StringArray lfoDivs  { "4/1", "2/1", "1/1", "1/2D", "1/2", "1/2T", "1/4D", "1/4", "1/4T", "1/8D", "1/8", "1/8T", "1/16", "1/32" };
-    auto lfoRateRange = juce::NormalisableRange<float>(0.05f, 40.0f, 0.01f, 0.35f);
+    auto lfoRateRange = juce::NormalisableRange<float>(0.01f, 100.0f, 0.01f, 0.26f);
 
     params.push_back(std::make_unique<juce::AudioParameterChoice>("lfo1Wave",   "LFO 1 Wave", lfoWaves, 1));
     params.push_back(std::make_unique<juce::AudioParameterBool>  ("lfo1Sync",   "LFO 1 Sync", false));
@@ -1408,46 +1415,46 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "phaserMix", "Phaser Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.0f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        "phaserRate", "Phaser Rate", juce::NormalisableRange<float>(0.05f, 6.0f, 0.01f, 0.45f), 0.45f));
+        "phaserRate", "Phaser Rate", juce::NormalisableRange<float>(0.01f, 20.0f, 0.01f, 0.35f), 0.45f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "phaserDepth", "Phaser Depth", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.65f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        "phaserFeedback", "Phaser Feedback", juce::NormalisableRange<float>(0.0f, 0.88f, 0.001f), 0.40f));
+        "phaserFeedback", "Phaser Feedback", juce::NormalisableRange<float>(-0.95f, 0.95f, 0.001f), 0.40f));
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "chorusMix", "Chorus Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.50f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        "chorusRate", "Chorus Rate", juce::NormalisableRange<float>(0.05f, 5.0f, 0.01f, 0.45f), 0.65f));
+        "chorusRate", "Chorus Rate", juce::NormalisableRange<float>(0.01f, 20.0f, 0.01f, 0.35f), 0.65f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "chorusDepth", "Chorus Depth", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.55f));
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "delayMix", "Delay Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.35f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        "delayTime", "Delay Time", juce::NormalisableRange<float>(40.0f, 1200.0f, 1.0f, 0.45f), 380.0f));
+        "delayTime", "Delay Time", juce::NormalisableRange<float>(1.0f, 2500.0f, 1.0f, 0.40f), 380.0f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        "delayFeedback", "Delay Feedback", juce::NormalisableRange<float>(0.0f, 0.90f, 0.001f), 0.38f));
+        "delayFeedback", "Delay Feedback", juce::NormalisableRange<float>(0.0f, 1.10f, 0.001f), 0.38f));
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "reverbMix", "Reverb Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.42f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        "reverbDecay", "Reverb Decay", juce::NormalisableRange<float>(0.3f, 12.0f, 0.01f, 0.45f), 2.4f));
+        "reverbDecay", "Reverb Decay", juce::NormalisableRange<float>(0.1f, 30.0f, 0.01f, 0.38f), 2.4f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        "reverbSize", "Reverb Size", juce::NormalisableRange<float>(0.4f, 1.6f, 0.001f), 1.0f));
+        "reverbSize", "Reverb Size", juce::NormalisableRange<float>(0.2f, 2.5f, 0.001f), 1.0f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        "reverbDamp", "Reverb Damping", juce::NormalisableRange<float>(1000.0f, 16000.0f, 1.0f, 0.45f), 6500.0f));
+        "reverbDamp", "Reverb Damping", juce::NormalisableRange<float>(250.0f, 20000.0f, 1.0f, 0.40f), 6500.0f));
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        "masterGain", "Master Gain", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.80f));
+        "masterGain", "Master Gain", juce::NormalisableRange<float>(0.0f, 1.5f, 0.001f), 0.80f));
 
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        "glueThresh", "Glue Threshold", juce::NormalisableRange<float>(-30.0f, 0.0f, 0.1f), -6.0f));
+        "glueThresh", "Glue Threshold", juce::NormalisableRange<float>(-40.0f, 0.0f, 0.1f), -6.0f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        "glueRatio", "Glue Ratio", juce::NormalisableRange<float>(1.5f, 10.0f, 0.1f), 2.0f));
+        "glueRatio", "Glue Ratio", juce::NormalisableRange<float>(1.0f, 20.0f, 0.1f), 2.0f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        "glueMakeup", "Glue Makeup", juce::NormalisableRange<float>(0.0f, 12.0f, 0.1f), 1.5f));
+        "glueMakeup", "Glue Makeup", juce::NormalisableRange<float>(0.0f, 24.0f, 0.1f), 1.5f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        "limiterCeiling", "Limiter Ceiling", juce::NormalisableRange<float>(-6.0f, -0.1f, 0.05f), -0.3f));
+        "limiterCeiling", "Limiter Ceiling", juce::NormalisableRange<float>(-12.0f, 0.0f, 0.05f), -0.3f));
 
     juce::AudioProcessorValueTreeState::ParameterLayout layout { params.begin(), params.end() };
     Redtails::Synth::ParamIDs::addPhase4Parameters(layout);
@@ -1965,8 +1972,11 @@ bool HyperION16AudioProcessor::saveMultiPerformanceFile(const juce::File& file, 
         "phaserMix", "phaserRate", "phaserDepth", "phaserFeedback",
         "chorusMix", "chorusRate", "chorusDepth",
         "delayMix", "delayTime", "delayFeedback",
+        Redtails::Synth::ParamIDs::delayTapeMode,
+        Redtails::Synth::ParamIDs::delayFeedback200,
         "reverbMix", "reverbDecay", "reverbSize", "reverbDamp",
-        "masterGain", "glueThresh", "glueRatio", "glueMakeup", "limiterCeiling"
+        "masterGain", "glueThresh", "glueRatio", "glueMakeup", "limiterCeiling",
+        Redtails::Synth::ParamIDs::knobQuantizeMode
     };
     for (const char* paramId : kMasterFxIds) {
         if (auto* raw = apvts.getRawParameterValue(paramId))
