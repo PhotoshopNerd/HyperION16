@@ -59,6 +59,7 @@ public:
 
         partBuffer.setSize(2, std::max(64, maxBlockSize), false, true, true);
         partMidi.ensureSize(2048);
+        activeTransposedNote.fill(-1);
         tailSilentSamples = 0;
         isSleeping = true;
     }
@@ -104,14 +105,22 @@ public:
                     continue;
 
                 const int transposed = std::clamp(note + routing.transposeSemitones, 0, 127);
+                if (note >= 0 && note < 128)
+                    activeTransposedNote[static_cast<size_t>(note)] = static_cast<int8_t>(transposed);
                 partMidi.addEvent(juce::MidiMessage::noteOn(msg.getChannel(), transposed, msg.getVelocity()), samplePos);
                 isSleeping = false;
                 tailSilentSamples = 0;
             } else if (msg.isNoteOff()) {
                 const int note = msg.getNoteNumber();
-                const int transposed = std::clamp(note + routing.transposeSemitones, 0, 127);
+                int transposed = std::clamp(note + routing.transposeSemitones, 0, 127);
+                if (note >= 0 && note < 128 && activeTransposedNote[static_cast<size_t>(note)] >= 0) {
+                    transposed = static_cast<int>(activeTransposedNote[static_cast<size_t>(note)]);
+                    activeTransposedNote[static_cast<size_t>(note)] = -1;
+                }
                 partMidi.addEvent(juce::MidiMessage::noteOff(msg.getChannel(), transposed, msg.getVelocity()), samplePos);
             } else {
+                if (msg.isAllNotesOff() || msg.isAllSoundOff())
+                    activeTransposedNote.fill(-1);
                 // Pass CC, PitchBend, Aftertouch, Sustain, AllNotesOff
                 partMidi.addEvent(msg, samplePos);
             }
@@ -227,6 +236,11 @@ private:
     double sampleRate = 44100.0;
     juce::AudioBuffer<float> partBuffer;
     juce::MidiBuffer partMidi;
+    std::array<int8_t, 128> activeTransposedNote = [] {
+        std::array<int8_t, 128> arr {};
+        arr.fill(-1);
+        return arr;
+    }();
     int tailSilentSamples = 0;
     bool isSleeping = true;
 };

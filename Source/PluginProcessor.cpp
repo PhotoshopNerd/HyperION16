@@ -10,13 +10,15 @@ struct HyperION16Sound : public juce::SynthesiserSound {
 
 class HyperION16Voice : public juce::SynthesiserVoice {
 public:
-    HyperION16Voice(int voiceIdx,
+    HyperION16Voice(int partIdx,
+                    int voiceIdx,
                     const HyperION16AudioProcessor& procRef,
                     const Redtails::Synth::WavetableBank& bankRef,
                     Redtails::Synth::AnalogDriftEngine& driftRef,
                     const HyperION16AudioProcessor::PartParamValues& paramVals,
                     const Redtails::Synth::ArpeggiatorEngine& arpRef)
-        : voiceIndex(voiceIdx),
+        : partIndex(partIdx),
+          voiceIndex(voiceIdx),
           processor(procRef),
           bank(bankRef),
           driftEngine(driftRef),
@@ -233,11 +235,18 @@ public:
 
         const bool hasAudioRateFilterFM = (xmod.osc3ToF1Cutoff > 0.001f);
         int controlCounter = 0;
+        const int initialNumSamples = numSamples;
+        float lastE1 = 0.0f;
+        float lastE2 = 0.0f;
+        float lastE3 = 0.0f;
 
         while (--numSamples >= 0) {
             const float e1 = env1Amp.getNextSample();
             const float e2 = env2Filter.getNextSample();
             const float e3 = env3Mod.getNextSample();
+            lastE1 = e1;
+            lastE2 = e2;
+            lastE3 = e3;
 
             if (controlCounter == 0) {
                 modSources.set(Redtails::Synth::ModSource::Env1Amp,    e1);
@@ -416,6 +425,11 @@ public:
                 break;
             }
         }
+
+        if (initialNumSamples > 0) {
+            processor.publishVoiceModTelemetry(partIndex, lastE1, lastE2, lastE3,
+                                               lfo1Val, lfo2Val, lfo3Val);
+        }
     }
 
 private:
@@ -442,6 +456,7 @@ private:
             voiceEnvScale);
     }
 
+    int partIndex = 0;
     int voiceIndex = 0;
     const HyperION16AudioProcessor& processor;
     const Redtails::Synth::WavetableBank& bank;
@@ -506,7 +521,7 @@ HyperION16AudioProcessor::HyperION16AudioProcessor()
 
         auto& ps = partSynths[static_cast<size_t>(i)];
         for (int v = 0; v < voicesPerPart; ++v)
-            ps.addVoice(new HyperION16Voice(v, *this, wavetableBank, driftEngine, partParamValues[static_cast<size_t>(i)], part.arpeggiator));
+            ps.addVoice(new HyperION16Voice(i, v, *this, wavetableBank, driftEngines[static_cast<size_t>(i)], partParamValues[static_cast<size_t>(i)], part.arpeggiator));
         ps.addSound(new HyperION16Sound());
     }
     multiEngine.getPart(0).routing.midiChannel = 0; // Omni by default for Part 1
@@ -714,8 +729,10 @@ void HyperION16AudioProcessor::selectActiveEditPart(int newPartIndex) {
     multiEngine.setActiveEditPart(clamped);
 
     auto& incoming = multiEngine.getPart(clamped);
-    if (incoming.patchState.isValid() && incoming.patchState.getNumChildren() > 0)
+    if (incoming.patchState.isValid() && incoming.patchState.getNumChildren() > 0) {
         apvts.replaceState(incoming.patchState.createCopy());
+        syncActivePartParamValuesFromLiveAPVTS(clamped);
+    }
 
     {
         const juce::SpinLock::ScopedLockType lock(stateStringLock);
@@ -732,8 +749,19 @@ bool HyperION16AudioProcessor::loadPresetForPart(int partIndex, const juce::Stri
     if (clamped == activeIdx)
         return loadPresetById(presetId);
 
-    // Snapshot current active part before temporarily using APVTS to load target preset
+    // Snapshot current active part and suppress live audio-thread APVTS sync
+    // so loading an inactive part never glitches active audio playback.
     syncActivePartFromProcessorState();
+    struct ScopedSyncSuppress {
+        std::atomic<bool>& flag;
+        explicit ScopedSyncSuppress(std::atomic<bool>& f) noexcept : flag(f) {
+            flag.store(true, std::memory_order_release);
+        }
+        ~ScopedSyncSuppress() noexcept {
+            flag.store(false, std::memory_order_release);
+        }
+    } syncGuard(suppressLiveApvtsSync);
+
     auto& activePart = multiEngine.getPart(activeIdx);
     auto& targetPart = multiEngine.getPart(clamped);
 
@@ -1169,7 +1197,11 @@ bool HyperION16AudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts
 void HyperION16AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     for (auto& ps : partSynths)
         ps.setCurrentPlaybackSampleRate(sampleRate);
-    driftEngine.prepare(sampleRate);
+    for (auto& de : driftEngines)
+        de.prepare(sampleRate);
+    masterFxLfo1.prepare(sampleRate);
+    masterFxLfo2.prepare(sampleRate);
+    masterFxLfo3.prepare(sampleRate);
     multiEngine.prepare(sampleRate, samplesPerBlock);
 
     SingleSuite::FX::PhaserEngine::Parameters pInit;
@@ -1234,8 +1266,10 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         }
     }
 
-    // Sync live APVTS parameters for the currently edited part (lock-free)
-    syncActivePartParamValuesFromLiveAPVTS(multiEngine.getActiveEditPart());
+    // Sync live APVTS parameters for the currently edited part (lock-free),
+    // skipped while background part loads or batch conversions temporarily stage APVTS.
+    if (!suppressLiveApvtsSync.load(std::memory_order_acquire))
+        syncActivePartParamValuesFromLiveAPVTS(multiEngine.getActiveEditPart());
 
     // Step 1: Route MIDI to all 16 parts (Channel, Key/Vel Splits, Transpose, 32-Step Arp)
     multiEngine.routeMidiToParts(midiMessages, numSamples,
@@ -1284,6 +1318,41 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
     float phaserModOffset     = 0.0f;
     float reverbModOffset     = 0.0f;
     float masterGainModOffset = 0.0f;
+    const int activePartIdx = multiEngine.getActiveEditPart();
+    const bool activePartHasVoices = activeVoiceCounts[static_cast<size_t>(activePartIdx)] > 0;
+    const auto& activeParams = partParamValues[static_cast<size_t>(activePartIdx)];
+    const double curBpm = hostBpm.load(std::memory_order_relaxed);
+
+    masterFxLfo1.setParameters(
+        static_cast<Redtails::Synth::LFOWaveform>(static_cast<int>(activeParams.lfo1Wave.load(std::memory_order_relaxed))),
+        activeParams.lfo1Sync.load(std::memory_order_relaxed) > 0.5f,
+        activeParams.lfo1Rate.load(std::memory_order_relaxed),
+        static_cast<Redtails::Synth::LFOSyncDivision>(static_cast<int>(activeParams.lfo1Div.load(std::memory_order_relaxed))),
+        curBpm, 0.0f, 0.0f);
+    masterFxLfo2.setParameters(
+        static_cast<Redtails::Synth::LFOWaveform>(static_cast<int>(activeParams.lfo2Wave.load(std::memory_order_relaxed))),
+        activeParams.lfo2Sync.load(std::memory_order_relaxed) > 0.5f,
+        activeParams.lfo2Rate.load(std::memory_order_relaxed),
+        static_cast<Redtails::Synth::LFOSyncDivision>(static_cast<int>(activeParams.lfo2Div.load(std::memory_order_relaxed))),
+        curBpm, 0.0f, 0.0f);
+    masterFxLfo3.setParameters(
+        static_cast<Redtails::Synth::LFOWaveform>(static_cast<int>(activeParams.lfo3Wave.load(std::memory_order_relaxed))),
+        activeParams.lfo3Sync.load(std::memory_order_relaxed) > 0.5f,
+        activeParams.lfo3Rate.load(std::memory_order_relaxed),
+        static_cast<Redtails::Synth::LFOSyncDivision>(static_cast<int>(activeParams.lfo3Div.load(std::memory_order_relaxed))),
+        curBpm, 0.0f, 0.0f);
+
+    const float idleLfo1 = masterFxLfo1.advanceBlock(numSamples);
+    const float idleLfo2 = masterFxLfo2.advanceBlock(numSamples);
+    const float idleLfo3 = masterFxLfo3.advanceBlock(numSamples);
+
+    const float env1Val = activePartHasVoices ? lastVoiceEnv1.load(std::memory_order_relaxed) : 0.0f;
+    const float env2Val = activePartHasVoices ? lastVoiceEnv2.load(std::memory_order_relaxed) : 0.0f;
+    const float env3Val = activePartHasVoices ? lastVoiceEnv3.load(std::memory_order_relaxed) : 0.0f;
+    const float lfo1Val = activePartHasVoices ? lastVoiceLfo1.load(std::memory_order_relaxed) : idleLfo1;
+    const float lfo2Val = activePartHasVoices ? lastVoiceLfo2.load(std::memory_order_relaxed) : idleLfo2;
+    const float lfo3Val = activePartHasVoices ? lastVoiceLfo3.load(std::memory_order_relaxed) : idleLfo3;
+
     const float anim1 = cachedParams.animate1->load(std::memory_order_relaxed);
     const float anim2 = cachedParams.animate2->load(std::memory_order_relaxed);
     const float mw    = modWheelValue.load(std::memory_order_relaxed);
@@ -1301,11 +1370,19 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
 
         const int src = static_cast<int>(cachedParams.modSlots[us].src->load(std::memory_order_relaxed));
         float srcVal = 0.0f;
-        if (src == 8) srcVal = mw;
-        else if (src == 9) srcVal = at;
-        else if (src == 11) srcVal = anim1;
-        else if (src == 12) srcVal = anim2;
-        else continue;
+        switch (src) {
+            case 1:  srcVal = env1Val; break;
+            case 2:  srcVal = env2Val; break;
+            case 3:  srcVal = env3Val; break;
+            case 4:  srcVal = lfo1Val; break;
+            case 5:  srcVal = lfo2Val; break;
+            case 6:  srcVal = lfo3Val; break;
+            case 8:  srcVal = mw;      break;
+            case 9:  srcVal = at;      break;
+            case 11: srcVal = anim1;   break;
+            case 12: srcVal = anim2;   break;
+            default: continue;
+        }
 
         if (dst == 18)      chorusModOffset     += srcVal * amt;
         else if (dst == 19) delayModOffset      += srcVal * amt;
@@ -1505,7 +1582,9 @@ Redtails::Synth::PresetManager::ImportReport HyperION16AudioProcessor::batchImpo
     const juce::Array<juce::File>& files,
     const juce::String& targetBankName)
 {
+    suppressLiveApvtsSync.store(true, std::memory_order_release);
     auto report = presetManager.batchImportFilesToBank(files, targetBankName, apvts);
+    suppressLiveApvtsSync.store(false, std::memory_order_release);
     if (report.success) {
         {
             const juce::SpinLock::ScopedLockType lock(stateStringLock);
@@ -1554,7 +1633,9 @@ Redtails::Synth::PatchTranslator::BatchResult HyperION16AudioProcessor::batchCon
     const juce::Array<juce::File>& files,
     const juce::File& outputDir)
 {
+    suppressLiveApvtsSync.store(true, std::memory_order_release);
     auto res = Redtails::Synth::PatchTranslator::batchConvertToH16(files, outputDir, apvts);
+    suppressLiveApvtsSync.store(false, std::memory_order_release);
     if (outputDir.isAChildOf(presetManager.getPresetsRootDirectory())
         || outputDir == presetManager.getPresetsRootDirectory())
     {

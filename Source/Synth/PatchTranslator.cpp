@@ -455,6 +455,22 @@ PatchTranslator::BatchResult PatchTranslator::batchConvertToH16(
     if (!outputDir.exists())
         outputDir.createDirectory();
 
+    // Snapshot live APVTS state once for the entire batch and guarantee restoration on exit
+    const auto savedBatchState = apvts.copyState();
+    const float savedTheme = apvts.getRawParameterValue("uiTheme")->load();
+    const float savedAuto  = apvts.getRawParameterValue("autoTheme")->load();
+    struct ScopedApvtsRestore {
+        juce::AudioProcessorValueTreeState& state;
+        juce::ValueTree snapshot;
+        float theme;
+        float autoTheme;
+        ~ScopedApvtsRestore() {
+            state.replaceState(snapshot);
+            setParamPlain(state, "uiTheme", theme);
+            setParamPlain(state, "autoTheme", autoTheme);
+        }
+    } batchStateGuard { apvts, savedBatchState, savedTheme, savedAuto };
+
     for (const auto& srcFile : files) {
         std::vector<ExtractedPatch> extracted;
         auto tr = extractPatchesFromFile(srcFile, apvts, extracted);

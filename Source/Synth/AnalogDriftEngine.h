@@ -37,7 +37,9 @@ public:
 
             // Alternating L/R voice card panning (OB-6 / Jupiter-8 stereo voice allocation)
             const float sign = (v % 2 == 0) ? -1.0f : 1.0f;
-            const float magnitude = 0.15f + 0.85f * (static_cast<float>(v / 2) / 7.0f);
+            // Normalize across 8 voices per part (4 L/R pairs) so stereo spread reaches full +/-1.0
+            const float pairIdx = static_cast<float>((v % 8) / 2);
+            const float magnitude = 0.15f + 0.85f * (pairIdx / 3.0f);
 
             voices[uv].staticPitchSemis = h1 * 0.16;               // up to +/- 16 cents at 100% Vintage
             voices[uv].staticCutoffMult = 1.0f + static_cast<float>(h2) * 0.11f;

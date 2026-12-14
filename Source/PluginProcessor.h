@@ -284,6 +284,20 @@ public:
     float  getOutputPeakRight()  const noexcept { return peakRight.load(std::memory_order_relaxed); }
     float  getGainReductionDb()  const noexcept { return gainReductionDb.load(std::memory_order_relaxed); }
 
+    // Lock-free voice modulator telemetry for post-bus Master FX modulation (LFO 1-3 & Env 1-3)
+    void publishVoiceModTelemetry(int partIdx, float env1, float env2, float env3,
+                                  float lfo1, float lfo2, float lfo3) const noexcept
+    {
+        if (partIdx == multiEngine.getActiveEditPart()) {
+            lastVoiceEnv1.store(env1, std::memory_order_relaxed);
+            lastVoiceEnv2.store(env2, std::memory_order_relaxed);
+            lastVoiceEnv3.store(env3, std::memory_order_relaxed);
+            lastVoiceLfo1.store(lfo1, std::memory_order_relaxed);
+            lastVoiceLfo2.store(lfo2, std::memory_order_relaxed);
+            lastVoiceLfo3.store(lfo3, std::memory_order_relaxed);
+        }
+    }
+
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     juce::AudioProcessorValueTreeState apvts;
 
@@ -297,7 +311,7 @@ private:
     std::array<PartParamValues, Redtails::Synth::MultiTimbralEngine::kNumParts> partParamValues;
 
     Redtails::Synth::WavetableBank wavetableBank;
-    Redtails::Synth::AnalogDriftEngine driftEngine;
+    std::array<Redtails::Synth::AnalogDriftEngine, Redtails::Synth::MultiTimbralEngine::kNumParts> driftEngines;
     Redtails::Synth::PresetManager presetManager;
     Redtails::Synth::MultiTimbralEngine multiEngine;
     std::array<juce::Synthesiser, Redtails::Synth::MultiTimbralEngine::kNumParts> partSynths;
@@ -327,6 +341,20 @@ private:
     std::atomic<float>  peakLeft        { 0.0f };
     std::atomic<float>  peakRight       { 0.0f };
     std::atomic<float>  gainReductionDb { 0.0f };
+
+    // Voice-to-Master-FX modulation telemetry & idle LFO fallback
+    mutable std::atomic<float> lastVoiceEnv1 { 0.0f };
+    mutable std::atomic<float> lastVoiceEnv2 { 0.0f };
+    mutable std::atomic<float> lastVoiceEnv3 { 0.0f };
+    mutable std::atomic<float> lastVoiceLfo1 { 0.0f };
+    mutable std::atomic<float> lastVoiceLfo2 { 0.0f };
+    mutable std::atomic<float> lastVoiceLfo3 { 0.0f };
+    Redtails::Synth::TempoSyncLFO masterFxLfo1;
+    Redtails::Synth::TempoSyncLFO masterFxLfo2;
+    Redtails::Synth::TempoSyncLFO masterFxLfo3;
+
+    // Prevents audio-thread APVTS sync from reading temporary staging states during background/batch loads
+    std::atomic<bool> suppressLiveApvtsSync { false };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HyperION16AudioProcessor)
 };

@@ -94,6 +94,8 @@ public:
     void reset() noexcept {
         ic1L = ic2L = 0.0f;
         ic1R = ic2R = 0.0f;
+        ic1L_s2 = ic2L_s2 = 0.0f;
+        ic1R_s2 = ic2R_s2 = 0.0f;
     }
 
     void setParameters(float cutoffHz,
@@ -213,6 +215,65 @@ public:
         }
     }
 
+    // Single-pass LP -> BP -> HP multimode morph (fixes 3x state corruption in DivaMultimode)
+    inline void processMultimodeStereo(float inL, float inR, float morph, float& outL, float& outR) noexcept {
+        const float dInL = (drive > 1.001f) ? (fastTanh(inL * drive) * invDrive) : inL;
+        const float dInR = (drive > 1.001f) ? (fastTanh(inR * drive) * invDrive) : inR;
+
+        const float v3L = dInL - ic2L;
+        const float v1L = a1 * ic1L + a2 * v3L;
+        const float v2L = ic2L + a2 * ic1L + a3 * v3L;
+        ic1L = fastTanh((2.0f * v1L - ic1L) * 0.45f) * 2.2222222f;
+        ic2L = fastTanh((2.0f * v2L - ic2L) * 0.45f) * 2.2222222f;
+
+        const float v3R = dInR - ic2R;
+        const float v1R = a1 * ic1R + a2 * v3R;
+        const float v2R = ic2R + a2 * ic1R + a3 * v3R;
+        ic1R = fastTanh((2.0f * v1R - ic1R) * 0.45f) * 2.2222222f;
+        ic2R = fastTanh((2.0f * v2R - ic2R) * 0.45f) * 2.2222222f;
+
+        const float hpL = dInL - k * v1L - v2L;
+        const float hpR = dInR - k * v1R - v2R;
+
+        const float m = std::clamp(morph, 0.0f, 1.0f);
+        if (m < 0.5f) {
+            const float t = m * 2.0f;
+            outL = (1.0f - t) * v2L + t * v1L;
+            outR = (1.0f - t) * v2R + t * v1R;
+        } else {
+            const float t = (m - 0.5f) * 2.0f;
+            outL = (1.0f - t) * v1L + t * hpL;
+            outR = (1.0f - t) * v1R + t * hpR;
+        }
+    }
+
+    // True 2-stage 24 dB/oct SVF cascade with independent stage-2 integrators (mode: 1 = BP24, 2 = HP24)
+    inline void processMode24Stereo(float inL, float inR, int mode, float& outL, float& outR) noexcept {
+        float s1L = 0.0f, s1R = 0.0f;
+        processModeStereo(inL, inR, mode, s1L, s1R);
+
+        // Stage 2 (no double input drive)
+        const float v3L = s1L - ic2L_s2;
+        const float v1L = a1 * ic1L_s2 + a2 * v3L;
+        const float v2L = ic2L_s2 + a2 * ic1L_s2 + a3 * v3L;
+        ic1L_s2 = fastTanh((2.0f * v1L - ic1L_s2) * 0.45f) * 2.2222222f;
+        ic2L_s2 = fastTanh((2.0f * v2L - ic2L_s2) * 0.45f) * 2.2222222f;
+
+        const float v3R = s1R - ic2R_s2;
+        const float v1R = a1 * ic1R_s2 + a2 * v3R;
+        const float v2R = ic2R_s2 + a2 * ic1R_s2 + a3 * v3R;
+        ic1R_s2 = fastTanh((2.0f * v1R - ic1R_s2) * 0.45f) * 2.2222222f;
+        ic2R_s2 = fastTanh((2.0f * v2R - ic2R_s2) * 0.45f) * 2.2222222f;
+
+        if (mode == 2) {
+            outL = s1L - k * v1L - v2L;
+            outR = s1R - k * v1R - v2R;
+        } else {
+            outL = v1L;
+            outR = v1R;
+        }
+    }
+
 private:
     double sampleRate = 48000.0;
     double invSampleRate = 1.0 / 48000.0;
@@ -222,6 +283,8 @@ private:
     float drive = 1.0f, invDrive = 1.0f;
     float ic1L = 0.0f, ic2L = 0.0f;
     float ic1R = 0.0f, ic2R = 0.0f;
+    float ic1L_s2 = 0.0f, ic2L_s2 = 0.0f;
+    float ic1R_s2 = 0.0f, ic2R_s2 = 0.0f;
 };
 
 // Stereo 4-Pole Zero-Delay Feedback Cascade Ladder (Jupiter-8, Sequential, Virus TI & Diva)
@@ -445,23 +508,9 @@ inline void processFilter1ModelStereo(Filter1Model model,
         case Filter1Model::PeakHP12:
             svf.processModeStereo(inL, inR, 2, outL, outR);
             break;
-        case Filter1Model::DivaMultimode: {
-            const float m = std::clamp(semMorph, 0.0f, 1.0f);
-            float lpL = 0.0f, lpR = 0.0f, bpL = 0.0f, bpR = 0.0f, hpL = 0.0f, hpR = 0.0f;
-            svf.processModeStereo(inL, inR, 0, lpL, lpR);
-            svf.processModeStereo(inL, inR, 1, bpL, bpR);
-            svf.processModeStereo(inL, inR, 2, hpL, hpR);
-            if (m < 0.5f) {
-                const float t = m * 2.0f;
-                outL = (1.0f - t) * lpL + t * bpL;
-                outR = (1.0f - t) * lpR + t * bpR;
-            } else {
-                const float t = (m - 0.5f) * 2.0f;
-                outL = (1.0f - t) * bpL + t * hpL;
-                outR = (1.0f - t) * bpR + t * hpR;
-            }
+        case Filter1Model::DivaMultimode:
+            svf.processMultimodeStereo(inL, inR, semMorph, outL, outR);
             break;
-        }
         case Filter1Model::JupiterLP24:
         case Filter1Model::JupiterLP12:
         case Filter1Model::SequentialLP24:
@@ -556,31 +605,15 @@ inline void processFilter2ModeStereo(int modeInt,
         case Filter2Mode::DivaBiteLP:
             ladder2.processStereo(inL, inR, outL, outR);
             break;
-        case Filter2Mode::BP24Peak: {
-            float b1L = 0.0f, b1R = 0.0f, b2L = 0.0f, b2R = 0.0f;
-            svf2.processModeStereo(inL, inR, 1, b1L, b1R);
-            svf2.processModeStereo(b1L, b1R, 1, b2L, b2R);
-            outL = b2L;
-            outR = b2R;
+        case Filter2Mode::BP24Peak:
+            svf2.processMode24Stereo(inL, inR, 1, outL, outR);
             break;
-        }
-        case Filter2Mode::HP24Sculpt: {
-            float h1L = 0.0f, h1R = 0.0f, h2L = 0.0f, h2R = 0.0f;
-            svf2.processModeStereo(inL, inR, 2, h1L, h1R);
-            svf2.processModeStereo(h1L, h1R, 2, h2L, h2R);
-            outL = h2L;
-            outR = h2R;
+        case Filter2Mode::HP24Sculpt:
+            svf2.processMode24Stereo(inL, inR, 2, outL, outR);
             break;
-        }
-        case Filter2Mode::TiltMorph: {
-            float lpL = 0.0f, lpR = 0.0f, hpL = 0.0f, hpR = 0.0f;
-            svf2.processModeStereo(inL, inR, 0, lpL, lpR);
-            svf2.processModeStereo(inL, inR, 2, hpL, hpR);
-            const float t = std::clamp(morphPos, 0.0f, 1.0f);
-            outL = (1.0f - t) * lpL + t * hpL;
-            outR = (1.0f - t) * lpR + t * hpR;
+        case Filter2Mode::TiltMorph:
+            svf2.processMorphStereo(inL, inR, morphPos, outL, outR);
             break;
-        }
         default:
             svf2.processModeStereo(inL, inR, 0, outL, outR);
             break;
