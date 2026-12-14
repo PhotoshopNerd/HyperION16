@@ -1,4 +1,4 @@
-# HyperION16 — HyperAnalog Wavetable Synthesizer
+# Hyperion16 — Hyperwave Synthesizer
 
 **Developed by Redtails Audio Lab**
 
