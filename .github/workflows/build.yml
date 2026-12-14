@@ -7,14 +7,19 @@ on:
     branches: [ main, master, Restore-UI-12-13 ]
   workflow_dispatch:
     inputs:
-      build_target:
-        description: 'Target to build (HyperION16_All or HyperION16_VST3)'
+      build_mode:
+        description: 'Build mode (fast = VST3 only + arm64 on macOS; release = VST3 + AU + Universal macOS)'
         required: false
-        default: 'HyperION16_All'
+        default: 'fast'
         type: choice
         options:
-          - HyperION16_All
-          - HyperION16_VST3
+          - fast
+          - release
+
+# Cancel stale in-progress runs when a new commit is pushed to the same branch
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -26,37 +31,80 @@ jobs:
         include:
           - os: windows-latest
             platform: Windows
-            cmake_args: -A x64
-            upload_paths: |
-              build/HyperION16_artefacts/Release/VST3
           - os: macos-latest
             platform: macOS
-            cmake_args: -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
-            upload_paths: |
-              build/HyperION16_artefacts/Release/VST3
-              build/HyperION16_artefacts/Release/AU
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Configure CMake
+      - name: Determine build profile
+        id: profile
+        shell: bash
         run: |
-          cmake -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.cmake_args }}
+          if [ "${{ github.event.inputs.build_mode }}" = "release" ] || [ "${{ github.ref_name }}" = "main" ] || [ "${{ github.ref_name }}" = "master" ]; then
+            echo "mode=release" >> "$GITHUB_OUTPUT"
+            if [ "${{ matrix.platform }}" = "macOS" ]; then
+              echo "cmake_args=-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache" >> "$GITHUB_OUTPUT"
+              echo "targets=HyperION16_VST3 HyperION16_AU" >> "$GITHUB_OUTPUT"
+            else
+              echo "cmake_args=-A x64" >> "$GITHUB_OUTPUT"
+              echo "targets=HyperION16_VST3" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "mode=fast" >> "$GITHUB_OUTPUT"
+            if [ "${{ matrix.platform }}" = "macOS" ]; then
+              echo "cmake_args=-DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache" >> "$GITHUB_OUTPUT"
+              echo "targets=HyperION16_VST3" >> "$GITHUB_OUTPUT"
+            else
+              echo "cmake_args=-A x64" >> "$GITHUB_OUTPUT"
+              echo "targets=HyperION16_VST3" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+      - name: Setup ccache (macOS)
+        if: matrix.platform == 'macOS'
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ccache-${{ runner.os }}-${{ steps.profile.outputs.mode }}
+          max-size: 500M
+
+      - name: Cache JUCE FetchContent & juceaide
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/_deps
+            build/tools
+          key: ${{ runner.os }}-juce-${{ steps.profile.outputs.mode }}-${{ hashFiles('CMakeLists.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-juce-${{ steps.profile.outputs.mode }}-
+            ${{ runner.os }}-juce-
+
+      - name: Configure CMake
+        shell: bash
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release ${{ steps.profile.outputs.cmake_args }}
 
       - name: Build HyperION16
         shell: bash
         run: |
-          TARGET="${{ github.event.inputs.build_target }}"
-          if [ -z "$TARGET" ]; then
-            TARGET="HyperION16_All"
-          fi
           JOBS=$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)
-          cmake --build build --config Release --parallel "$JOBS" --target "$TARGET"
+          cmake --build build --config Release --parallel "$JOBS" --target ${{ steps.profile.outputs.targets }}
+
+      - name: Stage Built Plugin Artifacts
+        shell: bash
+        run: |
+          mkdir -p dist
+          if [ -d "build/HyperION16_artefacts/Release/VST3" ]; then
+            cp -R "build/HyperION16_artefacts/Release/VST3" dist/
+          fi
+          if [ -d "build/HyperION16_artefacts/Release/AU" ]; then
+            cp -R "build/HyperION16_artefacts/Release/AU" dist/
+          fi
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: HyperION16-${{ matrix.platform }}
-          path: ${{ matrix.upload_paths }}
+          name: HyperION16-${{ matrix.platform }}-${{ steps.profile.outputs.mode }}
+          path: dist/
           if-no-files-found: error
