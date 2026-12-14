@@ -16,7 +16,7 @@ struct PolyModSettings {
 };
 
 // =========================================================================
-// 16-Slot Polyphonic & Global Modulation Matrix
+// 32-Slot Polyphonic & Global Modulation Matrix
 // =========================================================================
 enum class ModSource : int {
     None = 0,
@@ -70,7 +70,7 @@ struct ModSlot {
 
 class ModMatrixEngine {
 public:
-    static constexpr int kNumSlots = 16;
+    static constexpr int kNumSlots = 32;
 
     struct SourceValues {
         std::array<float, static_cast<size_t>(ModSource::NumSources)> values{};

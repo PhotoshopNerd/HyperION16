@@ -72,7 +72,7 @@ private:
     // TOP HEADER BAR (Logo, View Toggle, Preset Browser, Theme, Animate 1/2)
     // =====================================================================
     juce::TextButton synthViewBtn  { "SIGNAL FLOW" };
-    juce::TextButton matrixViewBtn { "MOD MATRIX (16)" };
+    juce::TextButton matrixViewBtn { "MOD MATRIX (32)" };
     juce::TextButton presetViewBtn { "PRESETS" };
     juce::TextButton multiViewBtn  { "MULTI 16" };
     juce::TextButton arpViewBtn    { "ARP 32" };
@@ -213,12 +213,12 @@ private:
     juce::Label  grReadoutLabel;
 
     // =====================================================================
-    // MODULATION MATRIX OVERLAY (16 SLOTS)
+    // MODULATION MATRIX OVERLAY (32 SLOTS)
     // =====================================================================
-    std::array<juce::Label, 16>    modSlotLabels;
-    std::array<juce::ComboBox, 16> modSrcBoxes;
-    std::array<juce::ComboBox, 16> modDstBoxes;
-    std::array<juce::Slider, 16>   modAmtSliders;
+    std::array<juce::Label, 32>    modSlotLabels;
+    std::array<juce::ComboBox, 32> modSrcBoxes;
+    std::array<juce::ComboBox, 32> modDstBoxes;
+    std::array<juce::Slider, 32>   modAmtSliders;
 
     // =====================================================================
     // APVTS ATTACHMENTS
@@ -272,8 +272,8 @@ private:
     std::unique_ptr<ComboAtt>  knobQuantizeAtt;
     std::unique_ptr<SliderAtt> masterGainAtt;
 
-    std::array<std::unique_ptr<ComboAtt>, 16>  modSrcAtts, modDstAtts;
-    std::array<std::unique_ptr<SliderAtt>, 16> modAmtAtts;
+    std::array<std::unique_ptr<ComboAtt>, 32>  modSrcAtts, modDstAtts;
+    std::array<std::unique_ptr<SliderAtt>, 32> modAmtAtts;
 
     std::unique_ptr<juce::FileChooser> fileChooser;
 

@@ -729,7 +729,7 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
     addAndMakeVisible(stereoMeter);
 
     // =====================================================================
-    // MODULATION MATRIX OVERLAY (16 SLOTS — 23 DESTINATIONS)
+    // MODULATION MATRIX OVERLAY (32 SLOTS — 23 DESTINATIONS)
     // =====================================================================
     const juce::StringArray modSrcNames {
         "Off", "Env 1 (Amp)", "Env 2 (Filter)", "Env 3 (Mod)",
@@ -747,7 +747,7 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
         "Phaser Mix", "Reverb Mix", "Master Gain"
     };
 
-    for (int s = 0; s < 16; ++s) {
+    for (int s = 0; s < 32; ++s) {
         const auto idx = static_cast<size_t>(s);
         const juce::String prefix = "mod" + juce::String(s + 1);
 
@@ -762,7 +762,7 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
         addAndMakeVisible(modDstBoxes[idx]);
 
         modAmtSliders[idx].setSliderStyle(juce::Slider::LinearHorizontal);
-        modAmtSliders[idx].setTextBoxStyle(juce::Slider::TextBoxRight, false, 44, 18);
+        modAmtSliders[idx].setTextBoxStyle(juce::Slider::TextBoxRight, false, 44, 16);
         addAndMakeVisible(modAmtSliders[idx]);
 
         modSrcAtts[idx] = std::make_unique<ComboAtt> (audioProcessor.apvts, prefix + "Src", modSrcBoxes[idx]);
@@ -1086,7 +1086,7 @@ void HyperION16AudioProcessorEditor::setActiveView(ActiveView newView) {
     stereoMeter.setVisible(showMain);
 
     // Matrix Overlay
-    for (size_t s = 0; s < 16; ++s) {
+    for (size_t s = 0; s < 32; ++s) {
         modSlotLabels[s].setVisible(showMatrix);
         modSrcBoxes[s].setVisible(showMatrix);
         modDstBoxes[s].setVisible(showMatrix);
@@ -1452,7 +1452,7 @@ void HyperION16AudioProcessorEditor::paint(juce::Graphics& g) {
 
         g.setColour(pal.accentPrimary);
         g.setFont(juce::FontOptions(12.0f, juce::Font::bold));
-        g.drawText("[16-SLOT POLYPHONIC & GLOBAL MODULATION MATRIX]", body.reduced(14.0f, 8.0f).removeFromTop(20.0f),
+        g.drawText("[32-SLOT POLYPHONIC & GLOBAL MODULATION MATRIX]", body.reduced(14.0f, 8.0f).removeFromTop(20.0f),
                    juce::Justification::centredLeft);
 
         g.setColour(pal.borderSubtle);
@@ -1674,23 +1674,23 @@ void HyperION16AudioProcessorEditor::resized() {
         return;
     }
 
-    // If Mod Matrix Overlay is active, lay out the 16 slots across 2 columns
+    // If Mod Matrix Overlay is active, lay out the 32 slots across 2 columns (16 per column)
     if (activeView == ActiveView::ModMatrix) {
         auto matrixBody = bounds.reduced(14, 34);
         const int halfW = matrixBody.getWidth() / 2;
         auto leftCol  = matrixBody.removeFromLeft(halfW).reduced(6, 2);
         auto rightCol = matrixBody.reduced(6, 2);
 
-        const int slotH = leftCol.getHeight() / 8;
-        for (int s = 0; s < 16; ++s) {
+        const int slotH = leftCol.getHeight() / 16;
+        for (int s = 0; s < 32; ++s) {
             const auto idx = static_cast<size_t>(s);
-            auto& parentCol = (s < 8) ? leftCol : rightCol;
-            auto row = parentCol.removeFromTop(slotH).reduced(2, 6);
+            auto& parentCol = (s < 16) ? leftCol : rightCol;
+            auto row = parentCol.removeFromTop(slotH).reduced(2, 2);
 
             modSlotLabels[idx].setBounds(row.removeFromLeft(36));
-            modSrcBoxes[idx].setBounds(row.removeFromLeft(145).reduced(2, 2));
-            modDstBoxes[idx].setBounds(row.removeFromLeft(155).reduced(2, 2));
-            modAmtSliders[idx].setBounds(row.reduced(2, 2));
+            modSrcBoxes[idx].setBounds(row.removeFromLeft(145).reduced(2, 1));
+            modDstBoxes[idx].setBounds(row.removeFromLeft(155).reduced(2, 1));
+            modAmtSliders[idx].setBounds(row.reduced(2, 1));
         }
         return;
     }
@@ -1849,17 +1849,19 @@ void HyperION16AudioProcessorEditor::resized() {
         f1ModelBox.setBounds(f1Top);
         f1Area.removeFromTop(4);
 
-        const int f1RowH = f1Area.getHeight() / 2;
-        auto f1R1 = f1Area.removeFromTop(f1RowH);
-        const int kW3 = f1R1.getWidth() / 3;
-        placeKnob(f1R1.removeFromLeft(kW3), f1CutoffSlider, f1CutoffLabel, 13, 56);
-        placeKnob(f1R1.removeFromLeft(kW3), f1ResSlider,    f1ResLabel,    13, 56);
-        placeKnob(f1R1,                     f1EnvAmtSlider, f1EnvAmtLabel, 13, 56);
+        const int f1R1H = std::max(f1Area.getHeight() / 2, 121);
+        auto f1R1 = f1Area.removeFromTop(f1R1H);
+        const int wF1Cutoff = static_cast<int>(static_cast<float>(f1R1.getWidth()) * 0.36f);
+        const int wF1Other  = (f1R1.getWidth() - wF1Cutoff) / 2;
+        placeKnob(f1R1.removeFromLeft(wF1Cutoff), f1CutoffSlider, f1CutoffLabel, 13, 96);
+        placeKnob(f1R1.removeFromLeft(wF1Other),  f1ResSlider,    f1ResLabel,    13, 62);
+        placeKnob(f1R1,                           f1EnvAmtSlider, f1EnvAmtLabel, 13, 62);
 
         auto f1R2 = f1Area;
-        placeKnob(f1R2.removeFromLeft(kW3), f1DriveSlider,  f1DriveLabel,  13, 56);
-        placeKnob(f1R2.removeFromLeft(kW3), semMorphSlider, semMorphLabel, 13, 56);
-        placeKnob(f1R2,                     keyTrackSlider, keyTrackLabel, 13, 56);
+        const int kW3 = f1R2.getWidth() / 3;
+        placeKnob(f1R2.removeFromLeft(kW3), f1DriveSlider,  f1DriveLabel,  13, 62);
+        placeKnob(f1R2.removeFromLeft(kW3), semMorphSlider, semMorphLabel, 13, 62);
+        placeKnob(f1R2,                     keyTrackSlider, keyTrackLabel, 13, 62);
 
         inner.removeFromTop(6);
 
@@ -1894,9 +1896,9 @@ void HyperION16AudioProcessorEditor::resized() {
         f2ModeBox.setBounds(f2Top);
         f2Area.removeFromTop(4);
 
-        const int wCutoff = f2Area.getWidth() / 3;
+        const int wCutoff = static_cast<int>(static_cast<float>(f2Area.getWidth()) * 0.36f);
         const int wSmall  = (f2Area.getWidth() - wCutoff) / 3;
-        placeKnob(f2Area.removeFromLeft(wCutoff), f2CutoffSlider, f2CutoffLabel, 13, 56);
+        placeKnob(f2Area.removeFromLeft(wCutoff), f2CutoffSlider, f2CutoffLabel, 13, 96);
         placeKnob(f2Area.removeFromLeft(wSmall),  f2ResSlider,    f2ResLabel,    13, 40);
         placeKnob(f2Area.removeFromLeft(wSmall),  f2EnvAmtSlider, f2EnvAmtLabel, 13, 40);
         placeKnob(f2Area,                       f2SpreadSlider, f2SpreadLabel, 13, 40);
