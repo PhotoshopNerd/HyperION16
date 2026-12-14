@@ -1,17 +1,16 @@
-# HyperION16 — Signal Flow TI2 Parity, Custom Logo & UI Polish Upload Guide
+# HYPERION16 — Signal Flow UI Layout Update (v2)
 
-Extract this ZIP archive locally and upload the `Source/` folder (and optionally this guide) directly to the root of your rolled-back `HyperION16` GitHub repository in a single commit.
+## Included `Source/` Files
+Extract directly into your repository root (or replace the matching files inside `Source/`):
 
-## Included Files (6 Files)
-1. **`Source/UI/Hyperion16LogoData.h`** — Embedded high-resolution PNG binary (`1158 x 155` RGBA) of your custom `Hyperion16-Logo.png`.
-2. **`Source/UI/CyberLookAndFeel.h`** — Sets `Label::outlineColourId` and `Slider::textBoxOutlineColourId` to transparent and overrides `createSliderTextBox()` / `drawLabel()` to eliminate the white border around rotary knob value displays.
-3. **`Source/Synth/Phase4ParameterDefs.h`** — Centralized APVTS parameter IDs and `Redtails::Synth::ParamIDs::addPhase4Parameters(layout)` helper for all Access Virus TI2 parity parameters.
-4. **`Source/PluginProcessor.cpp`** — Includes `Synth/Phase4ParameterDefs.h` and registers all Phase 4 TI2 parity parameters in `createParameterLayout()`.
-5. **`Source/PluginEditor.h`** — Preserves your original 5-page architecture (`SIGNAL FLOW`, `MOD MATRIX (16)`, `PRESETS`, `MULTI 16`, `ARP 32`) while adding the top-left custom logo and Phase 4 TI2 parity control members.
-6. **`Source/PluginEditor.cpp`** — Renders your custom top-left logo (with the `"HYPERANALOG SYNTHESIZER // v0.6.0"` subtitle removed), expands the window horizontally to `1540 x 830` while keeping original label font sizes intact, preserves normal-sized Filter 1 & Filter 2 knobs with Analog Cascade and Lo-Fi Saturation in the middle band, compacts the 5-stage ADSTR Envelope rows (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`, `SLOPE`), and adds TI2 LFO modes, Tape Delay (with 200% feedback), and Knob Quantize.
-
-## GitHub Upload Steps
-1. Unzip `HyperION16_TI2_SignalFlow_Logo_Update.zip` on your computer.
-2. Open your `HyperION16` repository on GitHub (at the rolled-back commit).
-3. Click **Add file → Upload files**, drag the extracted `Source/` folder directly onto the page, and commit the changes.
-4. No `CMakeLists.txt` changes are required because all new files are header-only `.h` files included directly by `PluginEditor.h` and `PluginProcessor.cpp`.
+* `Source/PluginEditor.cpp` — Updated Signal Flow page layout:
+  * **Unchanged Typography + Tight Knob Packing:** Preserves all existing `FontOptions` sizes (`10.2f` knob labels, `10.0f` numeric readouts, `8.6f–9.2f` section/row tags) while packing every above-knob parameter label (`13px`) and below-knob value box (`12px`) flush against the rotary dial.
+  * **Column 01 (`[01 // OSCILLATORS & UNISON]`):** Moved `OSC 1`, `OSC 2 / FM`, `OSC 3 / TI2`, `HYPERSAW`, and `POLY-MOD` row names into top-left header strips inside each sub-card, placed the `HYPERSAW` toggle into Row D's header strip, and locked all 23 oscillator/unison rotary knobs to a uniform `52px` diameter.
+  * **Column 02 (`[02 // DUAL ZDF FILTERS]`):** Narrowed Column 02 (`25% -> 21%`) to give extra width to Envelopes; kept `F2 CUTOFF` at a `56px` dial and scaled `F2 RES`, `F2 ENV AMT`, and `F2 SPREAD` to compact `40px` dials.
+  * **Column 03 (`[03 // ENVELOPES & LFOS]`):** Widened Column 03 (`25% -> 29%`) and compacted the LFO section vertically (`RATE` + `WAVE`/`DIV` on the left; vertically stacked `CONTOUR` & `KEYTRK` knobs at `50px` dial in the center; vertically stacked `SYNC`, `RETRIG`, `TI2 CLK`, and `Mode` buttons on the right), transferring the reclaimed height to expand all three 5-stage ADSTR envelope rows (`80px -> 116px` tall, `62px` knob dials).
+  * **Column 04 (`[04 // AMP & MASTER FX]`):** Reduced Sub-Card 3 (`DRIFT / GLUE & LIM`) height and shrank `VINTAGE DRIFT` and `VOICE SPREAD` to `44px` dials while expanding Sub-Card 4 (`MASTER OUTPUT`) so `MASTER GAIN` (`96px` dial) is the largest knob in the section.
+* `Source/PluginEditor.h` — Editor class declarations (`542` lines).
+* `Source/PluginProcessor.cpp` — DSP & APVTS processor (`2,099` lines).
+* `Source/Synth/Phase4ParameterDefs.h` — Phase 4 TI2 parameter IDs & metadata (`154` lines).
+* `Source/UI/CyberLookAndFeel.h` — Custom vector rotary knob & readout renderer (`507` lines).
+* `Source/UI/Hyperion16LogoData.h` — Embedded PNG logo binary asset (`249 KB`).
