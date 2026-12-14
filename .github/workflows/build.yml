@@ -2,9 +2,9 @@ name: Build HyperION16
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, Restore-UI-12-13 ]
   pull_request:
-    branches: [ main, master ]
+    branches: [ main, master, Restore-UI-12-13 ]
   workflow_dispatch:
     inputs:
       build_target:
