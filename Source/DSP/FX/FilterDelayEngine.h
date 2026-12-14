@@ -43,7 +43,7 @@ public:
     }
 
     void reset() noexcept {
-        for (int ch = 0; ch < 2; ++ch) {
+        for (size_t ch = 0; ch < 2; ++ch) {
             std::fill(delayBuf[ch].begin(), delayBuf[ch].end(), 0.0f);
             svfIc1[ch] = 0.0f;
             svfIc2[ch] = 0.0f;
@@ -107,16 +107,17 @@ public:
             const float inL = left[i];
             const float inR = isStereo ? right[i] : inL;
 
+            const auto wIdx = static_cast<size_t>(writePos);
             if (p.topology == DelayTopology::PingPong) {
                 const float monoIn = 0.5f * (inL + inR);
-                delayBuf[0][writePos] = monoIn + fR * fb;
-                delayBuf[1][writePos] = fL * fb;
+                delayBuf[0][wIdx] = monoIn + fR * fb;
+                delayBuf[1][wIdx] = fL * fb;
             } else if (p.topology == DelayTopology::DualTap) {
-                delayBuf[0][writePos] = inL + fL * fb;
-                delayBuf[1][writePos] = inR + (0.5f * fL + 0.5f * fR) * fb;
+                delayBuf[0][wIdx] = inL + fL * fb;
+                delayBuf[1][wIdx] = inR + (0.5f * fL + 0.5f * fR) * fb;
             } else { // Stereo
-                delayBuf[0][writePos] = inL + fL * fb;
-                delayBuf[1][writePos] = inR + fR * fb;
+                delayBuf[0][wIdx] = inL + fL * fb;
+                delayBuf[1][wIdx] = inR + fR * fb;
             }
 
             left[i] = inL * dry + dL * wet;
@@ -138,8 +139,9 @@ private:
         const int i3 = (i1 + 2) & bufMask;
         const float t = readF - std::floor(readF);
 
-        const auto& b = delayBuf[ch];
-        const float y0 = b[i0], y1 = b[i1], y2 = b[i2], y3 = b[i3];
+        const auto& b = delayBuf[static_cast<size_t>(ch)];
+        const float y0 = b[static_cast<size_t>(i0)], y1 = b[static_cast<size_t>(i1)],
+                    y2 = b[static_cast<size_t>(i2)], y3 = b[static_cast<size_t>(i3)];
         const float c0 = y1;
         const float c1 = 0.5f * (y2 - y0);
         const float c2 = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3;
@@ -150,16 +152,17 @@ private:
     inline float processFeedbackFilter(int ch, float x, float a1, float a2, float a3,
                                        float hpAlpha, float satDrive) noexcept
     {
+        const auto c = static_cast<size_t>(ch);
         // High-pass DC / mud removal
-        hpState[ch] += hpAlpha * (x - hpState[ch]);
-        const float hpOut = x - hpState[ch];
+        hpState[c] += hpAlpha * (x - hpState[c]);
+        const float hpOut = x - hpState[c];
 
         // Resonant TPT SVF Low-pass
-        const float v3 = hpOut - svfIc2[ch];
-        const float v1 = a1 * svfIc1[ch] + a2 * v3;
-        const float v2 = svfIc2[ch] + a2 * svfIc1[ch] + a3 * v3;
-        svfIc1[ch] = 2.0f * v1 - svfIc1[ch];
-        svfIc2[ch] = 2.0f * v2 - svfIc2[ch];
+        const float v3 = hpOut - svfIc2[c];
+        const float v1 = a1 * svfIc1[c] + a2 * v3;
+        const float v2 = svfIc2[c] + a2 * svfIc1[c] + a3 * v3;
+        svfIc1[c] = 2.0f * v1 - svfIc1[c];
+        svfIc2[c] = 2.0f * v2 - svfIc2[c];
 
         // Soft tape saturation in feedback loop
         return std::tanh(v2 * satDrive) / std::tanh(satDrive);

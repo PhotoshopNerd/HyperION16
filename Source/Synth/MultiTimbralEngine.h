@@ -17,7 +17,7 @@ public:
 
     MultiTimbralEngine() {
         for (int i = 0; i < kNumParts; ++i)
-            parts[i].initialise(i);
+            parts[static_cast<size_t>(i)].initialise(i);
     }
 
     // Standard Virus TI2 / Workstation DAW bus layout:
@@ -77,11 +77,11 @@ public:
     }
 
     SynthPart& getPart(int index) noexcept {
-        return parts[std::clamp(index, 0, kNumParts - 1)];
+        return parts[static_cast<size_t>(std::clamp(index, 0, kNumParts - 1))];
     }
 
     const SynthPart& getPart(int index) const noexcept {
-        return parts[std::clamp(index, 0, kNumParts - 1)];
+        return parts[static_cast<size_t>(std::clamp(index, 0, kNumParts - 1))];
     }
 
     void setActiveEditPart(int index) noexcept {
@@ -135,8 +135,9 @@ public:
         auto mainBus = processor.getBusBuffer(totalBuffer, false, 0);
 
         for (int p = 0; p < kNumParts; ++p) {
-            auto& part = parts[p];
-            const int activeVoices = activeVoiceCounts[static_cast<size_t>(p)];
+            const auto pIdx = static_cast<size_t>(p);
+            auto& part = parts[pIdx];
+            const int activeVoices = activeVoiceCounts[pIdx];
             part.processPartFX(numSamples, activeVoices);
 
             // Resolve output bus (fallback to Main Out 1/2 if aux bus is disabled in DAW)

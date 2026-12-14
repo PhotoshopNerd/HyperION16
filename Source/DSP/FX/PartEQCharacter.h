@@ -36,7 +36,7 @@ public:
     }
 
     void reset() noexcept {
-        for (int ch = 0; ch < 2; ++ch) {
+        for (size_t ch = 0; ch < 2; ++ch) {
             lowBand[ch].reset();
             midBand[ch].reset();
             highBand[ch].reset();
@@ -56,10 +56,11 @@ public:
         const bool doChar = (params.characterMode != CharacterMode::Off && charAmt > 0.0001f);
 
         for (int ch = 0; ch < numChannels; ++ch) {
+            const auto c = static_cast<size_t>(ch);
             float* data = buffer.getWritePointer(ch);
-            auto& bLow = lowBand[ch];
-            auto& bMid = midBand[ch];
-            auto& bHigh = highBand[ch];
+            auto& bLow = lowBand[c];
+            auto& bMid = midBand[c];
+            auto& bHigh = highBand[c];
 
             for (int i = 0; i < numSamples; ++i) {
                 float x = data[i];
@@ -146,26 +147,31 @@ private:
         b.a2 = static_cast<float>(((A + 1.0) - (A - 1.0) * cosw - twoSqrtAAlpha) / a0);
     }
 
+    static inline bool floatChanged(float a, float b) noexcept {
+        return std::abs(a - b) > 1.0e-6f;
+    }
+
     void updateCoefficients(const PartEQParams& p, bool force) noexcept {
-        if (force || p.lowFreqHz != lastParams.lowFreqHz || p.lowGainDb != lastParams.lowGainDb) {
-            for (int ch = 0; ch < 2; ++ch) setLowShelf(lowBand[ch], p.lowFreqHz, p.lowGainDb);
+        if (force || floatChanged(p.lowFreqHz, lastParams.lowFreqHz) || floatChanged(p.lowGainDb, lastParams.lowGainDb)) {
+            for (size_t ch = 0; ch < 2; ++ch) setLowShelf(lowBand[ch], p.lowFreqHz, p.lowGainDb);
         }
-        if (force || p.midFreqHz != lastParams.midFreqHz || p.midGainDb != lastParams.midGainDb || p.midQ != lastParams.midQ) {
-            for (int ch = 0; ch < 2; ++ch) setPeak(midBand[ch], p.midFreqHz, p.midGainDb, p.midQ);
+        if (force || floatChanged(p.midFreqHz, lastParams.midFreqHz) || floatChanged(p.midGainDb, lastParams.midGainDb) || floatChanged(p.midQ, lastParams.midQ)) {
+            for (size_t ch = 0; ch < 2; ++ch) setPeak(midBand[ch], p.midFreqHz, p.midGainDb, p.midQ);
         }
-        if (force || p.highFreqHz != lastParams.highFreqHz || p.highGainDb != lastParams.highGainDb) {
-            for (int ch = 0; ch < 2; ++ch) setHighShelf(highBand[ch], p.highFreqHz, p.highGainDb);
+        if (force || floatChanged(p.highFreqHz, lastParams.highFreqHz) || floatChanged(p.highGainDb, lastParams.highGainDb)) {
+            for (size_t ch = 0; ch < 2; ++ch) setHighShelf(highBand[ch], p.highFreqHz, p.highGainDb);
         }
         lastParams = p;
     }
 
     inline float processCharacterSample(float x, int ch, CharacterMode mode, float amt) noexcept {
+        const auto c = static_cast<size_t>(ch);
         switch (mode) {
             case CharacterMode::AnalogBoost: {
                 // Isolate ~110 Hz sub band, saturate softly for punchy analog low-end weight
                 const float alpha = 0.015f;
-                subLpState[ch] += alpha * (x - subLpState[ch]);
-                const float boostedSub = std::tanh(subLpState[ch] * (1.0f + amt * 3.2f));
+                subLpState[c] += alpha * (x - subLpState[c]);
+                const float boostedSub = std::tanh(subLpState[c] * (1.0f + amt * 3.2f));
                 return std::tanh(x + boostedSub * (amt * 0.65f));
             }
             case CharacterMode::VintageWarm: {
@@ -173,17 +179,18 @@ private:
                 const float drive = 1.0f + amt * 2.5f;
                 const float sat = std::tanh(x * drive + 0.08f * amt) - std::tanh(0.08f * amt);
                 const float lpAlpha = 0.65f - amt * 0.35f;
-                warmLpState[ch] += lpAlpha * (sat - warmLpState[ch]);
-                return x * (1.0f - amt) + warmLpState[ch] * amt;
+                warmLpState[c] += lpAlpha * (sat - warmLpState[c]);
+                return x * (1.0f - amt) + warmLpState[c] * amt;
             }
             case CharacterMode::ModernCrisp: {
                 // High-frequency harmonic air exciter (> 4 kHz)
                 const float hpAlpha = 0.35f;
-                airHpState[ch] += hpAlpha * (x - airHpState[ch]);
-                const float highs = x - airHpState[ch];
+                airHpState[c] += hpAlpha * (x - airHpState[c]);
+                const float highs = x - airHpState[c];
                 const float excited = std::tanh(highs * (1.0f + amt * 4.0f));
                 return x + excited * (amt * 0.45f);
             }
+            case CharacterMode::Off:
             default:
                 return x;
         }

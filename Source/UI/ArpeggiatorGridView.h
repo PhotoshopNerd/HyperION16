@@ -487,29 +487,29 @@ public:
             const int rowH = std::max(15, (lc.getHeight() - rowGap * (numRows - 1)) / numRows);
 
             // Row 1: [Title] [ON] [-] [STEPS: 16] [+]
-            auto r1 = lc.removeFromTop(rowH);
-            r1.removeFromLeft(62); // space for painted lane title
-            ctrl.enableBtn.setBounds(r1.removeFromLeft(34));
-            r1.removeFromLeft(4);
-            ctrl.lenDecBtn.setBounds(r1.removeFromLeft(22));
-            r1.removeFromLeft(2);
-            ctrl.lenIncBtn.setBounds(r1.removeFromRight(22));
-            r1.removeFromRight(2);
-            ctrl.lenSlider.setBounds(r1);
+            auto laneRow1 = lc.removeFromTop(rowH);
+            laneRow1.removeFromLeft(62); // space for painted lane title
+            ctrl.enableBtn.setBounds(laneRow1.removeFromLeft(34));
+            laneRow1.removeFromLeft(4);
+            ctrl.lenDecBtn.setBounds(laneRow1.removeFromLeft(22));
+            laneRow1.removeFromLeft(2);
+            ctrl.lenIncBtn.setBounds(laneRow1.removeFromRight(22));
+            laneRow1.removeFromRight(2);
+            ctrl.lenSlider.setBounds(laneRow1);
 
             lc.removeFromTop(rowGap);
 
             // Row 2: [FWD] [< SHIFT] [SHIFT >] [DICE]
-            auto r2 = (numRows == 2) ? lc : lc.removeFromTop(rowH);
-            ctrl.dirBox.setBounds(r2.removeFromLeft(62));
-            r2.removeFromLeft(4);
+            auto laneRow2 = (numRows == 2) ? lc : lc.removeFromTop(rowH);
+            ctrl.dirBox.setBounds(laneRow2.removeFromLeft(62));
+            laneRow2.removeFromLeft(4);
             const int btnGap = 3;
-            const int btnW = (r2.getWidth() - btnGap * 2) / 3;
-            ctrl.shiftLeftBtn.setBounds(r2.removeFromLeft(btnW));
-            r2.removeFromLeft(btnGap);
-            ctrl.shiftRightBtn.setBounds(r2.removeFromLeft(btnW));
-            r2.removeFromLeft(btnGap);
-            ctrl.diceBtn.setBounds(r2);
+            const int btnW = (laneRow2.getWidth() - btnGap * 2) / 3;
+            ctrl.shiftLeftBtn.setBounds(laneRow2.removeFromLeft(btnW));
+            laneRow2.removeFromLeft(btnGap);
+            ctrl.shiftRightBtn.setBounds(laneRow2.removeFromLeft(btnW));
+            laneRow2.removeFromLeft(btnGap);
+            ctrl.diceBtn.setBounds(laneRow2);
 
             if (l >= 4) {
                 lc.removeFromTop(rowGap);

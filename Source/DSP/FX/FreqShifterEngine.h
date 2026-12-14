@@ -29,7 +29,7 @@ public:
     }
 
     void reset() noexcept {
-        for (int ch = 0; ch < 2; ++ch) {
+        for (size_t ch = 0; ch < 2; ++ch) {
             hilbert[ch].reset();
             phase[ch] = 0.0;
         }
@@ -55,10 +55,11 @@ public:
         };
 
         for (int ch = 0; ch < numChannels; ++ch) {
+            const auto c = static_cast<size_t>(ch);
             float* data = buffer.getWritePointer(ch);
-            auto& h = hilbert[ch];
-            double ph = phase[ch];
-            const double dPh = inc[ch];
+            auto& h = hilbert[c];
+            double ph = phase[c];
+            const double dPh = inc[c];
 
             for (int i = 0; i < numSamples; ++i) {
                 const float in = data[i];
@@ -81,7 +82,7 @@ public:
                 if (ph >= kTwoPi) ph -= kTwoPi;
                 else if (ph < -kTwoPi) ph += kTwoPi;
             }
-            phase[ch] = ph;
+            phase[c] = ph;
         }
     }
 
@@ -104,7 +105,7 @@ private:
 
         inline void process(float x, float& outReal, float& outImag) noexcept {
             float sigA = x;
-            for (int s = 0; s < 4; ++s) {
+            for (size_t s = 0; s < 4; ++s) {
                 const float c = kCoeffA[s];
                 const float y = c * (sigA + aY2[s]) - aX2[s];
                 aX2[s] = aX1[s]; aX1[s] = sigA;
@@ -115,7 +116,7 @@ private:
             // 1-sample delay on branch B aligns group delay with branch A
             float sigB = delayB;
             delayB = x;
-            for (int s = 0; s < 4; ++s) {
+            for (size_t s = 0; s < 4; ++s) {
                 const float c = kCoeffB[s];
                 const float y = c * (sigB + bY2[s]) - bX2[s];
                 bX2[s] = bX1[s]; bX1[s] = sigB;

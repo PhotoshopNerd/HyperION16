@@ -89,7 +89,8 @@ public:
     int countActiveForPart(int partIndex) const noexcept {
         int count = 0;
         for (int i = 0; i < activeVoiceLimit; ++i) {
-            if (slots[i].active && slots[i].partIndex == partIndex)
+            const auto idx = static_cast<size_t>(i);
+            if (slots[idx].active && slots[idx].partIndex == partIndex)
                 ++count;
         }
         return count;
