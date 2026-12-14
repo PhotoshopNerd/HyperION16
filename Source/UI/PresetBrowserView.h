@@ -311,8 +311,8 @@ public:
             const int x = presetHeaderBounds.getX();
             const int y = presetHeaderBounds.getY();
             const int h = presetHeaderBounds.getHeight();
-            const int nameW = static_cast<int>(w * 0.48f);
-            const int bankW = static_cast<int>(w * 0.24f);
+            const int nameW = static_cast<int>(static_cast<float>(w) * 0.48f);
+            const int bankW = static_cast<int>(static_cast<float>(w) * 0.24f);
 
             g.setColour(pal.textMuted);
             g.setFont(juce::FontOptions(9.0f, juce::Font::bold));
@@ -332,8 +332,8 @@ public:
         auto area = getLocalBounds();
         const int gap = kColumnGap;
 
-        const int leftW = std::max(185, static_cast<int>(area.getWidth() * 0.18f));
-        const int midW  = std::max(240, static_cast<int>(area.getWidth() * 0.24f));
+        const int leftW = std::max(185, static_cast<int>(static_cast<float>(area.getWidth()) * 0.18f));
+        const int midW  = std::max(240, static_cast<int>(static_cast<float>(area.getWidth()) * 0.24f));
 
         bankPanelBounds   = area.removeFromLeft(leftW);
         area.removeFromLeft(gap);
@@ -364,7 +364,7 @@ public:
         searchEditor.setBounds(searchRow);
         fInner.removeFromTop(7);
 
-        const int catH = static_cast<int>(fInner.getHeight() * 0.47f);
+        const int catH = static_cast<int>(static_cast<float>(fInner.getHeight()) * 0.47f);
         categoryListWellBounds = fInner.removeFromTop(catH);
         categoryList.setBounds(categoryListWellBounds.withTrimmedTop(19).reduced(3, 3));
 
@@ -569,8 +569,8 @@ private:
             g.setFont(juce::FontOptions(13.0f, juce::Font::bold));
             g.drawText(entry.isFavorite ? "*" : "-", 6, 0, 20, h, juce::Justification::centred);
 
-            const int nameW = static_cast<int>(w * 0.48f);
-            const int bankW = static_cast<int>(w * 0.24f);
+            const int nameW = static_cast<int>(static_cast<float>(w) * 0.48f);
+            const int bankW = static_cast<int>(static_cast<float>(w) * 0.24f);
             g.setColour(isCurrent ? juce::Colours::white : pal.textPrimary);
             g.setFont(juce::FontOptions(11.5f, isCurrent ? juce::Font::bold : juce::Font::plain));
             g.drawText(entry.name, 28, 0, nameW - 30, h, juce::Justification::centredLeft, true);

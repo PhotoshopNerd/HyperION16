@@ -764,12 +764,12 @@ private:
 
         menu.showMenuAsync(
             juce::PopupMenu::Options().withTargetComponent(&strips[static_cast<size_t>(partIdx)].patchBtn),
-            [this, partIdx, presets = std::move(presets)](int result) {
+            [this, partIdx, capturedPresets = std::move(presets)](int result) {
                 if (result == 1) {
                     if (onOpenPresetBrowserForPart)
                         onOpenPresetBrowserForPart(partIdx);
-                } else if (result >= 100 && (result - 100) < static_cast<int>(presets.size())) {
-                    const auto& chosen = presets[static_cast<size_t>(result - 100)];
+                } else if (result >= 100 && (result - 100) < static_cast<int>(capturedPresets.size())) {
+                    const auto& chosen = capturedPresets[static_cast<size_t>(result - 100)];
                     if (onPartPatchSelected)
                         onPartPatchSelected(partIdx, chosen.id);
                     refreshFromEngine();
