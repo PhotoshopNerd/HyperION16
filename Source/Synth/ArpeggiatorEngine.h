@@ -128,17 +128,18 @@ public:
     static constexpr int kNumFactoryPatterns = 24;
 
     ArpeggiatorEngine() {
-        for (int i = 0; i < kMaxSteps; ++i) {
+        for (size_t i = 0; i < static_cast<size_t>(kMaxSteps); ++i) {
+            const auto fi = static_cast<float>(i);
             steps[i].active = true;
             steps[i].tie = false;
-            steps[i].velocity = (i % 4 == 0) ? 115 : 90;
+            steps[i].velocity = (i % 4u == 0u) ? 115 : 90;
             steps[i].gateLength01 = 0.65f;
             steps[i].octaveOffset = 0;
-            steps[i].modValue = static_cast<float>(i) / static_cast<float>(kMaxSteps - 1);
+            steps[i].modValue = fi / static_cast<float>(kMaxSteps - 1);
             steps[i].paramValues = {
-                0.5f + 0.4f * std::sin(static_cast<float>(i) * 0.392699f),
-                static_cast<float>(i % 12) / 11.0f,
-                (i % 4 == 0) ? 0.85f : 0.25f
+                0.5f + 0.4f * std::sin(fi * 0.392699f),
+                static_cast<float>(i % 12u) / 11.0f,
+                (i % 4u == 0u) ? 0.85f : 0.25f
             };
         }
         clearParamLaneOutputs();
@@ -168,11 +169,11 @@ public:
     }
 
     ArpStep& getStep(int index) noexcept {
-        return steps[std::clamp(index, 0, kMaxSteps - 1)];
+        return steps[static_cast<size_t>(std::clamp(index, 0, kMaxSteps - 1))];
     }
 
     const ArpStep& getStep(int index) const noexcept {
-        return steps[std::clamp(index, 0, kMaxSteps - 1)];
+        return steps[static_cast<size_t>(std::clamp(index, 0, kMaxSteps - 1))];
     }
 
     // Returns current step's normalized modulation value (0..1) for the Mod Matrix
@@ -192,14 +193,15 @@ public:
 
     // ---- Lane Utilities (Shift & Dice Randomize respecting Step Locks) ----
     void shiftLane(int laneIndex, int delta, int length) noexcept {
-        const int len = std::clamp(length, 1, kMaxSteps);
-        const int shift = ((delta % len) + len) % len;
+        const size_t len = static_cast<size_t>(std::clamp(length, 1, kMaxSteps));
+        const int lenInt = static_cast<int>(len);
+        const size_t shift = static_cast<size_t>(((delta % lenInt) + lenInt) % lenInt);
         if (shift == 0) return;
 
         auto rotateBool = [&](auto getter, auto setter) {
             std::array<bool, kMaxSteps> tmp {};
-            for (int i = 0; i < len; ++i) tmp[i] = getter(steps[i]);
-            for (int i = 0; i < len; ++i) setter(steps[(i + shift) % len], tmp[i]);
+            for (size_t i = 0; i < len; ++i) tmp[i] = getter(steps[i]);
+            for (size_t i = 0; i < len; ++i) setter(steps[(i + shift) % len], tmp[i]);
         };
 
         switch (static_cast<ArpLaneId>(std::clamp(laneIndex, 0, kNumLanes - 1))) {
@@ -211,39 +213,42 @@ public:
                 break;
             case ArpLaneId::Octave: {
                 std::array<int8_t, kMaxSteps> tmp {};
-                for (int i = 0; i < len; ++i) tmp[i] = steps[i].octaveOffset;
-                for (int i = 0; i < len; ++i) steps[(i + shift) % len].octaveOffset = tmp[i];
+                for (size_t i = 0; i < len; ++i) tmp[i] = steps[i].octaveOffset;
+                for (size_t i = 0; i < len; ++i) steps[(i + shift) % len].octaveOffset = tmp[i];
                 break;
             }
             case ArpLaneId::Velocity: {
                 std::array<uint8_t, kMaxSteps> tmp {};
-                for (int i = 0; i < len; ++i) tmp[i] = steps[i].velocity;
-                for (int i = 0; i < len; ++i) steps[(i + shift) % len].velocity = tmp[i];
+                for (size_t i = 0; i < len; ++i) tmp[i] = steps[i].velocity;
+                for (size_t i = 0; i < len; ++i) steps[(i + shift) % len].velocity = tmp[i];
                 break;
             }
             case ArpLaneId::Param1:
             case ArpLaneId::Param2:
             case ArpLaneId::Param3: {
-                const int pIdx = laneIndex - static_cast<int>(ArpLaneId::Param1);
+                const auto pIdx = static_cast<size_t>(laneIndex - static_cast<int>(ArpLaneId::Param1));
                 std::array<float, kMaxSteps> tmp {};
-                for (int i = 0; i < len; ++i) tmp[i] = steps[i].paramValues[static_cast<size_t>(pIdx)];
-                for (int i = 0; i < len; ++i) {
+                for (size_t i = 0; i < len; ++i) tmp[i] = steps[i].paramValues[pIdx];
+                for (size_t i = 0; i < len; ++i) {
                     const float v = tmp[i];
-                    steps[(i + shift) % len].paramValues[static_cast<size_t>(pIdx)] = v;
+                    steps[(i + shift) % len].paramValues[pIdx] = v;
                     if (pIdx == 0) steps[(i + shift) % len].modValue = v;
                 }
                 break;
             }
-            default: break;
+            case ArpLaneId::Count:
+            default:
+                break;
         }
     }
 
     void randomizeLane(int laneIndex, int length) noexcept {
-        const int len = std::clamp(length, 1, kMaxSteps);
+        const size_t len = static_cast<size_t>(std::clamp(length, 1, kMaxSteps));
         const int l = std::clamp(laneIndex, 0, kNumLanes - 1);
-        for (int i = 0; i < len; ++i) {
+        const auto ul = static_cast<size_t>(l);
+        for (size_t i = 0; i < len; ++i) {
             auto& st = steps[i];
-            if (st.stepLocked[static_cast<size_t>(l)])
+            if (st.stepLocked[ul])
                 continue;
             const uint32_t r = nextRand();
             switch (static_cast<ArpLaneId>(l)) {
@@ -265,13 +270,15 @@ public:
                 case ArpLaneId::Param1:
                 case ArpLaneId::Param2:
                 case ArpLaneId::Param3: {
-                    const int pIdx = l - static_cast<int>(ArpLaneId::Param1);
+                    const auto pIdx = static_cast<size_t>(l - static_cast<int>(ArpLaneId::Param1));
                     const float val = static_cast<float>(r & 0xFFFFu) / 65535.0f;
-                    st.paramValues[static_cast<size_t>(pIdx)] = val;
+                    st.paramValues[pIdx] = val;
                     if (pIdx == 0) st.modValue = val;
                     break;
                 }
-                default: break;
+                case ArpLaneId::Count:
+                default:
+                    break;
             }
         }
     }
@@ -312,10 +319,10 @@ public:
         cfg.activePatternIndex = p;
 
         // Reset defaults
-        for (int i = 0; i < kMaxSteps; ++i) {
+        for (size_t i = 0; i < static_cast<size_t>(kMaxSteps); ++i) {
             steps[i].active = true;
             steps[i].tie = false;
-            steps[i].velocity = (i % 4 == 0) ? 115 : 88;
+            steps[i].velocity = (i % 4u == 0u) ? 115 : 88;
             steps[i].gateLength01 = 0.65f;
             steps[i].octaveOffset = 0;
             steps[i].paramValues = { 0.5f, 0.5f, 0.5f };
@@ -331,15 +338,17 @@ public:
         cfg.globalGate01 = 0.65f;
 
         auto setGateMask = [&](uint32_t mask, int len) {
+            const auto uLen = static_cast<size_t>(std::max(1, len));
             cfg.lanes[0].length = len;
             cfg.numSteps = len;
-            for (int i = 0; i < kMaxSteps; ++i)
-                steps[i].active = ((mask >> (i % len)) & 1u) != 0u;
+            for (size_t i = 0; i < static_cast<size_t>(kMaxSteps); ++i)
+                steps[i].active = ((mask >> (i % uLen)) & 1u) != 0u;
         };
         auto setHoldMask = [&](uint32_t mask, int len) {
+            const auto uLen = static_cast<size_t>(std::max(1, len));
             cfg.lanes[1].length = len;
-            for (int i = 0; i < kMaxSteps; ++i)
-                steps[i].tie = ((mask >> (i % len)) & 1u) != 0u;
+            for (size_t i = 0; i < static_cast<size_t>(kMaxSteps); ++i)
+                steps[i].tie = ((mask >> (i % uLen)) & 1u) != 0u;
         };
 
         switch (p) {
@@ -348,8 +357,8 @@ public:
                 setGateMask(0b1110111011111011u, 16);
                 setHoldMask(0b0000100000000010u, 16);
                 cfg.lanes[2].length = 12;
-                for (int i = 0; i < 12; ++i) steps[i].octaveOffset = (i == 3 || i == 9) ? 1 : (i == 7 ? -1 : 0);
-                for (int i = 0; i < 16; ++i) steps[i].paramValues[0] = 0.25f + 0.65f * (static_cast<float>(i % 8) / 7.0f);
+                for (size_t i = 0; i < 12; ++i) steps[i].octaveOffset = (i == 3u || i == 9u) ? 1 : (i == 7u ? -1 : 0);
+                for (size_t i = 0; i < 16; ++i) steps[i].paramValues[0] = 0.25f + 0.65f * (static_cast<float>(i % 8u) / 7.0f);
                 break;
 
             case 1: // Polymetric 5 vs 7 Techno
@@ -358,14 +367,14 @@ public:
                 cfg.lanes[1].length = 7;
                 setHoldMask(0b0100001u, 7);
                 cfg.lanes[2].length = 7;
-                for (int i = 0; i < 7; ++i) steps[i].octaveOffset = (i == 2 || i == 6) ? 1 : 0;
+                for (size_t i = 0; i < 7; ++i) steps[i].octaveOffset = (i == 2u || i == 6u) ? 1 : 0;
                 cfg.lanes[3].length = 9;
-                for (int i = 0; i < 9; ++i) steps[i].velocity = static_cast<uint8_t>(65 + ((i * 23) % 60));
+                for (size_t i = 0; i < 9; ++i) steps[i].velocity = static_cast<uint8_t>(65u + ((i * 23u) % 60u));
                 cfg.lanes[4].length = 11; cfg.lanes[5].length = 13; cfg.lanes[6].length = 7;
-                for (int i = 0; i < 16; ++i) {
-                    steps[i].paramValues[0] = 0.2f + 0.75f * (static_cast<float>(i % 11) / 10.0f);
-                    steps[i].paramValues[1] = 0.1f + 0.8f * (static_cast<float>(i % 13) / 12.0f);
-                    steps[i].paramValues[2] = (i % 7 == 0) ? 0.9f : 0.2f;
+                for (size_t i = 0; i < 16; ++i) {
+                    steps[i].paramValues[0] = 0.2f + 0.75f * (static_cast<float>(i % 11u) / 10.0f);
+                    steps[i].paramValues[1] = 0.1f + 0.8f * (static_cast<float>(i % 13u) / 12.0f);
+                    steps[i].paramValues[2] = (i % 7u == 0u) ? 0.9f : 0.2f;
                 }
                 break;
 
@@ -375,16 +384,16 @@ public:
                 cfg.lanes[2].length = 8;
                 steps[0].octaveOffset = -1; steps[4].octaveOffset = 1; steps[7].octaveOffset = 1;
                 cfg.lanes[4].length = 16; cfg.lanes[4].direction = ArpLaneDirection::Pendulum;
-                for (int i = 0; i < 16; ++i) steps[i].paramValues[0] = static_cast<float>(i) / 15.0f;
+                for (size_t i = 0; i < 16; ++i) steps[i].paramValues[0] = static_cast<float>(i) / 15.0f;
                 break;
 
             case 3: // Acid 303 Slide & Accent
                 cfg.mode = ArpMode::AsPlayed; cfg.rate = ArpRateDivision::Div1_16; cfg.octaveRange = 1; cfg.swing01 = 0.18f;
                 setGateMask(0b1101110110111011u, 16);
                 setHoldMask(0b0010010000100100u, 16);
-                for (int i = 0; i < 16; ++i) {
-                    steps[i].octaveOffset = (i == 2 || i == 10) ? 1 : (i == 6 ? -1 : 0);
-                    steps[i].velocity = (i == 0 || i == 5 || i == 10 || i == 14) ? 126 : 74;
+                for (size_t i = 0; i < 16; ++i) {
+                    steps[i].octaveOffset = (i == 2u || i == 10u) ? 1 : (i == 6u ? -1 : 0);
+                    steps[i].velocity = (i == 0u || i == 5u || i == 10u || i == 14u) ? 126 : 74;
                     steps[i].paramValues[0] = (steps[i].velocity > 110) ? 0.92f : 0.28f;
                     steps[i].paramValues[2] = (steps[i].velocity > 110) ? 0.85f : 0.35f;
                 }
@@ -394,50 +403,50 @@ public:
                 cfg.mode = ArpMode::Chord; cfg.rate = ArpRateDivision::Div1_16; cfg.globalGate01 = 0.55f;
                 setGateMask(0b1011011011011010u, 16);
                 setHoldMask(0b0001000000010000u, 16);
-                for (int i = 0; i < 16; ++i) steps[i].paramValues[0] = 0.35f + 0.55f * std::sin(static_cast<float>(i) * 0.3927f);
+                for (size_t i = 0; i < 16; ++i) steps[i].paramValues[0] = 0.35f + 0.55f * std::sin(static_cast<float>(i) * 0.3927f);
                 break;
 
             case 5: // Euclidean 5/16 Pulse
                 cfg.mode = ArpMode::Up; cfg.rate = ArpRateDivision::Div1_16; cfg.octaveRange = 2;
                 setGateMask(0b0010010010010001u, 16);
                 cfg.lanes[2].length = 5;
-                for (int i = 0; i < 5; ++i) steps[i].octaveOffset = (i == 4) ? 1 : 0;
+                for (size_t i = 0; i < 5; ++i) steps[i].octaveOffset = (i == 4u) ? 1 : 0;
                 break;
 
             case 6: // Euclidean 7/16 Polyrhythm
                 cfg.mode = ArpMode::Converge; cfg.rate = ArpRateDivision::Div1_16; cfg.octaveRange = 2;
                 setGateMask(0b0101001010010101u, 16);
                 cfg.lanes[2].length = 7; cfg.lanes[4].length = 12;
-                for (int i = 0; i < 7; ++i) steps[i].octaveOffset = (i % 3 == 0) ? 1 : 0;
-                for (int i = 0; i < 12; ++i) steps[i].paramValues[0] = static_cast<float>(i) / 11.0f;
+                for (size_t i = 0; i < 7; ++i) steps[i].octaveOffset = (i % 3u == 0u) ? 1 : 0;
+                for (size_t i = 0; i < 12; ++i) steps[i].paramValues[0] = static_cast<float>(i) / 11.0f;
                 break;
 
             case 7: // Broken Octave Plucks
                 cfg.mode = ArpMode::UpDown; cfg.rate = ArpRateDivision::Div1_16; cfg.globalGate01 = 0.42f;
                 setGateMask(0b1111111111111111u, 16);
                 cfg.lanes[2].length = 8;
-                for (int i = 0; i < 8; ++i) steps[i].octaveOffset = (i % 2 == 0) ? 0 : 1;
+                for (size_t i = 0; i < 8; ++i) steps[i].octaveOffset = (i % 2u == 0u) ? 0 : 1;
                 break;
 
             case 8: // Pendulum Filter Sweep
                 cfg.mode = ArpMode::UpDown; cfg.rate = ArpRateDivision::Div1_16; cfg.octaveRange = 3;
                 cfg.lanes[0].direction = ArpLaneDirection::Pendulum;
                 cfg.lanes[4].direction = ArpLaneDirection::Pendulum;
-                for (int i = 0; i < 16; ++i) steps[i].paramValues[0] = static_cast<float>(i) / 15.0f;
+                for (size_t i = 0; i < 16; ++i) steps[i].paramValues[0] = static_cast<float>(i) / 15.0f;
                 break;
 
             case 9: // HyperSaw Stadium Arp
                 cfg.mode = ArpMode::Up; cfg.rate = ArpRateDivision::Div1_16; cfg.octaveRange = 3; cfg.globalGate01 = 0.72f;
                 setGateMask(0b1110111011101111u, 16);
-                for (int i = 0; i < 16; ++i) steps[i].velocity = (i % 4 == 0) ? 124 : 96;
+                for (size_t i = 0; i < 16; ++i) steps[i].velocity = (i % 4u == 0u) ? 124 : 96;
                 break;
 
             case 10: // Cyberpunk Bassline
                 cfg.mode = ArpMode::Down; cfg.rate = ArpRateDivision::Div1_16; cfg.octaveRange = 1; cfg.swing01 = 0.12f;
                 setGateMask(0b1101111011011011u, 16);
-                for (int i = 0; i < 16; ++i) {
-                    steps[i].octaveOffset = (i % 4 == 3) ? 1 : -1;
-                    steps[i].paramValues[0] = (i % 4 == 0) ? 0.85f : 0.30f;
+                for (size_t i = 0; i < 16; ++i) {
+                    steps[i].octaveOffset = (i % 4u == 3u) ? 1 : -1;
+                    steps[i].paramValues[0] = (i % 4u == 0u) ? 0.85f : 0.30f;
                 }
                 break;
 
@@ -446,8 +455,8 @@ public:
                 setGateMask(0b101101011010u, 12);
                 setHoldMask(0b010010100101u, 12);
                 cfg.lanes[4].length = 15; cfg.lanes[5].length = 11;
-                for (int i = 0; i < 16; ++i) {
-                    steps[i].velocity = static_cast<uint8_t>(60 + (i % 5) * 10);
+                for (size_t i = 0; i < 16; ++i) {
+                    steps[i].velocity = static_cast<uint8_t>(60u + (i % 5u) * 10u);
                     steps[i].paramValues[0] = 0.3f + 0.5f * std::sin(static_cast<float>(i) * 0.42f);
                     steps[i].paramValues[1] = 0.2f + 0.7f * std::cos(static_cast<float>(i) * 0.57f);
                 }
@@ -462,7 +471,7 @@ public:
                 cfg.mode = ArpMode::Chord; cfg.rate = ArpRateDivision::Div1_8; cfg.swing01 = 0.20f; cfg.globalGate01 = 0.50f;
                 setGateMask(0b001001001001u, 12);
                 cfg.lanes[4].length = 9;
-                for (int i = 0; i < 9; ++i) steps[i].paramValues[0] = 0.25f + 0.65f * (static_cast<float>(i) / 8.0f);
+                for (size_t i = 0; i < 9; ++i) steps[i].paramValues[0] = 0.25f + 0.65f * (static_cast<float>(i) / 8.0f);
                 break;
 
             case 14: // Triplet Gallop
@@ -473,13 +482,13 @@ public:
             case 15: // Converge Spiral
                 cfg.mode = ArpMode::Converge; cfg.rate = ArpRateDivision::Div1_16; cfg.octaveRange = 2;
                 cfg.lanes[2].length = 10;
-                for (int i = 0; i < 10; ++i) steps[i].octaveOffset = (i == 9) ? 1 : 0;
+                for (size_t i = 0; i < 10; ++i) steps[i].octaveOffset = (i == 9u) ? 1 : 0;
                 break;
 
             case 16: // Diverge Bloom
                 cfg.mode = ArpMode::Diverge; cfg.rate = ArpRateDivision::Div1_16; cfg.octaveRange = 2;
                 cfg.lanes[2].length = 14;
-                for (int i = 0; i < 14; ++i) steps[i].octaveOffset = (i % 7 == 6) ? 1 : 0;
+                for (size_t i = 0; i < 14; ++i) steps[i].octaveOffset = (i % 7u == 6u) ? 1 : 0;
                 break;
 
             case 17: // 3/4 Waltz Polymeter
@@ -493,7 +502,7 @@ public:
             case 18: // Wavetable Morph Stepper
                 cfg.mode = ArpMode::Up; cfg.rate = ArpRateDivision::Div1_16; cfg.octaveRange = 1;
                 cfg.lanes[5].length = 16;
-                for (int i = 0; i < 16; ++i) steps[i].paramValues[1] = static_cast<float>(i) / 15.0f;
+                for (size_t i = 0; i < 16; ++i) steps[i].paramValues[1] = static_cast<float>(i) / 15.0f;
                 break;
 
             case 19: // Sub-Octave Bounce
@@ -513,8 +522,8 @@ public:
             case 21: // Cinematic Ostinato
                 cfg.mode = ArpMode::AsPlayed; cfg.rate = ArpRateDivision::Div1_16; cfg.octaveRange = 2; cfg.globalGate01 = 0.78f;
                 setGateMask(0b1111111111111111u, 16);
-                for (int i = 0; i < 16; ++i) {
-                    steps[i].velocity = (i % 3 == 0) ? 120 : 82;
+                for (size_t i = 0; i < 16; ++i) {
+                    steps[i].velocity = (i % 3u == 0u) ? 120 : 82;
                     steps[i].paramValues[0] = 0.35f + 0.45f * (static_cast<float>(i) / 15.0f);
                 }
                 break;
@@ -530,7 +539,7 @@ public:
                 break;
         }
 
-        for (int i = 0; i < kMaxSteps; ++i)
+        for (size_t i = 0; i < static_cast<size_t>(kMaxSteps); ++i)
             steps[i].modValue = steps[i].paramValues[0];
     }
 
@@ -625,10 +634,10 @@ public:
 
                 currentStepIndex = laneStep[0];
 
-                const bool stepActive = cfg.lanes[0].enabled ? steps[laneStep[0]].active : true;
-                const bool stepTie    = cfg.lanes[1].enabled ? steps[laneStep[1]].tie    : false;
-                const int  stepOctOff = cfg.lanes[2].enabled ? static_cast<int>(steps[laneStep[2]].octaveOffset) : 0;
-                const uint8_t stepVel = cfg.lanes[3].enabled ? steps[laneStep[3]].velocity : static_cast<uint8_t>(100);
+                const bool stepActive = cfg.lanes[0].enabled ? steps[static_cast<size_t>(laneStep[0])].active : true;
+                const bool stepTie    = cfg.lanes[1].enabled ? steps[static_cast<size_t>(laneStep[1])].tie    : false;
+                const int  stepOctOff = cfg.lanes[2].enabled ? static_cast<int>(steps[static_cast<size_t>(laneStep[2])].octaveOffset) : 0;
+                const uint8_t stepVel = cfg.lanes[3].enabled ? steps[static_cast<size_t>(laneStep[3])].velocity : static_cast<uint8_t>(100);
 
                 // Update 3 Patch Parameter lane modulation outputs
                 updateParamLaneOutputs(cfg, laneStep);
@@ -738,7 +747,8 @@ private:
             if (!cfg.lanes[static_cast<size_t>(laneIdx)].enabled)
                 continue;
             const auto& pCfg = cfg.paramLanes[static_cast<size_t>(p)];
-            const float rawVal = std::clamp(steps[laneStep[static_cast<size_t>(laneIdx)]].paramValues[static_cast<size_t>(p)], 0.0f, 1.0f);
+            const auto stepIdx = static_cast<size_t>(laneStep[static_cast<size_t>(laneIdx)]);
+            const float rawVal = std::clamp(steps[stepIdx].paramValues[static_cast<size_t>(p)], 0.0f, 1.0f);
             if (p == 0)
                 currentModOutput = rawVal;
             if (pCfg.destIndex > 0 && pCfg.destIndex < kNumModDests) {
@@ -817,18 +827,18 @@ private:
 
     static void addUniqueNote(std::array<HeldNote, kMaxHeldNotes>& arr, int& count, int note, int ch) noexcept {
         for (int i = 0; i < count; ++i) {
-            if (arr[i].noteNumber == note) return;
+            if (arr[static_cast<size_t>(i)].noteNumber == note) return;
         }
         if (count < kMaxHeldNotes) {
-            arr[count++] = { note, ch };
+            arr[static_cast<size_t>(count++)] = { note, ch };
         }
     }
 
     static void removeNote(std::array<HeldNote, kMaxHeldNotes>& arr, int& count, int note) noexcept {
         for (int i = 0; i < count; ++i) {
-            if (arr[i].noteNumber == note) {
+            if (arr[static_cast<size_t>(i)].noteNumber == note) {
                 for (int j = i; j < count - 1; ++j)
-                    arr[j] = arr[j + 1];
+                    arr[static_cast<size_t>(j)] = arr[static_cast<size_t>(j + 1)];
                 --count;
                 return;
             }
@@ -837,7 +847,8 @@ private:
 
     void flushActiveNotes(juce::MidiBuffer& out, int samplePos) noexcept {
         for (int i = 0; i < activeOutNotesCount; ++i) {
-            out.addEvent(juce::MidiMessage::noteOff(activeOutNotes[i].channel, activeOutNotes[i].noteNumber), samplePos);
+            const auto& activeNote = activeOutNotes[static_cast<size_t>(i)];
+            out.addEvent(juce::MidiMessage::noteOff(activeNote.channel, activeNote.noteNumber), samplePos);
         }
         activeOutNotesCount = 0;
     }
@@ -861,9 +872,10 @@ private:
 
         if (cfg.mode == ArpMode::Chord) {
             for (int i = 0; i < srcCount; ++i) {
-                const int rawNote = std::clamp(pool[i].noteNumber + stepOctaveOffset * 12, 0, 127);
+                const auto& held = pool[static_cast<size_t>(i)];
+                const int rawNote = std::clamp(held.noteNumber + stepOctaveOffset * 12, 0, 127);
                 const int finalNote = quantizeNoteToScale(rawNote, cfg.scaleType, cfg.scaleRoot);
-                emitNote(out, samplePos, pool[i].channel, finalNote, velocity);
+                emitNote(out, samplePos, held.channel, finalNote, velocity);
             }
             return;
         }
@@ -914,6 +926,8 @@ private:
                 idx = static_cast<int>(nextRand() % static_cast<uint32_t>(totalEntries));
                 break;
 
+            case ArpMode::Off:
+            case ArpMode::Chord:
             default:
                 idx = 0;
                 break;
@@ -921,15 +935,16 @@ private:
 
         const int oct = idx / srcCount;
         const int noteIdx = idx % srcCount;
-        const int rawNote = std::clamp(pool[noteIdx].noteNumber + (oct + stepOctaveOffset) * 12, 0, 127);
+        const auto& chosenNote = pool[static_cast<size_t>(noteIdx)];
+        const int rawNote = std::clamp(chosenNote.noteNumber + (oct + stepOctaveOffset) * 12, 0, 127);
         const int finalNote = quantizeNoteToScale(rawNote, cfg.scaleType, cfg.scaleRoot);
-        emitNote(out, samplePos, pool[noteIdx].channel, finalNote, velocity);
+        emitNote(out, samplePos, chosenNote.channel, finalNote, velocity);
     }
 
     void emitNote(juce::MidiBuffer& out, int samplePos, int channel, int noteNumber, uint8_t velocity) noexcept {
         out.addEvent(juce::MidiMessage::noteOn(channel, noteNumber, velocity), samplePos);
         if (activeOutNotesCount < kMaxHeldNotes) {
-            activeOutNotes[activeOutNotesCount++] = { noteNumber, channel };
+            activeOutNotes[static_cast<size_t>(activeOutNotesCount++)] = { noteNumber, channel };
         }
     }
 
