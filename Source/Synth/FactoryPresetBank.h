@@ -13,6 +13,12 @@ struct FactoryPreset {
     std::map<juce::String, float> params;
 };
 
+} // namespace Redtails::Synth
+
+#include "ExpandedFactoryPresets.h"
+
+namespace Redtails::Synth {
+
 class FactoryPresetBank {
 public:
     FactoryPresetBank() {
@@ -81,7 +87,7 @@ public:
 private:
     void buildPresets() {
         presets.clear();
-        presets.reserve(70);
+        presets.reserve(130);
 
         // =========================================================================
         // ORIGINAL 20 FACTORY PRESETS (Updated with per-osc waves & authentic mixes)
@@ -1248,6 +1254,11 @@ private:
                 { "phaserMix", 0.20f }, { "chorusMix", 0.44f }, { "delayMix", 0.22f }, { "reverbMix", 0.34f }, { "reverbDecay", 3.0f }
             }
         });
+
+        // =========================================================================
+        // EXPANDED FACTORY BANK (+60 Presets: Famous Songs, Studio Staples & Drums)
+        // =========================================================================
+        appendExpandedFactoryPresets(presets);
     }
 
     std::vector<FactoryPreset> presets;
