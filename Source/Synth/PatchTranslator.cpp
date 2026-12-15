@@ -1425,7 +1425,7 @@ PatchTranslator::TranslationResult PatchTranslator::decodeVirusTISingleDumpToTre
     setTreeParamPlain(apvts, outTree, "filterRouting", static_cast<float>(fRoute));
 
     const int satCurve = static_cast<int>(pageA[49] & 0x7F);
-    setTreeParamNormalized(apvts, outTree, "filter1Drive", satCurve > 0 ? std::clamp(satCurve * 0.14f, 0.15f, 0.90f) : 0.0f);
+    setTreeParamNormalized(apvts, outTree, "filter1Drive", satCurve > 0 ? std::clamp(static_cast<float>(satCurve) * 0.14f, 0.15f, 0.90f) : 0.0f);
     if (satCurve >= 5) {
         setTreeParamPlain(apvts, outTree, "sat_lofi_mode", static_cast<float>(std::clamp(satCurve - 4, 1, 6)));
         setTreeParamNormalized(apvts, outTree, "sat_lofi_amount", 0.35f);

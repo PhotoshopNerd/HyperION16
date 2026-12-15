@@ -88,7 +88,7 @@ public:
             osc3.randomizePhases();
         }
 
-        subNoiseRingMod.reset(0x9E3779B9u ^ static_cast<uint32_t>((voiceIndex + 1) * 2654435761u));
+        subNoiseRingMod.reset(0x9E3779B9u ^ (static_cast<uint32_t>(voiceIndex + 1) * 2654435761u));
         osc3BuiltinPhase = 0.0;
         lastOsc3Mono = 0.0f;
         lastOsc2Mono = 0.0f;
@@ -908,24 +908,24 @@ void HyperION16AudioProcessor::syncPartParamValuesFromTree(int partIndex, const 
     store(dst.fltCascadeOverload, Redtails::Synth::ParamIDs::fltCascadeOverload, 0.0f);
     store(dst.satLoFiMode,        Redtails::Synth::ParamIDs::satLoFiMode,        0.0f);
     store(dst.satLoFiAmount,      Redtails::Synth::ParamIDs::satLoFiAmount,      0.0f);
-    dst.portamentoTime.store(getVal(Redtails::Synth::ParamIDs::portamentoTime, 0.0f), std::memory_order_relaxed);
-    dst.monoMode.store(getVal(Redtails::Synth::ParamIDs::monoMode, 0.0f), std::memory_order_relaxed);
-    dst.oscSync.store(getVal(Redtails::Synth::ParamIDs::oscSync, 0.0f), std::memory_order_relaxed);
-    dst.osc1Semi.store(getVal(Redtails::Synth::ParamIDs::osc1Semi, 0.0f), std::memory_order_relaxed);
-    dst.osc1Fine.store(getVal(Redtails::Synth::ParamIDs::osc1Fine, 0.0f), std::memory_order_relaxed);
-    dst.pitchBendUp.store(getVal(Redtails::Synth::ParamIDs::pitchBendUp, 2.0f), std::memory_order_relaxed);
-    dst.pitchBendDown.store(getVal(Redtails::Synth::ParamIDs::pitchBendDown, 2.0f), std::memory_order_relaxed);
-    dst.env4A.store(getVal(Redtails::Synth::ParamIDs::env4A, 0.010f), std::memory_order_relaxed);
-    dst.env4D.store(getVal(Redtails::Synth::ParamIDs::env4D, 0.400f), std::memory_order_relaxed);
-    dst.env4S.store(getVal(Redtails::Synth::ParamIDs::env4S, 0.50f), std::memory_order_relaxed);
-    dst.env4R.store(getVal(Redtails::Synth::ParamIDs::env4R, 0.400f), std::memory_order_relaxed);
+    dst.portamentoTime.store(readParam(Redtails::Synth::ParamIDs::portamentoTime, 0.0f), std::memory_order_relaxed);
+    dst.monoMode.store(readParam(Redtails::Synth::ParamIDs::monoMode, 0.0f), std::memory_order_relaxed);
+    dst.oscSync.store(readParam(Redtails::Synth::ParamIDs::oscSync, 0.0f), std::memory_order_relaxed);
+    dst.osc1Semi.store(readParam(Redtails::Synth::ParamIDs::osc1Semi, 0.0f), std::memory_order_relaxed);
+    dst.osc1Fine.store(readParam(Redtails::Synth::ParamIDs::osc1Fine, 0.0f), std::memory_order_relaxed);
+    dst.pitchBendUp.store(readParam(Redtails::Synth::ParamIDs::pitchBendUp, 2.0f), std::memory_order_relaxed);
+    dst.pitchBendDown.store(readParam(Redtails::Synth::ParamIDs::pitchBendDown, 2.0f), std::memory_order_relaxed);
+    dst.env4A.store(readParam(Redtails::Synth::ParamIDs::env4A, 0.010f), std::memory_order_relaxed);
+    dst.env4D.store(readParam(Redtails::Synth::ParamIDs::env4D, 0.400f), std::memory_order_relaxed);
+    dst.env4S.store(readParam(Redtails::Synth::ParamIDs::env4S, 0.50f), std::memory_order_relaxed);
+    dst.env4R.store(readParam(Redtails::Synth::ParamIDs::env4R, 0.400f), std::memory_order_relaxed);
 
-    const int pArpMode = static_cast<int>(getVal(Redtails::Synth::ParamIDs::arpMode, 0.0f));
-    const int pArpRate = static_cast<int>(getVal(Redtails::Synth::ParamIDs::arpRate, 4.0f));
-    const int pArpOct  = static_cast<int>(getVal(Redtails::Synth::ParamIDs::arpOctaves, 1.0f));
-    const float pArpSw = getVal(Redtails::Synth::ParamIDs::arpSwing, 0.0f);
-    const float pArpGt = getVal(Redtails::Synth::ParamIDs::arpNoteLength, 0.50f);
-    const bool pArpHld = getVal(Redtails::Synth::ParamIDs::arpHold, 0.0f) > 0.5f;
+    const int pArpMode = static_cast<int>(readParam(Redtails::Synth::ParamIDs::arpMode, 0.0f));
+    const int pArpRate = static_cast<int>(readParam(Redtails::Synth::ParamIDs::arpRate, 4.0f));
+    const int pArpOct  = static_cast<int>(readParam(Redtails::Synth::ParamIDs::arpOctaves, 1.0f));
+    const float pArpSw = readParam(Redtails::Synth::ParamIDs::arpSwing, 0.0f);
+    const float pArpGt = readParam(Redtails::Synth::ParamIDs::arpNoteLength, 0.50f);
+    const bool pArpHld = readParam(Redtails::Synth::ParamIDs::arpHold, 0.0f) > 0.5f;
     dst.arpMode.store(static_cast<float>(pArpMode), std::memory_order_relaxed);
     dst.arpRate.store(static_cast<float>(pArpRate), std::memory_order_relaxed);
     dst.arpOctaves.store(static_cast<float>(pArpOct), std::memory_order_relaxed);
