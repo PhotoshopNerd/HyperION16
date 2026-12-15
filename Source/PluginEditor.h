@@ -25,6 +25,8 @@ private:
     enum class ActiveView { SignalFlow = 0, ModMatrix = 1, PresetBrowser = 2, MultiMixer = 3, ArpGrid = 4 };
     void setActiveView(ActiveView newView);
     void refreshPresetMenu();
+    void populateFilterMenusForBank(int bankIdx);
+    void syncFilterMenusFromAPVTS();
     void setSelectedLfoTab(int lfoIndex);
     void setModFxTab(int tabIndex);
     void setTimeFxTab(int tabIndex);
@@ -63,6 +65,9 @@ private:
     // Targeted repaint state (avoids 30 Hz full-window redraws)
     juce::Rectangle<int> grBarBounds;
     int   lastFilterRouting = -1;
+    int   lastOsc1Bank      = -1;
+    int   lastFilter1Model  = -1;
+    int   lastFilter2Mode   = -1;
     float lastGrDb = -1.0f;
     int   meterDecayTicks = 0;
     float lastWaveHash   = -1.0f;

@@ -456,62 +456,14 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
     addAndMakeVisible(routeParallelBtn);
     addAndMakeVisible(routeSplitBtn);
 
-    auto populateFilterMenusForBank = [this](int bankIdx) {
-        const auto prevF1ParamIdx = static_cast<int>(audioProcessor.apvts.getRawParameterValue("filter1Model")->load());
-        const auto prevF2ParamIdx = static_cast<int>(audioProcessor.apvts.getRawParameterValue("filter2Mode")->load());
-
-        f1ModelAtt.reset();
-        f2ModeAtt.reset();
-
-        f1ModelBox.clear(juce::dontSendNotification);
-        const auto f1Choices = Redtails::Synth::getFilter1ChoicesPrioritizedForBank(bankIdx);
-        int f1SelectedItemId = 1;
-        for (size_t i = 0; i < f1Choices.size(); ++i) {
-            const int itemId = static_cast<int>(i) + 1;
-            f1ModelBox.addItem(f1Choices[i].label, itemId);
-            if (f1Choices[i].canonicalIndex == prevF1ParamIdx)
-                f1SelectedItemId = itemId;
-        }
-        f1ModelBox.setSelectedId(f1SelectedItemId, juce::dontSendNotification);
-        f1ModelBox.onChange = [this, f1Choices] {
-            const int sel = f1ModelBox.getSelectedId() - 1;
-            if (sel >= 0 && sel < static_cast<int>(f1Choices.size())) {
-                if (auto* param = audioProcessor.apvts.getParameter("filter1Model")) {
-                    const int targetIdx = f1Choices[static_cast<size_t>(sel)].canonicalIndex;
-                    param->setValueNotifyingHost(param->convertTo0to1(static_cast<float>(targetIdx)));
-                }
-            }
-        };
-
-        f2ModeBox.clear(juce::dontSendNotification);
-        const auto f2Choices = Redtails::Synth::getFilter2ChoicesPrioritizedForBank(bankIdx);
-        int f2SelectedItemId = 1;
-        for (size_t i = 0; i < f2Choices.size(); ++i) {
-            const int itemId = static_cast<int>(i) + 1;
-            f2ModeBox.addItem(f2Choices[i].label, itemId);
-            if (f2Choices[i].canonicalIndex == prevF2ParamIdx)
-                f2SelectedItemId = itemId;
-        }
-        f2ModeBox.setSelectedId(f2SelectedItemId, juce::dontSendNotification);
-        f2ModeBox.onChange = [this, f2Choices] {
-            const int sel = f2ModeBox.getSelectedId() - 1;
-            if (sel >= 0 && sel < static_cast<int>(f2Choices.size())) {
-                if (auto* param = audioProcessor.apvts.getParameter("filter2Mode")) {
-                    const int targetIdx = f2Choices[static_cast<size_t>(sel)].canonicalIndex;
-                    param->setValueNotifyingHost(param->convertTo0to1(static_cast<float>(targetIdx)));
-                }
-            }
-        };
-    };
-
     setupCombo(f1ModelBox, f1ModelLabel, "F1 MODEL");
     setupCombo(f2ModeBox, f2ModeLabel, "F2 MODE");
 
-    const int initBankIdx = static_cast<int>(audioProcessor.apvts.getRawParameterValue("osc1Bank")->load());
+    const int initBankIdx = std::clamp(static_cast<int>(audioProcessor.apvts.getRawParameterValue("osc1Bank")->load()), 0, 5);
     populateFilterMenusForBank(initBankIdx);
 
     const auto prevBankOnChange = bankBox.onChange;
-    bankBox.onChange = [this, populateFilterMenusForBank, prevBankOnChange] {
+    bankBox.onChange = [this, prevBankOnChange] {
         if (prevBankOnChange)
             prevBankOnChange();
         const int bankIdx = std::clamp(bankBox.getSelectedId() - 1, 0, 5);
@@ -805,6 +757,94 @@ void HyperION16AudioProcessorEditor::syncHeaderLabelColours() {
     presetBrowser.applyThemeColours();
 }
 
+void HyperION16AudioProcessorEditor::populateFilterMenusForBank(int bankIdx) {
+    const int clampedBank = std::clamp(bankIdx, 0, 5);
+    const auto prevF1ParamIdx = static_cast<int>(audioProcessor.apvts.getRawParameterValue("filter1Model")->load());
+    const auto prevF2ParamIdx = static_cast<int>(audioProcessor.apvts.getRawParameterValue("filter2Mode")->load());
+
+    f1ModelAtt.reset();
+    f2ModeAtt.reset();
+
+    f1ModelBox.clear(juce::dontSendNotification);
+    const auto f1Choices = Redtails::Synth::getFilter1ChoicesPrioritizedForBank(clampedBank);
+    int f1SelectedItemId = 1;
+    for (size_t i = 0; i < f1Choices.size(); ++i) {
+        const int itemId = static_cast<int>(i) + 1;
+        f1ModelBox.addItem(f1Choices[i].label, itemId);
+        if (f1Choices[i].canonicalIndex == prevF1ParamIdx)
+            f1SelectedItemId = itemId;
+    }
+    f1ModelBox.setSelectedId(f1SelectedItemId, juce::dontSendNotification);
+    f1ModelBox.onChange = [this, f1Choices] {
+        const int sel = f1ModelBox.getSelectedId() - 1;
+        if (sel >= 0 && sel < static_cast<int>(f1Choices.size())) {
+            if (auto* param = audioProcessor.apvts.getParameter("filter1Model")) {
+                const int targetIdx = f1Choices[static_cast<size_t>(sel)].canonicalIndex;
+                lastFilter1Model = targetIdx;
+                param->setValueNotifyingHost(param->convertTo0to1(static_cast<float>(targetIdx)));
+            }
+        }
+    };
+
+    f2ModeBox.clear(juce::dontSendNotification);
+    const auto f2Choices = Redtails::Synth::getFilter2ChoicesPrioritizedForBank(clampedBank);
+    int f2SelectedItemId = 1;
+    for (size_t i = 0; i < f2Choices.size(); ++i) {
+        const int itemId = static_cast<int>(i) + 1;
+        f2ModeBox.addItem(f2Choices[i].label, itemId);
+        if (f2Choices[i].canonicalIndex == prevF2ParamIdx)
+            f2SelectedItemId = itemId;
+    }
+    f2ModeBox.setSelectedId(f2SelectedItemId, juce::dontSendNotification);
+    f2ModeBox.onChange = [this, f2Choices] {
+        const int sel = f2ModeBox.getSelectedId() - 1;
+        if (sel >= 0 && sel < static_cast<int>(f2Choices.size())) {
+            if (auto* param = audioProcessor.apvts.getParameter("filter2Mode")) {
+                const int targetIdx = f2Choices[static_cast<size_t>(sel)].canonicalIndex;
+                lastFilter2Mode = targetIdx;
+                param->setValueNotifyingHost(param->convertTo0to1(static_cast<float>(targetIdx)));
+            }
+        }
+    };
+
+    lastOsc1Bank     = clampedBank;
+    lastFilter1Model = prevF1ParamIdx;
+    lastFilter2Mode  = prevF2ParamIdx;
+}
+
+void HyperION16AudioProcessorEditor::syncFilterMenusFromAPVTS() {
+    const int bankIdx = std::clamp(static_cast<int>(audioProcessor.apvts.getRawParameterValue("osc1Bank")->load()), 0, 5);
+    const int f1Idx   = static_cast<int>(audioProcessor.apvts.getRawParameterValue("filter1Model")->load());
+    const int f2Idx   = static_cast<int>(audioProcessor.apvts.getRawParameterValue("filter2Mode")->load());
+
+    if (bankIdx != lastOsc1Bank) {
+        populateFilterMenusForBank(bankIdx);
+        return;
+    }
+
+    if (f1Idx != lastFilter1Model) {
+        lastFilter1Model = f1Idx;
+        const auto f1Choices = Redtails::Synth::getFilter1ChoicesPrioritizedForBank(bankIdx);
+        for (size_t i = 0; i < f1Choices.size(); ++i) {
+            if (f1Choices[i].canonicalIndex == f1Idx) {
+                f1ModelBox.setSelectedId(static_cast<int>(i) + 1, juce::dontSendNotification);
+                break;
+            }
+        }
+    }
+
+    if (f2Idx != lastFilter2Mode) {
+        lastFilter2Mode = f2Idx;
+        const auto f2Choices = Redtails::Synth::getFilter2ChoicesPrioritizedForBank(bankIdx);
+        for (size_t i = 0; i < f2Choices.size(); ++i) {
+            if (f2Choices[i].canonicalIndex == f2Idx) {
+                f2ModeBox.setSelectedId(static_cast<int>(i) + 1, juce::dontSendNotification);
+                break;
+            }
+        }
+    }
+}
+
 void HyperION16AudioProcessorEditor::timerCallback() {
     const bool isChromaFlow = (themeEngine.getThemeId() == Redtails::UI::CyberThemeId::ChromaFlow);
     if (isChromaFlow) {
@@ -825,6 +865,8 @@ void HyperION16AudioProcessorEditor::timerCallback() {
         routeParallelBtn.setToggleState(routing == 1, juce::dontSendNotification);
         routeSplitBtn.setToggleState(routing == 2, juce::dontSendNotification);
     }
+
+    syncFilterMenusFromAPVTS();
 
     const float peakL = audioProcessor.getOutputPeakLeft();
     const float peakR = audioProcessor.getOutputPeakRight();
