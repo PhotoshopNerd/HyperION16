@@ -34,7 +34,17 @@ public:
     void startNote(int midiNoteNumber, float velocity, juce::SynthesiserSound*, int currentPitchWheelPosition) override {
         baseMidiNote = midiNoteNumber;
         noteVelocity = velocity;
-        pitchWheelSemis = ((static_cast<double>(currentPitchWheelPosition) - 8192.0) / 8192.0) * 2.0;
+        const double pwNorm = (static_cast<double>(currentPitchWheelPosition) - 8192.0) / 8192.0;
+        const double pbRange = (pwNorm >= 0.0)
+            ? static_cast<double>(params.pitchBendUp.load(std::memory_order_relaxed))
+            : static_cast<double>(params.pitchBendDown.load(std::memory_order_relaxed));
+        pitchWheelSemis = pwNorm * pbRange;
+
+        const float glideAmt = params.portamentoTime.load(std::memory_order_relaxed);
+        if (!hasPlayedNote || glideAmt <= 0.001f)
+            currentGlideNote = static_cast<double>(midiNoteNumber);
+        hasPlayedNote = true;
+        oscSyncPhase = 0.0;
 
         const double sr = getSampleRate();
         if (std::abs(sr - preparedSampleRate) > 1.0e-3) {
@@ -50,6 +60,7 @@ public:
             env1Amp.prepare(sr);
             env2Filter.prepare(sr);
             env3Mod.prepare(sr);
+            env4Mod.prepare(sr);
             lfo1.prepare(sr);
             lfo2.prepare(sr);
             lfo3.prepare(sr);
@@ -96,6 +107,7 @@ public:
         env1Amp.noteOn();
         env2Filter.noteOn();
         env3Mod.noteOn();
+        env4Mod.noteOn();
 
         lfo1.triggerNoteOn(params.lfo1Retrig.load(std::memory_order_relaxed) > 0.5f, 0.0);
         lfo2.triggerNoteOn(params.lfo2Retrig.load(std::memory_order_relaxed) > 0.5f, 0.0);
@@ -107,16 +119,22 @@ public:
             env1Amp.noteOff();
             env2Filter.noteOff();
             env3Mod.noteOff();
+            env4Mod.noteOff();
         } else {
             env1Amp.reset();
             env2Filter.reset();
             env3Mod.reset();
+            env4Mod.reset();
             clearCurrentNote();
         }
     }
 
     void pitchWheelMoved(int newPitchWheelValue) override {
-        pitchWheelSemis = ((static_cast<double>(newPitchWheelValue) - 8192.0) / 8192.0) * 2.0;
+        const double pwNorm = (static_cast<double>(newPitchWheelValue) - 8192.0) / 8192.0;
+        const double pbRange = (pwNorm >= 0.0)
+            ? static_cast<double>(params.pitchBendUp.load(std::memory_order_relaxed))
+            : static_cast<double>(params.pitchBendDown.load(std::memory_order_relaxed));
+        pitchWheelSemis = pwNorm * pbRange;
     }
 
     void controllerMoved(int, int) override {}
@@ -269,7 +287,13 @@ public:
         float lfo2Val = 0.0f;
         float lfo3Val = 0.0f;
 
-        const double baseNote = static_cast<double>(baseMidiNote) + pitchWheelSemis + offsets.pitchSemis;
+        const float glideTimeAmt = params.portamentoTime.load(std::memory_order_relaxed);
+        const float osc1SemiOff  = params.osc1Semi.load(std::memory_order_relaxed);
+        const float osc1FineOff  = params.osc1Fine.load(std::memory_order_relaxed);
+        const bool  oscSyncOn    = (params.oscSync.load(std::memory_order_relaxed) > 0.5f);
+        if (glideTimeAmt <= 0.001f)
+            currentGlideNote = static_cast<double>(baseMidiNote);
+        const double baseNote = currentGlideNote + pitchWheelSemis + offsets.pitchSemis;
         const float keyTrackRatio = static_cast<float>(std::pow(2.0, (baseNote - fltKeyBase) * static_cast<double>(keyTrackAmt) / 12.0));
         const float f2StereoSpreadMult = std::pow(2.0f, ((voiceIndex % 2 == 0) ? -f2Spread : f2Spread) * 0.75f);
         const float f1BaseScaled = f1CutoffBase * offsets.cutoffMult * keyTrackRatio;
@@ -313,6 +337,8 @@ public:
             const float e1 = env1Amp.getNextSample();
             const float e2 = env2Filter.getNextSample();
             const float e3 = env3Mod.getNextSample();
+            const float e4 = env4Mod.getNextSample();
+            (void) e4;
             lastE1 = e1;
             lastE2 = e2;
             lastE3 = e3;
@@ -349,8 +375,14 @@ public:
                 osc3Mix = std::clamp(osc3MixBase + getMod(Redtails::Synth::ModDest::Osc3Mix), 0.0f, 1.0f);
                 subMix  = std::clamp(subMixBase  + getMod(Redtails::Synth::ModDest::SubMix),  0.0f, 1.0f);
 
+                if (glideTimeAmt > 0.001f) {
+                    const double tauSec = 0.005 + static_cast<double>(glideTimeAmt * glideTimeAmt) * 1.5;
+                    const double alpha  = 1.0 - std::exp(-static_cast<double>(ctrlStepSamples) * invSrSafe / tauSec);
+                    currentGlideNote += (static_cast<double>(baseMidiNote) - currentGlideNote) * alpha;
+                }
+                const double activeBaseNote = currentGlideNote + pitchWheelSemis + offsets.pitchSemis;
                 const double osc1ModSemis = static_cast<double>(getMod(Redtails::Synth::ModDest::Osc1Pitch)) * 24.0;
-                const double freq1 = 440.0 * std::pow(2.0, (baseNote + osc1ModSemis - 69.0) / 12.0);
+                const double freq1 = 440.0 * std::pow(2.0, (activeBaseNote + static_cast<double>(osc1SemiOff + osc1FineOff * 0.01f) + osc1ModSemis - 69.0) / 12.0);
                 cachedFreq1Hz = static_cast<float>(freq1);
 
                 const float effWavePos = std::clamp(wavePosBase + getMod(Redtails::Synth::ModDest::Osc1WavePos), 0.0f, 1.0f);
@@ -421,6 +453,14 @@ public:
                     filter1Model, f1Cut, f1Res, f1Drive, filter1Ladder, filter1SEM);
             }
             controlCounter = (controlCounter + 1) & 7;
+
+            if (oscSyncOn) {
+                oscSyncPhase += static_cast<double>(cachedFreq1Hz) * invSrSafe;
+                if (oscSyncPhase >= 1.0) {
+                    oscSyncPhase -= std::floor(oscSyncPhase);
+                    osc2.resetPhases(0.0);
+                }
+            }
 
             float s3L = 0.0f, s3R = 0.0f;
             const bool needOsc3 = (osc3Mix > 0.001f) || (xmod.osc3ToOsc1Pitch > 0.001f)
@@ -651,6 +691,13 @@ private:
             params.env3S.load(std::memory_order_relaxed),
             params.env3R.load(std::memory_order_relaxed),
             voiceEnvScale);
+
+        env4Mod.setParameters(
+            params.env4A.load(std::memory_order_relaxed),
+            params.env4D.load(std::memory_order_relaxed),
+            params.env4S.load(std::memory_order_relaxed),
+            params.env4R.load(std::memory_order_relaxed),
+            voiceEnvScale);
     }
 
     int partIndex = 0;
@@ -687,6 +734,10 @@ private:
     Redtails::Synth::AnalogEnvelope env1Amp;
     Redtails::Synth::AnalogEnvelope env2Filter;
     Redtails::Synth::AnalogEnvelope env3Mod;
+    Redtails::Synth::AnalogEnvelope env4Mod;
+    double currentGlideNote = 60.0;
+    bool   hasPlayedNote    = false;
+    double oscSyncPhase     = 0.0;
 
     Redtails::Synth::TempoSyncLFO lfo1;
     Redtails::Synth::TempoSyncLFO lfo2;
@@ -857,6 +908,40 @@ void HyperION16AudioProcessor::syncPartParamValuesFromTree(int partIndex, const 
     store(dst.fltCascadeOverload, Redtails::Synth::ParamIDs::fltCascadeOverload, 0.0f);
     store(dst.satLoFiMode,        Redtails::Synth::ParamIDs::satLoFiMode,        0.0f);
     store(dst.satLoFiAmount,      Redtails::Synth::ParamIDs::satLoFiAmount,      0.0f);
+    dst.portamentoTime.store(getVal(Redtails::Synth::ParamIDs::portamentoTime, 0.0f), std::memory_order_relaxed);
+    dst.monoMode.store(getVal(Redtails::Synth::ParamIDs::monoMode, 0.0f), std::memory_order_relaxed);
+    dst.oscSync.store(getVal(Redtails::Synth::ParamIDs::oscSync, 0.0f), std::memory_order_relaxed);
+    dst.osc1Semi.store(getVal(Redtails::Synth::ParamIDs::osc1Semi, 0.0f), std::memory_order_relaxed);
+    dst.osc1Fine.store(getVal(Redtails::Synth::ParamIDs::osc1Fine, 0.0f), std::memory_order_relaxed);
+    dst.pitchBendUp.store(getVal(Redtails::Synth::ParamIDs::pitchBendUp, 2.0f), std::memory_order_relaxed);
+    dst.pitchBendDown.store(getVal(Redtails::Synth::ParamIDs::pitchBendDown, 2.0f), std::memory_order_relaxed);
+    dst.env4A.store(getVal(Redtails::Synth::ParamIDs::env4A, 0.010f), std::memory_order_relaxed);
+    dst.env4D.store(getVal(Redtails::Synth::ParamIDs::env4D, 0.400f), std::memory_order_relaxed);
+    dst.env4S.store(getVal(Redtails::Synth::ParamIDs::env4S, 0.50f), std::memory_order_relaxed);
+    dst.env4R.store(getVal(Redtails::Synth::ParamIDs::env4R, 0.400f), std::memory_order_relaxed);
+
+    const int pArpMode = static_cast<int>(getVal(Redtails::Synth::ParamIDs::arpMode, 0.0f));
+    const int pArpRate = static_cast<int>(getVal(Redtails::Synth::ParamIDs::arpRate, 4.0f));
+    const int pArpOct  = static_cast<int>(getVal(Redtails::Synth::ParamIDs::arpOctaves, 1.0f));
+    const float pArpSw = getVal(Redtails::Synth::ParamIDs::arpSwing, 0.0f);
+    const float pArpGt = getVal(Redtails::Synth::ParamIDs::arpNoteLength, 0.50f);
+    const bool pArpHld = getVal(Redtails::Synth::ParamIDs::arpHold, 0.0f) > 0.5f;
+    dst.arpMode.store(static_cast<float>(pArpMode), std::memory_order_relaxed);
+    dst.arpRate.store(static_cast<float>(pArpRate), std::memory_order_relaxed);
+    dst.arpOctaves.store(static_cast<float>(pArpOct), std::memory_order_relaxed);
+    dst.arpSwing.store(pArpSw, std::memory_order_relaxed);
+    dst.arpNoteLength.store(pArpGt, std::memory_order_relaxed);
+    dst.arpHold.store(pArpHld ? 1.0f : 0.0f, std::memory_order_relaxed);
+
+    if (pArpMode > 0) {
+        auto& ac = multiEngine.getPart(partIndex).arpConfig;
+        ac.mode         = static_cast<Redtails::Synth::ArpMode>(std::clamp(pArpMode, 0, 6));
+        ac.rate         = static_cast<Redtails::Synth::ArpRateDivision>(std::clamp(pArpRate, 0, 7));
+        ac.octaveRange  = std::clamp(pArpOct, 1, 4);
+        ac.swing01      = std::clamp(pArpSw, 0.0f, 1.0f);
+        ac.globalGate01 = std::clamp(pArpGt, 0.05f, 1.0f);
+        ac.holdLatch    = pArpHld;
+    }
 }
 
 void HyperION16AudioProcessor::syncActivePartParamValuesFromLiveAPVTS(int activePartIdx) noexcept {
@@ -967,6 +1052,31 @@ void HyperION16AudioProcessor::syncActivePartParamValuesFromLiveAPVTS(int active
     copy(dst.fltCascadeOverload, cachedParams.fltCascadeOverload);
     copy(dst.satLoFiMode,        cachedParams.satLoFiMode);
     copy(dst.satLoFiAmount,      cachedParams.satLoFiAmount);
+    if (cachedParams.portamentoTime) dst.portamentoTime.store(cachedParams.portamentoTime->load(std::memory_order_relaxed), std::memory_order_relaxed);
+    if (cachedParams.monoMode)       dst.monoMode.store(cachedParams.monoMode->load(std::memory_order_relaxed), std::memory_order_relaxed);
+    if (cachedParams.oscSync)        dst.oscSync.store(cachedParams.oscSync->load(std::memory_order_relaxed), std::memory_order_relaxed);
+    if (cachedParams.osc1Semi)       dst.osc1Semi.store(cachedParams.osc1Semi->load(std::memory_order_relaxed), std::memory_order_relaxed);
+    if (cachedParams.osc1Fine)       dst.osc1Fine.store(cachedParams.osc1Fine->load(std::memory_order_relaxed), std::memory_order_relaxed);
+    if (cachedParams.pitchBendUp)    dst.pitchBendUp.store(cachedParams.pitchBendUp->load(std::memory_order_relaxed), std::memory_order_relaxed);
+    if (cachedParams.pitchBendDown)  dst.pitchBendDown.store(cachedParams.pitchBendDown->load(std::memory_order_relaxed), std::memory_order_relaxed);
+    if (cachedParams.env4A)          dst.env4A.store(cachedParams.env4A->load(std::memory_order_relaxed), std::memory_order_relaxed);
+    if (cachedParams.env4D)          dst.env4D.store(cachedParams.env4D->load(std::memory_order_relaxed), std::memory_order_relaxed);
+    if (cachedParams.env4S)          dst.env4S.store(cachedParams.env4S->load(std::memory_order_relaxed), std::memory_order_relaxed);
+    if (cachedParams.env4R)          dst.env4R.store(cachedParams.env4R->load(std::memory_order_relaxed), std::memory_order_relaxed);
+
+    if (cachedParams.arpMode) {
+        const int aMode = static_cast<int>(cachedParams.arpMode->load(std::memory_order_relaxed));
+        dst.arpMode.store(static_cast<float>(aMode), std::memory_order_relaxed);
+        if (aMode > 0) {
+            auto& ac = multiEngine.getPart(activePartIdx).arpConfig;
+            ac.mode = static_cast<Redtails::Synth::ArpMode>(std::clamp(aMode, 0, 6));
+            if (cachedParams.arpRate)       ac.rate         = static_cast<Redtails::Synth::ArpRateDivision>(std::clamp(static_cast<int>(cachedParams.arpRate->load(std::memory_order_relaxed)), 0, 7));
+            if (cachedParams.arpOctaves)    ac.octaveRange  = std::clamp(static_cast<int>(cachedParams.arpOctaves->load(std::memory_order_relaxed)), 1, 4);
+            if (cachedParams.arpSwing)      ac.swing01      = std::clamp(cachedParams.arpSwing->load(std::memory_order_relaxed), 0.0f, 1.0f);
+            if (cachedParams.arpNoteLength) ac.globalGate01 = std::clamp(cachedParams.arpNoteLength->load(std::memory_order_relaxed), 0.05f, 1.0f);
+            if (cachedParams.arpHold)       ac.holdLatch    = cachedParams.arpHold->load(std::memory_order_relaxed) > 0.5f;
+        }
+    }
 }
 
 void HyperION16AudioProcessor::syncActivePartFromProcessorState() {
@@ -1203,6 +1313,23 @@ void HyperION16AudioProcessor::cacheParameterPointers() {
     cachedParams.distortionType      = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::distortionType);
     cachedParams.distortionIntensity = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::distortionIntensity);
     cachedParams.delayClockDiv       = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::delayClockDiv);
+    cachedParams.portamentoTime      = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::portamentoTime);
+    cachedParams.monoMode            = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::monoMode);
+    cachedParams.oscSync             = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::oscSync);
+    cachedParams.osc1Semi            = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::osc1Semi);
+    cachedParams.osc1Fine            = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::osc1Fine);
+    cachedParams.pitchBendUp         = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::pitchBendUp);
+    cachedParams.pitchBendDown       = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::pitchBendDown);
+    cachedParams.env4A               = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::env4A);
+    cachedParams.env4D               = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::env4D);
+    cachedParams.env4S               = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::env4S);
+    cachedParams.env4R               = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::env4R);
+    cachedParams.arpMode             = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::arpMode);
+    cachedParams.arpRate             = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::arpRate);
+    cachedParams.arpOctaves          = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::arpOctaves);
+    cachedParams.arpSwing            = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::arpSwing);
+    cachedParams.arpNoteLength       = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::arpNoteLength);
+    cachedParams.arpHold             = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::arpHold);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::createParameterLayout() {
@@ -1614,7 +1741,42 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         }
 
         if (activeVoices > 0 || !part.getMidiBuffer().isEmpty()) {
-            ps.renderNextBlock(part.getAudioBuffer(), part.getMidiBuffer(), 0, numSamples);
+            const int monoModeVal = static_cast<int>(partParamValues[static_cast<size_t>(p)].monoMode.load(std::memory_order_relaxed));
+            if (monoModeVal > 0 && !part.getMidiBuffer().isEmpty()) {
+                juce::MidiBuffer monoMidi;
+                auto& stack = monoNoteStacks[static_cast<size_t>(p)];
+                auto& curNote = monoActiveNote[static_cast<size_t>(p)];
+                for (const auto meta : part.getMidiBuffer()) {
+                    const auto msg = meta.getMessage();
+                    const int pos  = meta.samplePosition;
+                    if (msg.isNoteOn()) {
+                        const int nn = msg.getNoteNumber();
+                        if (curNote > 0 && curNote != nn)
+                            monoMidi.addEvent(juce::MidiMessage::noteOff(msg.getChannel(), curNote, 0.0f), pos);
+                        stack.erase(std::remove(stack.begin(), stack.end(), nn), stack.end());
+                        stack.push_back(nn);
+                        curNote = nn;
+                        monoMidi.addEvent(msg, pos);
+                    } else if (msg.isNoteOff()) {
+                        const int nn = msg.getNoteNumber();
+                        stack.erase(std::remove(stack.begin(), stack.end(), nn), stack.end());
+                        if (curNote == nn) {
+                            monoMidi.addEvent(msg, pos);
+                            if (!stack.empty()) {
+                                curNote = stack.back();
+                                monoMidi.addEvent(juce::MidiMessage::noteOn(msg.getChannel(), curNote, 0.8f), pos);
+                            } else {
+                                curNote = 0;
+                            }
+                        }
+                    } else {
+                        monoMidi.addEvent(msg, pos);
+                    }
+                }
+                ps.renderNextBlock(part.getAudioBuffer(), monoMidi, 0, numSamples);
+            } else {
+                ps.renderNextBlock(part.getAudioBuffer(), part.getMidiBuffer(), 0, numSamples);
+            }
 
             activeVoices = 0;
             for (int v = 0; v < ps.getNumVoices(); ++v) {

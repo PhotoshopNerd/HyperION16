@@ -131,6 +131,23 @@ public:
         std::atomic<float>* distortionType      = nullptr;
         std::atomic<float>* distortionIntensity = nullptr;
         std::atomic<float>* delayClockDiv       = nullptr;
+        std::atomic<float>* portamentoTime      = nullptr;
+        std::atomic<float>* monoMode            = nullptr;
+        std::atomic<float>* oscSync             = nullptr;
+        std::atomic<float>* osc1Semi            = nullptr;
+        std::atomic<float>* osc1Fine            = nullptr;
+        std::atomic<float>* pitchBendUp         = nullptr;
+        std::atomic<float>* pitchBendDown       = nullptr;
+        std::atomic<float>* env4A               = nullptr;
+        std::atomic<float>* env4D               = nullptr;
+        std::atomic<float>* env4S               = nullptr;
+        std::atomic<float>* env4R               = nullptr;
+        std::atomic<float>* arpMode             = nullptr;
+        std::atomic<float>* arpRate             = nullptr;
+        std::atomic<float>* arpOctaves          = nullptr;
+        std::atomic<float>* arpSwing            = nullptr;
+        std::atomic<float>* arpNoteLength       = nullptr;
+        std::atomic<float>* arpHold             = nullptr;
 
         // Phase 4 TI2 Parity Cached Pointers
         std::atomic<float>* osc3Mode           = nullptr;
@@ -224,6 +241,20 @@ public:
         std::atomic<float> env1A { 0.008f }, env1D { 0.320f }, env1S { 0.78f }, env1R { 0.400f };
         std::atomic<float> env2A { 0.012f }, env2D { 0.450f }, env2S { 0.35f }, env2R { 0.420f };
         std::atomic<float> env3A { 0.160f }, env3D { 0.600f }, env3S { 0.50f }, env3R { 0.500f };
+        std::atomic<float> env4A { 0.010f }, env4D { 0.400f }, env4S { 0.50f }, env4R { 0.400f };
+        std::atomic<float> portamentoTime { 0.0f };
+        std::atomic<float> monoMode       { 0.0f };
+        std::atomic<float> oscSync        { 0.0f };
+        std::atomic<float> osc1Semi       { 0.0f };
+        std::atomic<float> osc1Fine       { 0.0f };
+        std::atomic<float> pitchBendUp    { 2.0f };
+        std::atomic<float> pitchBendDown  { 2.0f };
+        std::atomic<float> arpMode        { 0.0f };
+        std::atomic<float> arpRate        { 4.0f };
+        std::atomic<float> arpOctaves     { 1.0f };
+        std::atomic<float> arpSwing       { 0.0f };
+        std::atomic<float> arpNoteLength  { 0.50f };
+        std::atomic<float> arpHold        { 0.0f };
 
         std::atomic<float> lfo1Wave { 1.0f }, lfo1Sync { 0.0f }, lfo1Rate { 1.80f }, lfo1Div { 7.0f }, lfo1Retrig { 1.0f };
         std::atomic<float> lfo2Wave { 0.0f }, lfo2Sync { 1.0f }, lfo2Rate { 0.50f }, lfo2Div { 4.0f }, lfo2Retrig { 0.0f };
@@ -406,6 +437,10 @@ private:
     double currentSampleRate = 44100.0;
     float distHoldL = 0.0f, distHoldR = 0.0f;
     int   distHoldCounter = 0;
+
+    // Phase 2: Per-part monophonic / legato held-note stacks
+    std::array<std::vector<int>, Redtails::Synth::MultiTimbralEngine::kNumParts> monoNoteStacks;
+    std::array<int, Redtails::Synth::MultiTimbralEngine::kNumParts> monoActiveNote {};
 
     bool phaserWasActive = false;
     bool chorusWasActive = false;
