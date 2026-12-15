@@ -93,6 +93,38 @@ private:
                                       size_t numBytes,
                                       std::vector<std::vector<uint8_t>>& outFrames);
 
+    static juce::ValueTree createDefaultStateTree(const juce::AudioProcessorValueTreeState& apvts);
+    static void setTreeParamPlain(const juce::AudioProcessorValueTreeState& apvts,
+                                  juce::ValueTree& stateTree,
+                                  const juce::String& paramId,
+                                  float plainValue);
+    static void setTreeParamNormalized(const juce::AudioProcessorValueTreeState& apvts,
+                                       juce::ValueTree& stateTree,
+                                       const juce::String& paramId,
+                                       float norm0to1);
+    static void applyTreePreservingTheme(juce::AudioProcessorValueTreeState& apvts,
+                                         juce::ValueTree& stateTree);
+
+    static TranslationResult importNativeH16ToTree(const juce::File& file,
+                                                   const juce::AudioProcessorValueTreeState& apvts,
+                                                   juce::ValueTree& outTree,
+                                                   PatchMetadata* outMeta = nullptr);
+    static TranslationResult importUheH2PToTree(const juce::File& file,
+                                                const juce::AudioProcessorValueTreeState& apvts,
+                                                juce::ValueTree& outTree,
+                                                PatchMetadata* outMeta = nullptr);
+    static TranslationResult importSysExBytesToTree(const uint8_t* data,
+                                                    size_t numBytes,
+                                                    const juce::String& fallbackName,
+                                                    const juce::String& formatLabel,
+                                                    const juce::AudioProcessorValueTreeState& apvts,
+                                                    juce::ValueTree& outTree,
+                                                    PatchMetadata* outMeta = nullptr);
+    static TranslationResult importMidiCCToTree(const juce::MidiFile& midiFile,
+                                                const juce::String& fallbackName,
+                                                const juce::AudioProcessorValueTreeState& apvts,
+                                                juce::ValueTree& outTree);
+
     static void setParamPlain(juce::AudioProcessorValueTreeState& apvts,
                               const juce::String& paramId,
                               float plainValue);

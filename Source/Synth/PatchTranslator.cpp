@@ -25,6 +25,67 @@ void PatchTranslator::setParamNormalized(juce::AudioProcessorValueTreeState& apv
     }
 }
 
+juce::ValueTree PatchTranslator::createDefaultStateTree(const juce::AudioProcessorValueTreeState& apvts)
+{
+    juce::ValueTree tree(apvts.state.getType());
+    for (auto* param : apvts.processor.getParameters()) {
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(param)) {
+            juce::ValueTree node("PARAM");
+            node.setProperty("id", ranged->getParameterID(), nullptr);
+            node.setProperty("value", ranged->convertFrom0to1(ranged->getDefaultValue()), nullptr);
+            tree.addChild(node, -1, nullptr);
+        }
+    }
+    return tree;
+}
+
+void PatchTranslator::setTreeParamPlain(const juce::AudioProcessorValueTreeState& apvts,
+                                        juce::ValueTree& stateTree,
+                                        const juce::String& paramId,
+                                        float plainValue)
+{
+    if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(apvts.getParameter(paramId))) {
+        const float clampedPlain = ranged->convertFrom0to1(
+            std::clamp(ranged->convertTo0to1(plainValue), 0.0f, 1.0f));
+        for (int i = 0; i < stateTree.getNumChildren(); ++i) {
+            auto child = stateTree.getChild(i);
+            if (child.hasType("PARAM") && child.getProperty("id").toString() == paramId) {
+                child.setProperty("value", clampedPlain, nullptr);
+                return;
+            }
+        }
+        juce::ValueTree node("PARAM");
+        node.setProperty("id", paramId, nullptr);
+        node.setProperty("value", clampedPlain, nullptr);
+        stateTree.addChild(node, -1, nullptr);
+    }
+}
+
+void PatchTranslator::setTreeParamNormalized(const juce::AudioProcessorValueTreeState& apvts,
+                                             juce::ValueTree& stateTree,
+                                             const juce::String& paramId,
+                                             float norm0to1)
+{
+    if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(apvts.getParameter(paramId))) {
+        const float plain = ranged->convertFrom0to1(std::clamp(norm0to1, 0.0f, 1.0f));
+        setTreeParamPlain(apvts, stateTree, paramId, plain);
+    }
+}
+
+void PatchTranslator::applyTreePreservingTheme(juce::AudioProcessorValueTreeState& apvts,
+                                               juce::ValueTree& stateTree)
+{
+    migrateStateTree(stateTree);
+    const auto* themePtr = apvts.getRawParameterValue("uiTheme");
+    const auto* autoPtr  = apvts.getRawParameterValue("autoTheme");
+    const float currentTheme = themePtr != nullptr ? themePtr->load() : 0.0f;
+    const float currentAuto  = autoPtr  != nullptr ? autoPtr->load()  : 0.0f;
+
+    apvts.replaceState(stateTree);
+    if (themePtr != nullptr) setParamPlain(apvts, "uiTheme", currentTheme);
+    if (autoPtr  != nullptr) setParamPlain(apvts, "autoTheme", currentAuto);
+}
+
 juce::String PatchTranslator::sanitizeFileName(const juce::String& rawName)
 {
     juce::String clean = rawName.trim();
@@ -143,45 +204,34 @@ PatchTranslator::TranslationResult PatchTranslator::extractPatchesFromFile(
     }
 
     const juce::String ext = file.getFileExtension().toLowerCase();
-    const auto savedState = apvts.copyState();
-
-    // Preserve UI theme settings across temporary APVTS staging
-    const float savedTheme = apvts.getRawParameterValue("uiTheme")->load();
-    const float savedAuto  = apvts.getRawParameterValue("autoTheme")->load();
-
-    auto restoreState = [&]() {
-        apvts.replaceState(savedState);
-        setParamPlain(apvts, "uiTheme", savedTheme);
-        setParamPlain(apvts, "autoTheme", savedAuto);
-    };
 
     if (ext == ".h16" || ext == ".xml") {
         PatchMetadata meta;
-        res = importNativeH16(file, apvts, &meta);
+        juce::ValueTree tree;
+        res = importNativeH16ToTree(file, apvts, tree, &meta);
         if (res.success) {
             ExtractedPatch ep;
             ep.metadata = meta;
             ep.sourceFormat = res.sourceFormat;
-            ep.stateTree = apvts.copyState();
+            ep.stateTree = std::move(tree);
             outPatches.push_back(std::move(ep));
             res.extractedCount = 1;
         }
-        restoreState();
         return res;
     }
 
     if (ext == ".h2p") {
         PatchMetadata meta;
-        res = importUheH2P(file, apvts, &meta);
+        juce::ValueTree tree;
+        res = importUheH2PToTree(file, apvts, tree, &meta);
         if (res.success) {
             ExtractedPatch ep;
             ep.metadata = meta;
             ep.sourceFormat = res.sourceFormat;
-            ep.stateTree = apvts.copyState();
+            ep.stateTree = std::move(tree);
             outPatches.push_back(std::move(ep));
             res.extractedCount = 1;
         }
-        restoreState();
         return res;
     }
 
@@ -190,7 +240,6 @@ PatchTranslator::TranslationResult PatchTranslator::extractPatchesFromFile(
         juce::MemoryBlock mb;
         if (!file.loadFileAsData(mb) || mb.getSize() == 0) {
             res.message = "Could not read SysEx bytes from " + file.getFileName();
-            restoreState();
             return res;
         }
 
@@ -204,18 +253,17 @@ PatchTranslator::TranslationResult PatchTranslator::extractPatchesFromFile(
                 : (baseName + " " + juce::String(static_cast<int>(idx) + 1).paddedLeft('0', 3));
 
             PatchMetadata meta;
-            auto tr = importSysExBytes(frames[idx].data(), frames[idx].size(),
-                                       fallback, "MIDI SysEx (.syx)", apvts, &meta);
+            juce::ValueTree tree;
+            auto tr = importSysExBytesToTree(frames[idx].data(), frames[idx].size(),
+                                             fallback, "MIDI SysEx (.syx)", apvts, tree, &meta);
             if (tr.success) {
                 ExtractedPatch ep;
                 ep.metadata = meta;
                 ep.sourceFormat = tr.sourceFormat;
-                ep.stateTree = apvts.copyState();
+                ep.stateTree = std::move(tree);
                 outPatches.push_back(std::move(ep));
             }
         }
-
-        restoreState();
 
         if (!outPatches.empty()) {
             res.success = true;
@@ -236,18 +284,16 @@ PatchTranslator::TranslationResult PatchTranslator::extractPatchesFromFile(
         juce::FileInputStream stream(file);
         if (!stream.openedOk()) {
             res.message = "Unable to open MIDI file " + file.getFileName();
-            restoreState();
             return res;
         }
 
         juce::MidiFile midiFile;
         if (!midiFile.readFrom(stream)) {
             res.message = "Invalid Standard MIDI File: " + file.getFileName();
-            restoreState();
             return res;
         }
 
-        // Collect ALL SysEx messages across ALL tracks (fixes single-SysEx early exit)
+        // Collect ALL SysEx messages across ALL tracks
         std::vector<std::vector<uint8_t>> sysExMessages;
         for (int t = 0; t < midiFile.getNumTracks(); ++t) {
             if (const auto* track = midiFile.getTrack(t)) {
@@ -274,18 +320,17 @@ PatchTranslator::TranslationResult PatchTranslator::extractPatchesFromFile(
                     : (baseName + " " + juce::String(static_cast<int>(idx) + 1).paddedLeft('0', 3));
 
                 PatchMetadata meta;
-                auto tr = importSysExBytes(sysExMessages[idx].data(), sysExMessages[idx].size(),
-                                           fallback, "MIDI SysEx (.mid)", apvts, &meta);
+                juce::ValueTree tree;
+                auto tr = importSysExBytesToTree(sysExMessages[idx].data(), sysExMessages[idx].size(),
+                                                 fallback, "MIDI SysEx (.mid)", apvts, tree, &meta);
                 if (tr.success) {
                     ExtractedPatch ep;
                     ep.metadata = meta;
                     ep.sourceFormat = tr.sourceFormat;
-                    ep.stateTree = apvts.copyState();
+                    ep.stateTree = std::move(tree);
                     outPatches.push_back(std::move(ep));
                 }
             }
-
-            restoreState();
 
             if (!outPatches.empty()) {
                 res.success = true;
@@ -299,7 +344,8 @@ PatchTranslator::TranslationResult PatchTranslator::extractPatchesFromFile(
         }
 
         // Fallback: extract initial MIDI CC snapshot if no SysEx patches existed
-        auto ccRes = importMidiFile(file, apvts);
+        juce::ValueTree ccTree;
+        auto ccRes = importMidiCCToTree(midiFile, baseName, apvts, ccTree);
         if (ccRes.success) {
             ExtractedPatch ep;
             ep.metadata.name = ccRes.presetName;
@@ -307,16 +353,13 @@ PatchTranslator::TranslationResult PatchTranslator::extractPatchesFromFile(
             ep.metadata.author = "MIDI Import";
             ep.metadata.tags.addIfNotAlreadyThere("MIDI CC");
             ep.sourceFormat = ccRes.sourceFormat;
-            ep.stateTree = apvts.copyState();
+            ep.stateTree = std::move(ccTree);
             outPatches.push_back(std::move(ep));
             ccRes.extractedCount = 1;
         }
-
-        restoreState();
         return ccRes;
     }
 
-    restoreState();
     res.message = "Unsupported patch extension '" + ext + "'. Supported: .h16, .h2p, .syx, .mid";
     return res;
 }
@@ -365,6 +408,18 @@ void PatchTranslator::migrateStateTree(juce::ValueTree& stateTree)
 
     ensureOscWave("osc2Wave", osc1WaveVal);
     ensureOscWave("osc3Wave", osc1WaveVal);
+
+    // Legacy migration: if a patch mixes in Osc 3 (osc3Mix > 0.001) and no
+    // osc3_mode property was saved yet, default osc3_mode to Slave (1.0f).
+    if (auto pMix = findParam("osc3Mix"); pMix.isValid()) {
+        const float mixVal = static_cast<float>(pMix.getProperty("value", 0.0f));
+        if (mixVal > 0.001f && !findParam("osc3_mode").isValid()) {
+            juce::ValueTree modeParam("PARAM");
+            modeParam.setProperty("id", "osc3_mode", nullptr);
+            modeParam.setProperty("value", 1.0f, nullptr);
+            stateTree.addChild(modeParam, -1, nullptr);
+        }
+    }
 }
 
 bool PatchTranslator::exportNativeH16WithMetadata(const juce::File& file,
@@ -455,21 +510,7 @@ PatchTranslator::BatchResult PatchTranslator::batchConvertToH16(
     if (!outputDir.exists())
         outputDir.createDirectory();
 
-    // Snapshot live APVTS state once for the entire batch and guarantee restoration on exit
-    const auto savedBatchState = apvts.copyState();
-    const float savedTheme = apvts.getRawParameterValue("uiTheme")->load();
-    const float savedAuto  = apvts.getRawParameterValue("autoTheme")->load();
-    struct ScopedApvtsRestore {
-        juce::AudioProcessorValueTreeState& state;
-        juce::ValueTree snapshot;
-        float theme;
-        float autoTheme;
-        ~ScopedApvtsRestore() {
-            state.replaceState(snapshot);
-            setParamPlain(state, "uiTheme", theme);
-            setParamPlain(state, "autoTheme", autoTheme);
-        }
-    } batchStateGuard { apvts, savedBatchState, savedTheme, savedAuto };
+    // Detached ValueTree extraction leaves live APVTS untouched during batch conversion.
 
     for (const auto& srcFile : files) {
         std::vector<ExtractedPatch> extracted;
@@ -487,6 +528,8 @@ PatchTranslator::BatchResult PatchTranslator::batchConvertToH16(
             const juce::String outName = sanitizeFileName(
                 patch.metadata.name.isNotEmpty() ? patch.metadata.name : srcFile.getFileNameWithoutExtension());
             const juce::File outFile = outputDir.getNonexistentChildFile(outName, ".h16", false);
+            if (outFile.getFileNameWithoutExtension() != outName)
+                patch.metadata.name = outFile.getFileNameWithoutExtension();
 
             if (exportNativeH16WithMetadata(outFile, patch.metadata, patch.stateTree)) {
                 ++writtenForFile;
@@ -509,9 +552,10 @@ PatchTranslator::BatchResult PatchTranslator::batchConvertToH16(
     return batch;
 }
 
-PatchTranslator::TranslationResult PatchTranslator::importNativeH16(
+PatchTranslator::TranslationResult PatchTranslator::importNativeH16ToTree(
     const juce::File& file,
-    juce::AudioProcessorValueTreeState& apvts,
+    const juce::AudioProcessorValueTreeState& apvts,
+    juce::ValueTree& outTree,
     PatchMetadata* outMeta)
 {
     TranslationResult res;
@@ -534,11 +578,7 @@ PatchTranslator::TranslationResult PatchTranslator::importNativeH16(
         auto tree = juce::ValueTree::fromXml(*paramsXml);
         if (tree.isValid()) {
             migrateStateTree(tree);
-            const float currentTheme = apvts.getRawParameterValue("uiTheme")->load();
-            const float currentAuto  = apvts.getRawParameterValue("autoTheme")->load();
-            apvts.replaceState(tree);
-            setParamPlain(apvts, "uiTheme", currentTheme);
-            setParamPlain(apvts, "autoTheme", currentAuto);
+            outTree = std::move(tree);
             res.success = true;
             res.extractedCount = 1;
             res.message = "Loaded native preset '" + res.presetName + "'";
@@ -550,7 +590,7 @@ PatchTranslator::TranslationResult PatchTranslator::importNativeH16(
         auto tree = juce::ValueTree::fromXml(*xml);
         if (tree.isValid()) {
             migrateStateTree(tree);
-            apvts.replaceState(tree);
+            outTree = std::move(tree);
             res.success = true;
             res.extractedCount = 1;
             res.message = "Loaded preset '" + res.presetName + "'";
@@ -558,20 +598,22 @@ PatchTranslator::TranslationResult PatchTranslator::importNativeH16(
         }
     }
 
-    FactoryPresetBank::resetToDefaults(apvts);
+    juce::ValueTree tree = createDefaultStateTree(apvts);
     int appliedCount = 0;
     for (auto* child : xml->getChildIterator()) {
         if (child->hasTagName("Param")) {
             const auto id = child->getStringAttribute("id");
             const float val = static_cast<float>(child->getDoubleAttribute("value", 0.0));
             if (id.isNotEmpty() && apvts.getParameter(id) != nullptr) {
-                setParamPlain(apvts, id, val);
+                setTreeParamPlain(apvts, tree, id, val);
                 ++appliedCount;
             }
         }
     }
 
     if (appliedCount > 0) {
+        migrateStateTree(tree);
+        outTree = std::move(tree);
         res.success = true;
         res.extractedCount = 1;
         res.message = "Loaded " + juce::String(appliedCount) + " parameters from '" + res.presetName + "'";
@@ -581,9 +623,22 @@ PatchTranslator::TranslationResult PatchTranslator::importNativeH16(
     return res;
 }
 
-PatchTranslator::TranslationResult PatchTranslator::importUheH2P(
+PatchTranslator::TranslationResult PatchTranslator::importNativeH16(
     const juce::File& file,
     juce::AudioProcessorValueTreeState& apvts,
+    PatchMetadata* outMeta)
+{
+    juce::ValueTree tree;
+    auto res = importNativeH16ToTree(file, apvts, tree, outMeta);
+    if (res.success && tree.isValid())
+        applyTreePreservingTheme(apvts, tree);
+    return res;
+}
+
+PatchTranslator::TranslationResult PatchTranslator::importUheH2PToTree(
+    const juce::File& file,
+    const juce::AudioProcessorValueTreeState& apvts,
+    juce::ValueTree& outTree,
     PatchMetadata* outMeta)
 {
     TranslationResult res;
@@ -597,7 +652,7 @@ PatchTranslator::TranslationResult PatchTranslator::importUheH2P(
         return res;
     }
 
-    FactoryPresetBank::resetToDefaults(apvts);
+    outTree = createDefaultStateTree(apvts);
 
     int detectedBank = 4; // Diva Circuit
     int detectedFilter = 0; // Jupiter LP 24dB
@@ -679,123 +734,123 @@ PatchTranslator::TranslationResult PatchTranslator::importUheH2P(
         const float normVal = normFromUheVal(rawVal);
 
         if (key == "detune" || key == "unison_detune" || key == "osc_detune") {
-            setParamNormalized(apvts, "unisonDetune", normVal);
+            setTreeParamNormalized(apvts, outTree, "unisonDetune", normVal);
             ++mappedCount;
         } else if (key == "spread" || key == "pan_spread" || key == "voicespread") {
-            setParamNormalized(apvts, "voiceSpread", normVal);
+            setTreeParamNormalized(apvts, outTree, "voiceSpread", normVal);
             ++mappedCount;
         } else if (key == "drift" || key == "vintagedrift" || key == "slop") {
-            setParamNormalized(apvts, "vintageDrift", normVal);
+            setTreeParamNormalized(apvts, outTree, "vintageDrift", normVal);
             ++mappedCount;
         } else if (key == "sub" || key == "submix" || key == "sub_vol") {
-            setParamNormalized(apvts, "subMix", normVal);
+            setTreeParamNormalized(apvts, outTree, "subMix", normVal);
             ++mappedCount;
         } else if (key == "noise" || key == "noiselevel" || key == "noise_vol") {
-            setParamNormalized(apvts, "noiseLevel", normVal);
+            setTreeParamNormalized(apvts, outTree, "noiseLevel", normVal);
             ++mappedCount;
         } else if (key == "wavepos" || key == "wavetable" || key == "shape") {
-            setParamNormalized(apvts, "wavePos", normVal);
+            setTreeParamNormalized(apvts, outTree, "wavePos", normVal);
             ++mappedCount;
         } else if (key == "cut" || key == "cutoff" || key == "vcf_cutoff" || key == "f1cutoff") {
             if (rawVal > 127.0f)
-                setParamPlain(apvts, "filter1Cutoff", std::clamp(rawVal, 15.0f, 22000.0f));
+                setTreeParamPlain(apvts, outTree, "filter1Cutoff", std::clamp(rawVal, 15.0f, 22000.0f));
             else
-                setParamNormalized(apvts, "filter1Cutoff", normVal);
+                setTreeParamNormalized(apvts, outTree, "filter1Cutoff", normVal);
             ++mappedCount;
         } else if (key == "res" || key == "reso" || key == "resonance" || key == "vcf_res") {
-            setParamNormalized(apvts, "filter1Res", normVal);
+            setTreeParamNormalized(apvts, outTree, "filter1Res", normVal);
             ++mappedCount;
         } else if (key == "drive" || key == "vcf_drive" || key == "overload") {
-            setParamNormalized(apvts, "filter1Drive", normVal);
+            setTreeParamNormalized(apvts, outTree, "filter1Drive", normVal);
             ++mappedCount;
         } else if (key == "envamt" || key == "vcf_env" || key == "f1env") {
             const float bipolar = (rawVal < 0.0f) ? std::clamp(rawVal / 100.0f, -1.0f, 1.0f)
                                                   : std::clamp(normVal, -1.0f, 1.0f);
-            setParamPlain(apvts, "filter1EnvAmt", bipolar);
+            setTreeParamPlain(apvts, outTree, "filter1EnvAmt", bipolar);
             ++mappedCount;
         } else if (key == "atk" || key == "attack" || key == "env1_a") {
-            setParamNormalized(apvts, "env1A", normVal);
+            setTreeParamNormalized(apvts, outTree, "env1A", normVal);
             ++mappedCount;
         } else if (key == "dec" || key == "decay" || key == "env1_d") {
-            setParamNormalized(apvts, "env1D", normVal);
+            setTreeParamNormalized(apvts, outTree, "env1D", normVal);
             ++mappedCount;
         } else if (key == "sus" || key == "sustain" || key == "env1_s") {
-            setParamNormalized(apvts, "env1S", normVal);
+            setTreeParamNormalized(apvts, outTree, "env1S", normVal);
             ++mappedCount;
         } else if (key == "rel" || key == "release" || key == "env1_r") {
-            setParamNormalized(apvts, "env1R", normVal);
+            setTreeParamNormalized(apvts, outTree, "env1R", normVal);
             ++mappedCount;
         } else if (key == "phasermix" || key == "phsmix" || key == "phaser" || key == "phaser_mix" || key == "phaserwet") {
-            setParamNormalized(apvts, "phaserMix", normVal);
+            setTreeParamNormalized(apvts, outTree, "phaserMix", normVal);
             ++mappedCount;
         } else if (key == "phaserrate" || key == "phsrate" || key == "phaser_rate") {
-            setParamNormalized(apvts, "phaserRate", normVal);
+            setTreeParamNormalized(apvts, outTree, "phaserRate", normVal);
             ++mappedCount;
         } else if (key == "phaserdepth" || key == "phsdepth" || key == "phaser_depth") {
-            setParamNormalized(apvts, "phaserDepth", normVal);
+            setTreeParamNormalized(apvts, outTree, "phaserDepth", normVal);
             ++mappedCount;
         } else if (key == "phaserfb" || key == "phaserfeedback" || key == "phsfb") {
-            setParamNormalized(apvts, "phaserFeedback", normVal);
+            setTreeParamNormalized(apvts, outTree, "phaserFeedback", normVal);
             ++mappedCount;
         } else if (key == "chorusmix" || key == "chmix" || key == "chorus" || key == "chorus_mix") {
-            setParamNormalized(apvts, "chorusMix", normVal);
+            setTreeParamNormalized(apvts, outTree, "chorusMix", normVal);
             ++mappedCount;
         } else if (key == "delaymix" || key == "dlymix" || key == "delay" || key == "delay_mix") {
-            setParamNormalized(apvts, "delayMix", normVal);
+            setTreeParamNormalized(apvts, outTree, "delayMix", normVal);
             ++mappedCount;
         } else if (key == "delaytime" || key == "dlytime" || key == "delay_time") {
             if (rawVal >= 1.0f && rawVal <= 2500.0f)
-                setParamPlain(apvts, "delayTime", rawVal);
+                setTreeParamPlain(apvts, outTree, "delayTime", rawVal);
             else
-                setParamNormalized(apvts, "delayTime", normVal);
+                setTreeParamNormalized(apvts, outTree, "delayTime", normVal);
             ++mappedCount;
         } else if (key == "delayfb" || key == "delayfeedback" || key == "dlyfb") {
-            setParamNormalized(apvts, "delayFeedback", normVal);
+            setTreeParamNormalized(apvts, outTree, "delayFeedback", normVal);
             ++mappedCount;
         } else if (key == "reverbmix" || key == "revmix" || key == "reverb" || key == "reverb_mix" || key == "reverbwet") {
-            setParamNormalized(apvts, "reverbMix", normVal);
+            setTreeParamNormalized(apvts, outTree, "reverbMix", normVal);
             ++mappedCount;
         } else if (key == "reverbdecay" || key == "revdecay" || key == "reverbtime" || key == "revtime" || key == "reverb_decay") {
             if (rawVal >= 0.1f && rawVal <= 30.0f)
-                setParamPlain(apvts, "reverbDecay", rawVal);
+                setTreeParamPlain(apvts, outTree, "reverbDecay", rawVal);
             else
-                setParamNormalized(apvts, "reverbDecay", normVal);
+                setTreeParamNormalized(apvts, outTree, "reverbDecay", normVal);
             ++mappedCount;
         } else if (key == "reverbsize" || key == "revsize" || key == "reverb_size") {
-            setParamNormalized(apvts, "reverbSize", normVal);
+            setTreeParamNormalized(apvts, outTree, "reverbSize", normVal);
             ++mappedCount;
         } else if (key == "reverbdamp" || key == "revdamp" || key == "reverb_damp") {
             if (rawVal >= 250.0f && rawVal <= 20000.0f)
-                setParamPlain(apvts, "reverbDamp", rawVal);
+                setTreeParamPlain(apvts, outTree, "reverbDamp", rawVal);
             else
-                setParamNormalized(apvts, "reverbDamp", normVal);
+                setTreeParamNormalized(apvts, outTree, "reverbDamp", normVal);
             ++mappedCount;
         } else if (key == "gluethresh" || key == "compthresh" || key == "comp_thresh" || key == "compressor" || key == "comp") {
             if (rawVal <= 0.0f && rawVal >= -40.0f)
-                setParamPlain(apvts, "glueThresh", rawVal);
+                setTreeParamPlain(apvts, outTree, "glueThresh", rawVal);
             else
-                setParamPlain(apvts, "glueThresh", -40.0f * normVal);
+                setTreeParamPlain(apvts, outTree, "glueThresh", -40.0f * normVal);
             ++mappedCount;
         } else if (key == "glueratio" || key == "compratio" || key == "comp_ratio") {
             if (rawVal >= 1.0f && rawVal <= 20.0f)
-                setParamPlain(apvts, "glueRatio", rawVal);
+                setTreeParamPlain(apvts, outTree, "glueRatio", rawVal);
             else
-                setParamNormalized(apvts, "glueRatio", normVal);
+                setTreeParamNormalized(apvts, outTree, "glueRatio", normVal);
             ++mappedCount;
         } else if (key == "gluemakeup" || key == "compmakeup" || key == "comp_makeup") {
             if (rawVal >= 0.0f && rawVal <= 24.0f)
-                setParamPlain(apvts, "glueMakeup", rawVal);
+                setTreeParamPlain(apvts, outTree, "glueMakeup", rawVal);
             else
-                setParamNormalized(apvts, "glueMakeup", normVal);
+                setTreeParamNormalized(apvts, outTree, "glueMakeup", normVal);
             ++mappedCount;
         } else if (key == "limiterceiling" || key == "ceiling" || key == "lim_ceiling") {
             if (rawVal <= 0.0f && rawVal >= -12.0f)
-                setParamPlain(apvts, "limiterCeiling", rawVal);
+                setTreeParamPlain(apvts, outTree, "limiterCeiling", rawVal);
             else
-                setParamNormalized(apvts, "limiterCeiling", normVal);
+                setTreeParamNormalized(apvts, outTree, "limiterCeiling", normVal);
             ++mappedCount;
         } else if (key == "volume" || key == "master" || key == "mastergain" || key == "outvol") {
-            setParamNormalized(apvts, "masterGain", normVal);
+            setTreeParamNormalized(apvts, outTree, "masterGain", normVal);
             ++mappedCount;
         } else if (key == "osc1wave" || key == "osc1_wave" || key == "vco1wave" || key == "vco1_wave" || key == "wave1") {
             osc1WaveIdx = mapWaveIndex(rawVal, normVal);
@@ -809,11 +864,11 @@ PatchTranslator::TranslationResult PatchTranslator::importUheH2P(
         }
     }
 
-    setParamPlain(apvts, "osc1Bank", static_cast<float>(detectedBank));
-    setParamPlain(apvts, "osc1Wave", static_cast<float>(osc1WaveIdx));
-    setParamPlain(apvts, "osc2Wave", static_cast<float>(osc2WaveIdx >= 0 ? osc2WaveIdx : osc1WaveIdx));
-    setParamPlain(apvts, "osc3Wave", static_cast<float>(osc3WaveIdx >= 0 ? osc3WaveIdx : osc1WaveIdx));
-    setParamPlain(apvts, "filter1Model", static_cast<float>(detectedFilter));
+    setTreeParamPlain(apvts, outTree, "osc1Bank", static_cast<float>(detectedBank));
+    setTreeParamPlain(apvts, outTree, "osc1Wave", static_cast<float>(osc1WaveIdx));
+    setTreeParamPlain(apvts, outTree, "osc2Wave", static_cast<float>(osc2WaveIdx >= 0 ? osc2WaveIdx : osc1WaveIdx));
+    setTreeParamPlain(apvts, outTree, "osc3Wave", static_cast<float>(osc3WaveIdx >= 0 ? osc3WaveIdx : osc1WaveIdx));
+    setTreeParamPlain(apvts, outTree, "filter1Model", static_cast<float>(detectedFilter));
 
     if (outMeta != nullptr) {
         outMeta->name     = res.presetName;
@@ -823,18 +878,32 @@ PatchTranslator::TranslationResult PatchTranslator::importUheH2P(
         outMeta->tags.addIfNotAlreadyThere("H2P Import");
     }
 
+    migrateStateTree(outTree);
     res.success = true;
     res.extractedCount = 1;
     res.message = "Translated .h2p patch '" + res.presetName + "' (" + juce::String(mappedCount) + " mapped parameters)";
     return res;
 }
 
-PatchTranslator::TranslationResult PatchTranslator::importSysExBytes(
+PatchTranslator::TranslationResult PatchTranslator::importUheH2P(
+    const juce::File& file,
+    juce::AudioProcessorValueTreeState& apvts,
+    PatchMetadata* outMeta)
+{
+    juce::ValueTree tree;
+    auto res = importUheH2PToTree(file, apvts, tree, outMeta);
+    if (res.success && tree.isValid())
+        applyTreePreservingTheme(apvts, tree);
+    return res;
+}
+
+PatchTranslator::TranslationResult PatchTranslator::importSysExBytesToTree(
     const uint8_t* data,
     size_t numBytes,
     const juce::String& fallbackName,
     const juce::String& formatLabel,
-    juce::AudioProcessorValueTreeState& apvts,
+    const juce::AudioProcessorValueTreeState& apvts,
+    juce::ValueTree& outTree,
     PatchMetadata* outMeta)
 {
     TranslationResult res;
@@ -866,7 +935,7 @@ PatchTranslator::TranslationResult PatchTranslator::importSysExBytes(
     const uint8_t* payload = data + start + 1;
     const size_t payloadLen = end - start - 1;
 
-    FactoryPresetBank::resetToDefaults(apvts);
+    outTree = createDefaultStateTree(apvts);
 
     int targetBank = 0; // Default Virus TI
     int targetFilter = 0;
@@ -898,8 +967,8 @@ PatchTranslator::TranslationResult PatchTranslator::importSysExBytes(
         synthTag = "Novation Peak";
     }
 
-    setParamPlain(apvts, "osc1Bank", static_cast<float>(targetBank));
-    setParamPlain(apvts, "filter1Model", static_cast<float>(targetFilter));
+    setTreeParamPlain(apvts, outTree, "osc1Bank", static_cast<float>(targetBank));
+    setTreeParamPlain(apvts, outTree, "filter1Model", static_cast<float>(targetFilter));
 
     // Scan for an embedded readable ASCII patch name (prefer alphanumeric runs)
     juce::String bestAscii;
@@ -949,34 +1018,34 @@ PatchTranslator::TranslationResult PatchTranslator::importSysExBytes(
 
     const size_t bodyOffset = (payload[0] == 0x00 && payloadLen > 6) ? 6 : 4;
     if (payloadLen > bodyOffset + 4) {
-        setParamNormalized(apvts, "wavePos",       byteNorm(bodyOffset + 0, 0.25f));
-        setParamNormalized(apvts, "unisonDetune",  byteNorm(bodyOffset + 1, 0.24f));
-        setParamNormalized(apvts, "osc2Mix",       byteNorm(bodyOffset + 2, 0.35f));
-        setParamNormalized(apvts, "subMix",        byteNorm(bodyOffset + 3, 0.22f));
-        setParamNormalized(apvts, "filter1Cutoff", byteNorm(bodyOffset + 4, 0.55f));
-        setParamNormalized(apvts, "filter1Res",    byteNorm(bodyOffset + 5, 0.24f) * 0.85f);
-        setParamNormalized(apvts, "filter1EnvAmt", byteNorm(bodyOffset + 6, 0.65f));
-        setParamNormalized(apvts, "filter1Drive",  byteNorm(bodyOffset + 7, 0.22f) * 0.75f);
-        setParamNormalized(apvts, "env1A",         byteNorm(bodyOffset + 8, 0.05f) * 0.45f);
-        setParamNormalized(apvts, "env1D",         byteNorm(bodyOffset + 9, 0.30f) * 0.60f);
-        setParamNormalized(apvts, "env1S",         byteNorm(bodyOffset + 10, 0.78f));
-        setParamNormalized(apvts, "env1R",         byteNorm(bodyOffset + 11, 0.32f) * 0.65f);
+        setTreeParamNormalized(apvts, outTree, "wavePos",       byteNorm(bodyOffset + 0, 0.25f));
+        setTreeParamNormalized(apvts, outTree, "unisonDetune",  byteNorm(bodyOffset + 1, 0.24f));
+        setTreeParamNormalized(apvts, outTree, "osc2Mix",       byteNorm(bodyOffset + 2, 0.35f));
+        setTreeParamNormalized(apvts, outTree, "subMix",        byteNorm(bodyOffset + 3, 0.22f));
+        setTreeParamNormalized(apvts, outTree, "filter1Cutoff", byteNorm(bodyOffset + 4, 0.55f));
+        setTreeParamNormalized(apvts, outTree, "filter1Res",    byteNorm(bodyOffset + 5, 0.24f) * 0.85f);
+        setTreeParamNormalized(apvts, outTree, "filter1EnvAmt", byteNorm(bodyOffset + 6, 0.65f));
+        setTreeParamNormalized(apvts, outTree, "filter1Drive",  byteNorm(bodyOffset + 7, 0.22f) * 0.75f);
+        setTreeParamNormalized(apvts, outTree, "env1A",         byteNorm(bodyOffset + 8, 0.05f) * 0.45f);
+        setTreeParamNormalized(apvts, outTree, "env1D",         byteNorm(bodyOffset + 9, 0.30f) * 0.60f);
+        setTreeParamNormalized(apvts, outTree, "env1S",         byteNorm(bodyOffset + 10, 0.78f));
+        setTreeParamNormalized(apvts, outTree, "env1R",         byteNorm(bodyOffset + 11, 0.32f) * 0.65f);
 
-        setParamNormalized(apvts, "phaserMix",     byteNorm(bodyOffset + 12, 0.0f) * 0.65f);
-        setParamNormalized(apvts, "chorusMix",     byteNorm(bodyOffset + 13, 0.32f) * 0.75f);
-        setParamNormalized(apvts, "delayMix",      byteNorm(bodyOffset + 14, 0.20f) * 0.65f);
-        setParamNormalized(apvts, "reverbMix",     byteNorm(bodyOffset + 15, 0.24f) * 0.70f);
-        setParamNormalized(apvts, "reverbDecay",   byteNorm(bodyOffset + 16, 0.35f));
+        setTreeParamNormalized(apvts, outTree, "phaserMix",     byteNorm(bodyOffset + 12, 0.0f) * 0.65f);
+        setTreeParamNormalized(apvts, outTree, "chorusMix",     byteNorm(bodyOffset + 13, 0.32f) * 0.75f);
+        setTreeParamNormalized(apvts, outTree, "delayMix",      byteNorm(bodyOffset + 14, 0.20f) * 0.65f);
+        setTreeParamNormalized(apvts, outTree, "reverbMix",     byteNorm(bodyOffset + 15, 0.24f) * 0.70f);
+        setTreeParamNormalized(apvts, outTree, "reverbDecay",   byteNorm(bodyOffset + 16, 0.35f));
 
         const float glueNorm = byteNorm(bodyOffset + 17, 0.35f);
-        setParamPlain(apvts, "glueThresh", -4.0f - glueNorm * 16.0f);
+        setTreeParamPlain(apvts, outTree, "glueThresh", -4.0f - glueNorm * 16.0f);
 
         const int w1 = static_cast<int>(std::round(byteNorm(bodyOffset + 18, 0.0f) * 15.0f));
         const int w2 = static_cast<int>(std::round(byteNorm(bodyOffset + 19, static_cast<float>(w1) / 15.0f) * 15.0f));
         const int w3 = static_cast<int>(std::round(byteNorm(bodyOffset + 20, static_cast<float>((w1 + 2) % 16) / 15.0f) * 15.0f));
-        setParamPlain(apvts, "osc1Wave", static_cast<float>(std::clamp(w1, 0, 15)));
-        setParamPlain(apvts, "osc2Wave", static_cast<float>(std::clamp(w2, 0, 15)));
-        setParamPlain(apvts, "osc3Wave", static_cast<float>(std::clamp(w3, 0, 15)));
+        setTreeParamPlain(apvts, outTree, "osc1Wave", static_cast<float>(std::clamp(w1, 0, 15)));
+        setTreeParamPlain(apvts, outTree, "osc2Wave", static_cast<float>(std::clamp(w2, 0, 15)));
+        setTreeParamPlain(apvts, outTree, "osc3Wave", static_cast<float>(std::clamp(w3, 0, 15)));
     }
 
     if (outMeta != nullptr) {
@@ -987,9 +1056,25 @@ PatchTranslator::TranslationResult PatchTranslator::importSysExBytes(
         outMeta->tags.addIfNotAlreadyThere("SysEx");
     }
 
+    migrateStateTree(outTree);
     res.success = true;
     res.extractedCount = 1;
     res.message = "Imported " + synthFamily + " SysEx patch '" + res.presetName + "'";
+    return res;
+}
+
+PatchTranslator::TranslationResult PatchTranslator::importSysExBytes(
+    const uint8_t* data,
+    size_t numBytes,
+    const juce::String& fallbackName,
+    const juce::String& formatLabel,
+    juce::AudioProcessorValueTreeState& apvts,
+    PatchMetadata* outMeta)
+{
+    juce::ValueTree tree;
+    auto res = importSysExBytesToTree(data, numBytes, fallbackName, formatLabel, apvts, tree, outMeta);
+    if (res.success && tree.isValid())
+        applyTreePreservingTheme(apvts, tree);
     return res;
 }
 
@@ -1010,6 +1095,53 @@ PatchTranslator::TranslationResult PatchTranslator::importSysExFile(
                             file.getFileNameWithoutExtension(),
                             "MIDI SysEx (.syx)",
                             apvts);
+}
+
+PatchTranslator::TranslationResult PatchTranslator::importMidiCCToTree(
+    const juce::MidiFile& midiFile,
+    const juce::String& fallbackName,
+    const juce::AudioProcessorValueTreeState& apvts,
+    juce::ValueTree& outTree)
+{
+    TranslationResult res;
+    res.sourceFormat = "Standard MIDI (.mid)";
+    res.presetName = fallbackName;
+
+    outTree = createDefaultStateTree(apvts);
+    int ccMapped = 0;
+    for (int t = 0; t < midiFile.getNumTracks(); ++t) {
+        if (const auto* track = midiFile.getTrack(t)) {
+            for (int i = 0; i < track->getNumEvents(); ++i) {
+                const auto& msg = track->getEventPointer(i)->message;
+                if (!msg.isController())
+                    continue;
+
+                const float norm = static_cast<float>(msg.getControllerValue()) / 127.0f;
+                switch (msg.getControllerNumber()) {
+                    case 7:  setTreeParamNormalized(apvts, outTree, "masterGain", norm); ++ccMapped; break;
+                    case 71: setTreeParamNormalized(apvts, outTree, "filter1Res", norm * 0.85f); ++ccMapped; break;
+                    case 72: setTreeParamNormalized(apvts, outTree, "env1R", norm * 0.65f); ++ccMapped; break;
+                    case 73: setTreeParamNormalized(apvts, outTree, "env1A", norm * 0.45f); ++ccMapped; break;
+                    case 74: setTreeParamNormalized(apvts, outTree, "filter1Cutoff", norm); ++ccMapped; break;
+                    case 91: setTreeParamNormalized(apvts, outTree, "reverbMix", norm); ++ccMapped; break;
+                    case 93: setTreeParamNormalized(apvts, outTree, "chorusMix", norm); ++ccMapped; break;
+                    case 94: setTreeParamNormalized(apvts, outTree, "delayMix", norm); ++ccMapped; break;
+                    case 95: setTreeParamNormalized(apvts, outTree, "phaserMix", norm); ++ccMapped; break;
+                    default: break;
+                }
+            }
+        }
+    }
+
+    if (ccMapped > 0) {
+        migrateStateTree(outTree);
+        res.success = true;
+        res.extractedCount = 1;
+        res.message = "Imported MIDI CC snapshot '" + res.presetName + "' (" + juce::String(ccMapped) + " CCs)";
+    } else {
+        res.message = "No SysEx patch dump or synth CCs found in " + fallbackName;
+    }
+    return res;
 }
 
 PatchTranslator::TranslationResult PatchTranslator::importMidiFile(
@@ -1050,41 +1182,11 @@ PatchTranslator::TranslationResult PatchTranslator::importMidiFile(
         }
     }
 
-    // Fallback: extract initial MIDI CC snapshot (cutoff, resonance, FX sends, volume)
-    FactoryPresetBank::resetToDefaults(apvts);
-    int ccMapped = 0;
-    for (int t = 0; t < midiFile.getNumTracks(); ++t) {
-        if (const auto* track = midiFile.getTrack(t)) {
-            for (int i = 0; i < track->getNumEvents(); ++i) {
-                const auto& msg = track->getEventPointer(i)->message;
-                if (!msg.isController())
-                    continue;
-
-                const float norm = static_cast<float>(msg.getControllerValue()) / 127.0f;
-                switch (msg.getControllerNumber()) {
-                    case 7:  setParamNormalized(apvts, "masterGain", norm); ++ccMapped; break;
-                    case 71: setParamNormalized(apvts, "filter1Res", norm * 0.85f); ++ccMapped; break;
-                    case 72: setParamNormalized(apvts, "env1R", norm * 0.65f); ++ccMapped; break;
-                    case 73: setParamNormalized(apvts, "env1A", norm * 0.45f); ++ccMapped; break;
-                    case 74: setParamNormalized(apvts, "filter1Cutoff", norm); ++ccMapped; break;
-                    case 91: setParamNormalized(apvts, "reverbMix", norm); ++ccMapped; break;
-                    case 93: setParamNormalized(apvts, "chorusMix", norm); ++ccMapped; break;
-                    case 94: setParamNormalized(apvts, "delayMix", norm); ++ccMapped; break;
-                    case 95: setParamNormalized(apvts, "phaserMix", norm); ++ccMapped; break;
-                    default: break;
-                }
-            }
-        }
-    }
-
-    if (ccMapped > 0) {
-        res.success = true;
-        res.extractedCount = 1;
-        res.message = "Imported MIDI CC snapshot '" + res.presetName + "' (" + juce::String(ccMapped) + " CCs)";
-    } else {
-        res.message = "No SysEx patch dump or synth CCs found in " + file.getFileName();
-    }
-    return res;
+    juce::ValueTree ccTree;
+    auto ccRes = importMidiCCToTree(midiFile, res.presetName, apvts, ccTree);
+    if (ccRes.success && ccTree.isValid())
+        applyTreePreservingTheme(apvts, ccTree);
+    return ccRes;
 }
 
 } // namespace Redtails::Synth

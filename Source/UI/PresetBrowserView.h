@@ -221,6 +221,12 @@ public:
 
     void applyThemeColours() {
         const auto pal = themeEngine.getCurrentPalette();
+        const auto accentArgb = pal.accentPrimary.getARGB();
+        const auto bgArgb     = pal.scopeBg.getARGB();
+        if (accentArgb == lastAppliedAccentArgb && bgArgb == lastAppliedBgArgb)
+            return;
+        lastAppliedAccentArgb = accentArgb;
+        lastAppliedBgArgb     = bgArgb;
         auto styleEditor = [&](juce::TextEditor& ed) {
             ed.setColour(juce::TextEditor::backgroundColourId, pal.scopeBg);
             ed.setColour(juce::TextEditor::outlineColourId, pal.borderSubtle);
@@ -700,7 +706,6 @@ private:
         if (audioProcessor.getPresetManager().saveUserPreset(meta, audioProcessor.apvts, true)) {
             activeFilter.bankFilter = audioProcessor.getPresetManager().getCurrentBankName();
             activeFilter.favoritesOnly = false;
-            audioProcessor.loadPresetById(audioProcessor.getPresetManager().getCurrentPresetId());
             refreshAll();
             setStatus("Saved '" + meta.name + "' to " + activeFilter.bankFilter);
             if (onPresetChanged)
@@ -745,6 +750,7 @@ private:
     void deleteSelectedPreset() {
         const auto curId = audioProcessor.getActivePresetId();
         if (audioProcessor.getPresetManager().deletePreset(curId)) {
+            audioProcessor.loadPresetById(audioProcessor.getPresetManager().getCurrentPresetId());
             refreshAll();
             setStatus("Deleted preset.");
             if (onPresetChanged)
@@ -815,6 +821,8 @@ private:
 
     HyperION16AudioProcessor& audioProcessor;
     CyberThemeEngine& themeEngine;
+    juce::uint32 lastAppliedAccentArgb = 0;
+    juce::uint32 lastAppliedBgArgb     = 0;
 
     Redtails::Synth::PresetManager::FilterQuery activeFilter;
     juce::StringArray bankItems;

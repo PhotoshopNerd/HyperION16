@@ -463,9 +463,35 @@ bool PresetManager::saveUserPreset(const PresetEntry& desiredMeta,
     if (!PatchTranslator::exportNativeH16WithMetadata(targetFile, meta, apvts.copyState()))
         return false;
 
-    rescanAllBanks();
-
     const juce::ScopedLock sl(lock);
+    if (!discoveredDiskBanks.contains(cleanBank)) {
+        discoveredDiskBanks.add(cleanBank);
+        discoveredDiskBanks.sort(true);
+    }
+
+    PresetEntry newEntry;
+    newEntry.id         = targetFile.getFullPathName();
+    newEntry.name       = meta.name;
+    newEntry.bank       = cleanBank;
+    newEntry.category   = meta.category;
+    newEntry.author     = meta.author;
+    newEntry.notes      = meta.notes;
+    newEntry.tags       = meta.tags;
+    newEntry.isFactory  = false;
+    newEntry.isFavorite = meta.favorite;
+    newEntry.file       = targetFile;
+
+    bool replaced = false;
+    for (auto& existing : allEntries) {
+        if (existing.id == newEntry.id) {
+            existing = newEntry;
+            replaced = true;
+            break;
+        }
+    }
+    if (!replaced)
+        allEntries.push_back(std::move(newEntry));
+
     currentPresetId   = targetFile.getFullPathName();
     currentPresetName = meta.name;
     currentBankName   = cleanBank;
@@ -504,7 +530,16 @@ bool PresetManager::updatePresetMetadata(const juce::String& id,
     if (!xml->writeTo(entry.file))
         return false;
 
-    rescanAllBanks();
+    const juce::ScopedLock sl(lock);
+    for (auto& e : allEntries) {
+        if (e.id == id) {
+            e.category = newCategory.isNotEmpty() ? newCategory : "Uncategorized";
+            e.author   = newAuthor.isNotEmpty() ? newAuthor : "User";
+            e.notes    = newNotes;
+            e.tags     = cleanTags;
+            break;
+        }
+    }
     return true;
 }
 
@@ -517,9 +552,12 @@ bool PresetManager::deletePreset(const juce::String& id)
     if (!entry.file.deleteFile())
         return false;
 
-    rescanAllBanks();
-
     const juce::ScopedLock sl(lock);
+    allEntries.erase(
+        std::remove_if(allEntries.begin(), allEntries.end(),
+                       [&](const PresetEntry& e) { return e.id == id; }),
+        allEntries.end());
+
     if (currentPresetId == id) {
         currentPresetId   = "factory::0";
         currentPresetName = factoryBank.getPresetName(0);
@@ -626,6 +664,8 @@ PresetManager::ImportReport PresetManager::importFileToBank(
 
         const juce::String baseFileName = PatchTranslator::sanitizeFileName(patch.metadata.name);
         const juce::File outFile = bankDir.getNonexistentChildFile(baseFileName, ".h16", false);
+        if (outFile.getFileNameWithoutExtension() != baseFileName)
+            patch.metadata.name = outFile.getFileNameWithoutExtension();
 
         if (PatchTranslator::exportNativeH16WithMetadata(outFile, patch.metadata, patch.stateTree)) {
             ++report.importedPatches;
@@ -694,6 +734,8 @@ PresetManager::ImportReport PresetManager::batchImportFilesToBank(
 
             const juce::String baseFileName = PatchTranslator::sanitizeFileName(patch.metadata.name);
             const juce::File outFile = bankDir.getNonexistentChildFile(baseFileName, ".h16", false);
+            if (outFile.getFileNameWithoutExtension() != baseFileName)
+                patch.metadata.name = outFile.getFileNameWithoutExtension();
 
             if (PatchTranslator::exportNativeH16WithMetadata(outFile, patch.metadata, patch.stateTree)) {
                 ++fileWritten;
