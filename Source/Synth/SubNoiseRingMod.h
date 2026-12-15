@@ -5,7 +5,7 @@
 
 namespace Redtails::Synth {
 
-enum class SubWaveform : int { Square = 0, Triangle = 1 };
+enum class SubWaveform : int { Square = 0, Triangle = 1, Sine = 2 };
 
 class SubNoiseRingMod {
 public:
@@ -30,6 +30,9 @@ public:
 
         if (wave == SubWaveform::Square)
             return (subPhase < 0.5) ? 1.0f : -1.0f;
+
+        if (wave == SubWaveform::Sine)
+            return std::sin(static_cast<float>(subPhase * 6.28318530717958647692));
 
         // Triangle
         return 1.0f - 4.0f * static_cast<float>(std::abs(subPhase - 0.5));

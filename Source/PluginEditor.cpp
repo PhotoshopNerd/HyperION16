@@ -373,6 +373,7 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
     configureKnob(subMixSlider,       subMixLabel,       "SUB LEVEL",     false);
     configureKnob(noiseLevelSlider,   noiseLevelLabel,   "NOISE LEVEL",   false);
     configureKnob(noiseColorSlider,   noiseColorLabel,   "NOISE COLOR",   false);
+    configureKnob(ringModSlider,      ringModLabel,      "RING MOD",      true);
 
     configureKnob(xmodOsc3PitchSlider, xmodOsc3PitchLabel, "OSC3->1 FM",   true);
     configureKnob(xmodOsc3WaveSlider,  xmodOsc3WaveLabel,  "OSC3->WAVE",   true);
@@ -395,6 +396,7 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
     subMixAtt       = std::make_unique<SliderAtt>(audioProcessor.apvts, "subMix",        subMixSlider);
     noiseLevelAtt   = std::make_unique<SliderAtt>(audioProcessor.apvts, "noiseLevel",    noiseLevelSlider);
     noiseColorAtt   = std::make_unique<SliderAtt>(audioProcessor.apvts, "noiseColor",    noiseColorSlider);
+    ringModAtt      = std::make_unique<SliderAtt>(audioProcessor.apvts, "ringModMix",    ringModSlider);
 
     xmodOsc3PitchAtt = std::make_unique<SliderAtt>(audioProcessor.apvts, "xmodOsc3Pitch", xmodOsc3PitchSlider);
     xmodOsc3WaveAtt  = std::make_unique<SliderAtt>(audioProcessor.apvts, "xmodOsc3Wave",  xmodOsc3WaveSlider);
@@ -622,14 +624,11 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
         lfoTi2ModeBoxes[idx].addItemList(ti2LfoModes, 1);
         addAndMakeVisible(lfoTi2ModeBoxes[idx]);
 
-        lfoTi2SyncToggles[idx].setButtonText("TI2 CLK");
-        addAndMakeVisible(lfoTi2SyncToggles[idx]);
 
         configureKnob(lfoContourSliders[idx],   lfoContourLabels[idx],   "CONTOUR", i == 1);
         configureKnob(lfoKeyfollowSliders[idx], lfoKeyfollowLabels[idx], "KEYTRK",  i == 1);
 
         lfoTi2ModeAtts[idx]   = std::make_unique<ComboAtt> (audioProcessor.apvts, (i == 0) ? PID::lfo1Mode      : PID::lfo2Mode,      lfoTi2ModeBoxes[idx]);
-        lfoTi2SyncAtts[idx]   = std::make_unique<ButtonAtt>(audioProcessor.apvts, (i == 0) ? PID::lfo1Sync      : PID::lfo2Sync,      lfoTi2SyncToggles[idx]);
         lfoContourAtts[idx]   = std::make_unique<SliderAtt>(audioProcessor.apvts, (i == 0) ? PID::lfo1Contour   : PID::lfo2Contour,   lfoContourSliders[idx]);
         lfoKeyfollowAtts[idx] = std::make_unique<SliderAtt>(audioProcessor.apvts, (i == 0) ? PID::lfo1Keyfollow : PID::lfo2Keyfollow, lfoKeyfollowSliders[idx]);
     }
@@ -973,6 +972,7 @@ void HyperION16AudioProcessorEditor::setActiveView(ActiveView newView) {
     subMixSlider.setVisible(showMain);        subMixLabel.setVisible(showMain);
     noiseLevelSlider.setVisible(showMain);    noiseLevelLabel.setVisible(showMain);
     noiseColorSlider.setVisible(showMain);    noiseColorLabel.setVisible(showMain);
+    ringModSlider.setVisible(showMain);       ringModLabel.setVisible(showMain);
     xmodOsc3PitchSlider.setVisible(showMain); xmodOsc3PitchLabel.setVisible(showMain);
     xmodOsc3WaveSlider.setVisible(showMain);  xmodOsc3WaveLabel.setVisible(showMain);
     xmodOsc3FiltSlider.setVisible(showMain);  xmodOsc3FiltLabel.setVisible(showMain);
@@ -1041,7 +1041,6 @@ void HyperION16AudioProcessorEditor::setActiveView(ActiveView newView) {
         const auto idx = static_cast<size_t>(i);
         const bool isTi2LfoVis = showMain && (i == selectedLfoTab);
         lfoTi2ModeBoxes[idx].setVisible(isTi2LfoVis);
-        lfoTi2SyncToggles[idx].setVisible(isTi2LfoVis);
         lfoContourSliders[idx].setVisible(isTi2LfoVis);
         lfoContourLabels[idx].setVisible(isTi2LfoVis);
         lfoKeyfollowSliders[idx].setVisible(isTi2LfoVis);
@@ -1124,7 +1123,6 @@ void HyperION16AudioProcessorEditor::setSelectedLfoTab(int lfoIndex) {
         const auto idx = static_cast<size_t>(i);
         const bool ti2Vis = (!showingMatrixOverlay) && (i == selectedLfoTab);
         lfoTi2ModeBoxes[idx].setVisible(ti2Vis);
-        lfoTi2SyncToggles[idx].setVisible(ti2Vis);
         lfoContourSliders[idx].setVisible(ti2Vis);
         lfoContourLabels[idx].setVisible(ti2Vis);
         lfoKeyfollowSliders[idx].setVisible(ti2Vis);
@@ -1837,22 +1835,23 @@ void HyperION16AudioProcessorEditor::resized() {
         placeKnob(rC, wtFormantSlider, wtFormantLabel, 13, kOscDialD);
         inner.removeFromTop(4);
 
-        // Row D: HyperSaw Enable Toggle in Header Strip + Sub, Noise & HyperSaw Knobs (8 slots)
+        // Row D: HyperSaw Enable Toggle in Header Strip + Sub, Noise, Ring Mod & HyperSaw Knobs (9 slots)
         auto rDCard = inner.removeFromTop(rowH);
         auto rDHeader = rDCard.removeFromTop(15);
-        const int w8Hdr = (rDCard.getWidth() - 6) / 8;
-        rDHeader.removeFromLeft(3 + w8Hdr * 5);
-        hypersawEnableToggle.setBounds(rDHeader.removeFromLeft(w8Hdr * 3).reduced(0, 1));
+        const int w9Hdr = (rDCard.getWidth() - 6) / 9;
+        rDHeader.removeFromLeft(3 + w9Hdr * 5);
+        hypersawEnableToggle.setBounds(rDHeader.removeFromLeft(w9Hdr * 4).reduced(0, 1));
 
         auto rD = rDCard.reduced(3, 1);
-        const int w8D = rD.getWidth() / 8;
-        placeKnob(rD.removeFromLeft(w8D), subMixSlider,          subMixLabel,          13, kOscDialD);
-        placeComboCentered(rD.removeFromLeft(w8D), subShapeBox, subShapeLabel);
-        placeKnob(rD.removeFromLeft(w8D), noiseLevelSlider,      noiseLevelLabel,      13, kOscDialD);
-        placeKnob(rD.removeFromLeft(w8D), noiseColorSlider,      noiseColorLabel,      13, kOscDialD);
-        placeKnob(rD.removeFromLeft(w8D), hypersawSyncSlider,    hypersawSyncLabel,    13, kOscDialD);
-        placeKnob(rD.removeFromLeft(w8D), hypersawDensitySlider, hypersawDensityLabel, 13, kOscDialD);
-        placeKnob(rD.removeFromLeft(w8D), hypersawDetuneSlider,  hypersawDetuneLabel,  13, kOscDialD);
+        const int w9D = rD.getWidth() / 9;
+        placeKnob(rD.removeFromLeft(w9D), subMixSlider,          subMixLabel,          13, kOscDialD);
+        placeComboCentered(rD.removeFromLeft(w9D), subShapeBox, subShapeLabel);
+        placeKnob(rD.removeFromLeft(w9D), noiseLevelSlider,      noiseLevelLabel,      13, kOscDialD);
+        placeKnob(rD.removeFromLeft(w9D), noiseColorSlider,      noiseColorLabel,      13, kOscDialD);
+        placeKnob(rD.removeFromLeft(w9D), ringModSlider,         ringModLabel,         13, kOscDialD);
+        placeKnob(rD.removeFromLeft(w9D), hypersawSyncSlider,    hypersawSyncLabel,    13, kOscDialD);
+        placeKnob(rD.removeFromLeft(w9D), hypersawDensitySlider, hypersawDensityLabel, 13, kOscDialD);
+        placeKnob(rD.removeFromLeft(w9D), hypersawDetuneSlider,  hypersawDetuneLabel,  13, kOscDialD);
         placeKnob(rD,                     hypersawSubMixSlider,  hypersawSubMixLabel,  13, kOscDialD);
         inner.removeFromTop(4);
 
@@ -2016,7 +2015,7 @@ void HyperION16AudioProcessorEditor::resized() {
         singleLfoScope.setBounds(lfoRightCol.removeFromTop(scopeH));
         lfoRightCol.removeFromTop(6);
 
-        const int numBtns = (selectedLfoTab < 2) ? 4 : 2;
+        const int numBtns = (selectedLfoTab < 2) ? 3 : 2;
         const int btnGap  = 5;
         const int maxBtnH = (lfoRightCol.getHeight() - (numBtns - 1) * btnGap) / numBtns;
         const int btnH    = std::clamp(maxBtnH, 23, 30);
@@ -2030,8 +2029,6 @@ void HyperION16AudioProcessorEditor::resized() {
 
         if (selectedLfoTab < 2) {
             const auto ti2Idx = static_cast<size_t>(selectedLfoTab);
-            btnArea.removeFromTop(btnGap);
-            lfoTi2SyncToggles[ti2Idx].setBounds(btnArea.removeFromTop(btnH));
             btnArea.removeFromTop(btnGap);
             lfoTi2ModeBoxes[ti2Idx].setBounds(btnArea.removeFromTop(btnH));
         }

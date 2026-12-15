@@ -112,8 +112,8 @@ private:
     juce::Slider osc3MixSlider, osc3SemiSlider, osc3FineSlider;
     juce::Label  osc3MixLabel,  osc3SemiLabel,  osc3FineLabel;
 
-    juce::Slider subMixSlider, noiseLevelSlider, noiseColorSlider;
-    juce::Label  subMixLabel,  noiseLevelLabel,  noiseColorLabel;
+    juce::Slider subMixSlider, noiseLevelSlider, noiseColorSlider, ringModSlider;
+    juce::Label  subMixLabel,  noiseLevelLabel,  noiseColorLabel,  ringModLabel;
 
     juce::Slider xmodOsc3PitchSlider, xmodOsc3WaveSlider, xmodOsc3FiltSlider, xmodEnv2PitchSlider;
     juce::Label  xmodOsc3PitchLabel,  xmodOsc3WaveLabel,  xmodOsc3FiltLabel,  xmodEnv2PitchLabel;
@@ -171,7 +171,6 @@ private:
 
     // Phase 4 Extended TI2 LFO 1 & LFO 2 Controls
     std::array<juce::ComboBox, 2>     lfoTi2ModeBoxes;
-    std::array<juce::ToggleButton, 2> lfoTi2SyncToggles;
     std::array<juce::Slider, 2>       lfoContourSliders, lfoKeyfollowSliders;
     std::array<juce::Label, 2>        lfoContourLabels,  lfoKeyfollowLabels;
 
@@ -236,7 +235,7 @@ private:
     std::unique_ptr<SliderAtt> wavePosAtt, unisonDetuneAtt, unisonSpreadAtt, unisonMixAtt;
     std::unique_ptr<SliderAtt> osc2MixAtt, osc2SemiAtt, osc2FineAtt;
     std::unique_ptr<SliderAtt> osc3MixAtt, osc3SemiAtt, osc3FineAtt;
-    std::unique_ptr<SliderAtt> subMixAtt, noiseLevelAtt, noiseColorAtt;
+    std::unique_ptr<SliderAtt> subMixAtt, noiseLevelAtt, noiseColorAtt, ringModAtt;
     std::unique_ptr<SliderAtt> xmodOsc3PitchAtt, xmodOsc3WaveAtt, xmodOsc3FiltAtt, xmodEnv2PitchAtt;
 
     std::unique_ptr<ComboAtt>  osc3ModeAtt, oscFmModeAtt;
@@ -260,7 +259,6 @@ private:
     std::array<std::unique_ptr<SliderAtt>, 3>  lfoRateAtts;
 
     std::array<std::unique_ptr<ComboAtt>, 2>   lfoTi2ModeAtts;
-    std::array<std::unique_ptr<ButtonAtt>, 2>  lfoTi2SyncAtts;
     std::array<std::unique_ptr<SliderAtt>, 2>  lfoContourAtts, lfoKeyfollowAtts;
 
     std::unique_ptr<SliderAtt> chorusMixAtt, chorusRateAtt, chorusDepthAtt;

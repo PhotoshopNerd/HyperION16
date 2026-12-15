@@ -52,6 +52,7 @@ public:
         std::atomic<float>* subShape      = nullptr;
         std::atomic<float>* noiseLevel    = nullptr;
         std::atomic<float>* noiseColor    = nullptr;
+        std::atomic<float>* ringModMix    = nullptr;
 
         std::atomic<float>* filter1Model  = nullptr;
         std::atomic<float>* filterRouting = nullptr;
@@ -185,6 +186,7 @@ public:
         std::atomic<float> subShape      { 0.0f };
         std::atomic<float> noiseLevel    { 0.05f };
         std::atomic<float> noiseColor    { 0.55f };
+        std::atomic<float> ringModMix    { 0.0f };
 
         std::atomic<float> filter1Model  { 0.0f };
         std::atomic<float> filterRouting { 0.0f };

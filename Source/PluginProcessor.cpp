@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "Synth/Phase4ParameterDefs.h"
+#include "Synth/SubNoiseRingMod.h"
 #include <unordered_map>
 
 namespace {
@@ -41,6 +42,7 @@ public:
             osc1.prepare(sr);
             osc2.prepare(sr);
             osc3.prepare(sr);
+            subNoiseRingMod.prepare(sr);
             filter1Ladder.prepare(sr);
             filter1SEM.prepare(sr);
             filter2Ladder.prepare(sr);
@@ -75,11 +77,10 @@ public:
             osc3.randomizePhases();
         }
 
-        subPhase = 0.0;
+        subNoiseRingMod.reset(0x9E3779B9u ^ static_cast<uint32_t>((voiceIndex + 1) * 2654435761u));
         osc3BuiltinPhase = 0.0;
         lastOsc3Mono = 0.0f;
         lastOsc2Mono = 0.0f;
-        noiseFilterState = 0.0f;
         lofiHoldL = lofiHoldR = 0.0f;
         lofiRateCounter = 0;
         lofiFilterL = lofiFilterR = 0.0f;
@@ -173,10 +174,11 @@ public:
         const float osc3SemiBase = params.osc3Semi.load(std::memory_order_relaxed);
         const float osc3FineBase = params.osc3Fine.load(std::memory_order_relaxed);
 
-        const float subMixBase   = params.subMix.load(std::memory_order_relaxed);
-        const int   subShape     = static_cast<int>(params.subShape.load(std::memory_order_relaxed));
-        const float noiseLevel   = params.noiseLevel.load(std::memory_order_relaxed);
-        const float noiseColor   = params.noiseColor.load(std::memory_order_relaxed);
+        const float subMixBase    = params.subMix.load(std::memory_order_relaxed);
+        const int   subShape      = static_cast<int>(params.subShape.load(std::memory_order_relaxed));
+        const float noiseLevel    = params.noiseLevel.load(std::memory_order_relaxed);
+        const float noiseColor    = params.noiseColor.load(std::memory_order_relaxed);
+        const float ringModMixVal = std::clamp(params.ringModMix.load(std::memory_order_relaxed), 0.0f, 1.0f);
 
         const int rawFilter1Model = static_cast<int>(params.filter1Model.load(std::memory_order_relaxed));
         const auto filter1Model = static_cast<Redtails::Synth::Filter1Model>(
@@ -275,7 +277,10 @@ public:
         const double invSrSafe = 1.0 / std::max(8000.0, getSampleRate());
 
         const float gainScale = noteVelocity * 0.28f;
-        const float noiseAlpha = 0.06f + noiseColor * 0.90f;
+        const float noiseColorBipolar = std::clamp(noiseColor * 2.0f - 1.0f, -1.0f, 1.0f);
+        const auto subWave = (subShape == 0) ? Redtails::Synth::SubWaveform::Sine
+                           : (subShape == 1) ? Redtails::Synth::SubWaveform::Triangle
+                                             : Redtails::Synth::SubWaveform::Square;
 
         float* outL = outputBuffer.getWritePointer(0);
         float* outR = outputBuffer.getNumChannels() > 1 ? outputBuffer.getWritePointer(1) : outL;
@@ -346,7 +351,7 @@ public:
 
                 const double osc1ModSemis = static_cast<double>(getMod(Redtails::Synth::ModDest::Osc1Pitch)) * 24.0;
                 const double freq1 = 440.0 * std::pow(2.0, (baseNote + osc1ModSemis - 69.0) / 12.0);
-                cachedSubInc = (freq1 * 0.5) * invSrSafe;
+                cachedFreq1Hz = static_cast<float>(freq1);
 
                 const float effWavePos = std::clamp(wavePosBase + getMod(Redtails::Synth::ModDest::Osc1WavePos), 0.0f, 1.0f);
                 const float effDetune  = std::clamp(unisonDetuneBase + getMod(Redtails::Synth::ModDest::UnisonDetune), 0.0f, 1.0f);
@@ -355,7 +360,7 @@ public:
                 osc1.setMorphPosition(effWavePos);
                 osc1.setUnison(unisonCount, effDetune, unisonSpreadBase, unisonMixBase);
 
-                if (osc2Mix > 0.001f || (oscFmAmtVal > 0.001f && oscFmModeVal <= 1)) {
+                if (osc2Mix > 0.001f || ringModMixVal > 0.001f || (oscFmAmtVal > 0.001f && oscFmModeVal <= 1)) {
                     const double osc2ModSemis = static_cast<double>(getMod(Redtails::Synth::ModDest::Osc2Pitch)) * 24.0;
                     const double freq2 = 440.0 * std::pow(2.0, (baseNote + static_cast<double>(osc2SemiBase + osc2FineBase * 0.01f) + osc2ModSemis - 69.0) / 12.0);
                     osc2.setFrequency(freq2);
@@ -366,7 +371,7 @@ public:
                 const bool needOsc3Ctrl = (osc3Mix > 0.001f) || (xmod.osc3ToOsc1Pitch > 0.001f)
                                        || (xmod.osc3ToWavePos > 0.001f) || hasAudioRateFilterFM
                                        || (oscFmAmtVal > 0.001f && oscFmModeVal >= 3);
-                if (needOsc3Ctrl) {
+                if (needOsc3Ctrl && osc3ModeVal != 0) {
                     const double osc3ModSemis = static_cast<double>(getMod(Redtails::Synth::ModDest::Osc3Pitch)) * 24.0;
                     const double freq3 = (osc3ModeVal == 1)
                         ? freq1
@@ -420,7 +425,7 @@ public:
             float s3L = 0.0f, s3R = 0.0f;
             const bool needOsc3 = (osc3Mix > 0.001f) || (xmod.osc3ToOsc1Pitch > 0.001f)
                                || (xmod.osc3ToWavePos > 0.001f) || hasAudioRateFilterFM;
-            if (needOsc3) {
+            if (needOsc3 && osc3ModeVal != 0) {
                 if (osc3ModeVal >= 2) {
                     // Built-in TI2 Osc 3 analog waveforms: 2=Saw, 3=Pulse, 4=Triangle, 5=Sine
                     float s3 = 0.0f;
@@ -445,10 +450,7 @@ public:
             float noiseSample = 0.0f;
             float rawNoise = 0.0f;
             if (noiseLevel > 0.001f || (oscFmAmtVal > 0.001f && oscFmModeVal == 2)) {
-                noiseRng = noiseRng * 1664525u + 1013904223u;
-                const float white = (static_cast<float>(noiseRng & 0x00FFFFFFu) / static_cast<float>(0x00800000u)) - 1.0f;
-                noiseFilterState += noiseAlpha * (white - noiseFilterState);
-                rawNoise = noiseFilterState;
+                rawNoise = subNoiseRingMod.processNoise(noiseColorBipolar);
                 noiseSample = rawNoise * noiseLevel * 0.45f;
             }
 
@@ -470,7 +472,7 @@ public:
             osc1.processSampleModulated(*table1, osc1FreqMult, osc1MorphOff, s1L, s1R);
 
             float s2L = 0.0f, s2R = 0.0f;
-            if ((osc2Mix > 0.001f || (oscFmAmtVal > 0.001f && oscFmModeVal <= 1)) && table2 != nullptr) {
+            if ((osc2Mix > 0.001f || ringModMixVal > 0.001f || (oscFmAmtVal > 0.001f && oscFmModeVal <= 1)) && table2 != nullptr) {
                 osc2.processSample(*table2, s2L, s2R);
                 lastOsc2Mono = 0.5f * (s2L + s2R);
             } else {
@@ -479,21 +481,20 @@ public:
 
             float subSample = 0.0f;
             if (subMix > 0.001f) {
-                float subRaw = 0.0f;
-                if (subShape == 0) {
-                    subRaw = static_cast<float>(std::sin(subPhase * juce::MathConstants<double>::twoPi));
-                } else if (subShape == 1) {
-                    subRaw = static_cast<float>((subPhase < 0.5) ? (4.0 * subPhase - 1.0) : (3.0 - 4.0 * subPhase));
-                } else {
-                    subRaw = (subPhase < 0.5) ? 0.85f : -0.85f;
-                }
-                subSample = subRaw * subMix;
+                subSample = subNoiseRingMod.processSub(cachedFreq1Hz, 1, subWave) * subMix;
             }
-            subPhase += cachedSubInc;
-            if (subPhase >= 1.0) subPhase -= 1.0;
 
-            float busAL = s1L * osc1BalGain + (osc2Mix * osc2BalGain) * s2L + noiseSample;
-            float busAR = s1R * osc1BalGain + (osc2Mix * osc2BalGain) * s2R + noiseSample;
+            const float osc1L = s1L * osc1BalGain;
+            const float osc1R = s1R * osc1BalGain;
+            const float osc2L = (osc2Mix * osc2BalGain) * s2L;
+            const float osc2R = (osc2Mix * osc2BalGain) * s2R;
+
+            float busAL = (ringModMixVal > 0.001f)
+                ? Redtails::Synth::SubNoiseRingMod::mixWithRingMod(osc1L, osc2L, ringModMixVal) + noiseSample
+                : (osc1L + osc2L + noiseSample);
+            float busAR = (ringModMixVal > 0.001f)
+                ? Redtails::Synth::SubNoiseRingMod::mixWithRingMod(osc1R, osc2R, ringModMixVal) + noiseSample
+                : (osc1R + osc2R + noiseSample);
             const float busBL = osc3Mix * s3L + subSample;
             const float busBR = osc3Mix * s3R + subSample;
 
@@ -665,8 +666,8 @@ private:
     Redtails::Synth::WavetableOscillator osc1;
     Redtails::Synth::WavetableOscillator osc2;
     Redtails::Synth::WavetableOscillator osc3;
-    double subPhase = 0.0;
-    double cachedSubInc = 0.005;
+    Redtails::Synth::SubNoiseRingMod subNoiseRingMod;
+    float cachedFreq1Hz = 440.0f;
     double osc3BuiltinPhase = 0.0;
     double cachedOsc3Inc = 0.0;
     float lastOsc3Mono = 0.0f;
@@ -677,8 +678,6 @@ private:
     std::array<float, 4> cascadeStateL { 0.0f, 0.0f, 0.0f, 0.0f };
     std::array<float, 4> cascadeStateR { 0.0f, 0.0f, 0.0f, 0.0f };
 
-    uint32_t noiseRng = 0x19842026u;
-    float noiseFilterState = 0.0f;
 
     Redtails::Synth::ZDFCascadeLadderFilter filter1Ladder;
     Redtails::Synth::ZDFStateVariableFilter filter1SEM;
@@ -777,6 +776,7 @@ void HyperION16AudioProcessor::syncPartParamValuesFromTree(int partIndex, const 
     store(dst.subShape,      "subShape",      0.0f);
     store(dst.noiseLevel,    "noiseLevel",    0.05f);
     store(dst.noiseColor,    "noiseColor",    0.55f);
+    store(dst.ringModMix,    "ringModMix",    0.0f);
 
     store(dst.filter1Model,  "filter1Model",  0.0f);
     store(dst.filterRouting, "filterRouting", 0.0f);
@@ -887,6 +887,7 @@ void HyperION16AudioProcessor::syncActivePartParamValuesFromLiveAPVTS(int active
     copy(dst.subShape,      cachedParams.subShape);
     copy(dst.noiseLevel,    cachedParams.noiseLevel);
     copy(dst.noiseColor,    cachedParams.noiseColor);
+    copy(dst.ringModMix,    cachedParams.ringModMix);
 
     copy(dst.filter1Model,  cachedParams.filter1Model);
     copy(dst.filterRouting, cachedParams.filterRouting);
@@ -1074,6 +1075,7 @@ void HyperION16AudioProcessor::cacheParameterPointers() {
     cachedParams.subShape      = get("subShape");
     cachedParams.noiseLevel    = get("noiseLevel");
     cachedParams.noiseColor    = get("noiseColor");
+    cachedParams.ringModMix    = get("ringModMix");
 
     cachedParams.filter1Model  = get("filter1Model");
     cachedParams.filterRouting = get("filterRouting");
@@ -1267,6 +1269,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
         "noiseLevel", "Noise Level", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.05f));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         "noiseColor", "Noise Color", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.55f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        "ringModMix", "Ring Mod Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.0f));
 
     // Dual ZDF Filter Section - All 17 Filter 1 models & 12 Filter 2 modes available for every synth bank
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
