@@ -1,6 +1,7 @@
 #pragma once
 #include <JuceHeader.h>
 #include <vector>
+#include <array>
 
 namespace Redtails::Synth {
 
@@ -20,6 +21,32 @@ public:
         PatchMetadata metadata;
         juce::String sourceFormat;
         juce::ValueTree stateTree;
+    };
+
+    struct MultiPartSlot {
+        int partIndex = 0;
+        bool enabled = false;
+        int midiChannel = 1;           // 1..16
+        int lowKey = 0;                // 0..127
+        int highKey = 127;             // 0..127
+        int transposeSemitones = 0;    // -48..+48
+        float detuneCents = 0.0f;      // -50..+50
+        float volume = 0.85f;          // 0..1
+        float pan = 0.0f;              // -1..+1
+        int bankNumber = 0;
+        int programNumber = 0;
+        juce::String partName;
+        juce::ValueTree patchState;    // Optional embedded Single Dump APVTS state
+    };
+
+    struct ExtractedMultiPerformance {
+        juce::String name;
+        juce::String sourceFormat;
+        std::array<MultiPartSlot, 16> parts;
+
+        // Converts directly into a schema-v2 HyperION16Multi ValueTree (.h16m)
+        // compatible with MultiPerformanceSerializer::deserializeMulti()
+        juce::ValueTree toMultiValueTree() const;
     };
 
     struct TranslationResult {
@@ -47,6 +74,17 @@ public:
     static TranslationResult extractPatchesFromFile(const juce::File& file,
                                                     juce::AudioProcessorValueTreeState& apvts,
                                                     std::vector<ExtractedPatch>& outPatches);
+
+    // Extracts ALL 16-part Multi Performances from .h16m, .syx, or .mid files
+    // (including Access Virus TI2 Multi Dumps cmd 0x11 + accompanying Edit-Buffer Single Dumps).
+    static TranslationResult extractMultiPerformancesFromFile(
+        const juce::File& file,
+        const juce::AudioProcessorValueTreeState& apvts,
+        std::vector<ExtractedMultiPerformance>& outMultis);
+
+    // Exports an ExtractedMultiPerformance to HyperION16 native .h16m XML format
+    static bool exportNativeH16M(const juce::File& file,
+                                 const ExtractedMultiPerformance& multi);
 
     // Exports current APVTS state to HyperION16 native .h16 XML preset format (legacy overload)
     static bool exportNativeH16(const juce::File& file,
@@ -120,6 +158,20 @@ private:
                                                     const juce::AudioProcessorValueTreeState& apvts,
                                                     juce::ValueTree& outTree,
                                                     PatchMetadata* outMeta = nullptr);
+    static TranslationResult decodeVirusTISingleDumpToTree(
+        const uint8_t* payload,
+        size_t payloadLen,
+        const juce::String& fallbackName,
+        const juce::String& formatLabel,
+        const juce::AudioProcessorValueTreeState& apvts,
+        juce::ValueTree& outTree,
+        PatchMetadata* outMeta = nullptr);
+    static bool decodeVirusTIMultiDump(
+        const uint8_t* payload,
+        size_t payloadLen,
+        const juce::String& fallbackName,
+        const juce::String& formatLabel,
+        ExtractedMultiPerformance& outMulti);
     static TranslationResult importMidiCCToTree(const juce::MidiFile& midiFile,
                                                 const juce::String& fallbackName,
                                                 const juce::AudioProcessorValueTreeState& apvts,

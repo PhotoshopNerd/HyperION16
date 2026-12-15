@@ -935,6 +935,11 @@ PatchTranslator::TranslationResult PatchTranslator::importSysExBytesToTree(
     const uint8_t* payload = data + start + 1;
     const size_t payloadLen = end - start - 1;
 
+    // Access Music Virus A/B/C/TI/TI2 (Manufacturer ID: 00 20 33, Product ID: 01)
+    if (payloadLen >= 9 && payload[0] == 0x00 && payload[1] == 0x20 && payload[2] == 0x33 && payload[3] == 0x01) {
+        return decodeVirusTISingleDumpToTree(payload, payloadLen, fallbackName, formatLabel, apvts, outTree, outMeta);
+    }
+
     outTree = createDefaultStateTree(apvts);
 
     int targetBank = 0; // Default Virus TI
@@ -1187,6 +1192,582 @@ PatchTranslator::TranslationResult PatchTranslator::importMidiFile(
     if (ccRes.success && ccTree.isValid())
         applyTreePreservingTheme(apvts, ccTree);
     return ccRes;
+}
+
+juce::ValueTree PatchTranslator::ExtractedMultiPerformance::toMultiValueTree() const
+{
+    juce::ValueTree multiTree("HyperION16Multi");
+    multiTree.setProperty("schemaVersion", 2, nullptr);
+    multiTree.setProperty("name", name.isNotEmpty() ? name : "Imported Multi", nullptr);
+
+    for (int i = 0; i < 16; ++i) {
+        const auto& slot = parts[static_cast<size_t>(i)];
+        juce::ValueTree partTree("HyperION16Part");
+        partTree.setProperty("schemaVersion", 2, nullptr);
+        partTree.setProperty("partIndex", i, nullptr);
+
+        juce::ValueTree routing("Routing");
+        routing.setProperty("name", slot.partName.isNotEmpty()
+            ? slot.partName
+            : ("Part " + juce::String(i + 1)), nullptr);
+        routing.setProperty("enabled", slot.enabled, nullptr);
+        routing.setProperty("muted", false, nullptr);
+        routing.setProperty("solo", false, nullptr);
+        routing.setProperty("midiChannel", std::clamp(slot.midiChannel, 1, 16), nullptr);
+        routing.setProperty("lowKey", std::clamp(slot.lowKey, 0, 127), nullptr);
+        routing.setProperty("highKey", std::clamp(slot.highKey, 0, 127), nullptr);
+        routing.setProperty("lowVelocity", 0, nullptr);
+        routing.setProperty("highVelocity", 127, nullptr);
+        routing.setProperty("transpose", std::clamp(slot.transposeSemitones, -48, 48), nullptr);
+        routing.setProperty("detuneCents", std::clamp(slot.detuneCents, -100.0f, 100.0f), nullptr);
+        routing.setProperty("volume", std::clamp(slot.volume, 0.0f, 1.0f), nullptr);
+        routing.setProperty("pan", std::clamp(slot.pan, -1.0f, 1.0f), nullptr);
+        routing.setProperty("reverbSend", 0.0f, nullptr);
+        routing.setProperty("vocoderSend", 0.0f, nullptr);
+        routing.setProperty("outputBus", 0, nullptr);
+        routing.setProperty("voiceCap", 16, nullptr);
+        partTree.appendChild(routing, nullptr);
+
+        if (slot.patchState.isValid())
+            partTree.appendChild(slot.patchState.createCopy(), nullptr);
+
+        multiTree.appendChild(partTree, nullptr);
+    }
+
+    return multiTree;
+}
+
+bool PatchTranslator::exportNativeH16M(const juce::File& file,
+                                       const ExtractedMultiPerformance& multi)
+{
+    auto tree = multi.toMultiValueTree();
+    auto xml = tree.createXml();
+    if (xml == nullptr)
+        return false;
+
+    juce::File target = file;
+    if (!target.hasFileExtension(".h16m"))
+        target = target.withFileExtension(".h16m");
+    if (!target.getParentDirectory().exists())
+        target.getParentDirectory().createDirectory();
+
+    return xml->writeTo(target);
+}
+
+PatchTranslator::TranslationResult PatchTranslator::decodeVirusTISingleDumpToTree(
+    const uint8_t* payload,
+    size_t payloadLen,
+    const juce::String& fallbackName,
+    const juce::String& formatLabel,
+    const juce::AudioProcessorValueTreeState& apvts,
+    juce::ValueTree& outTree,
+    PatchMetadata* outMeta)
+{
+    TranslationResult res;
+    res.sourceFormat = formatLabel;
+    res.presetName   = fallbackName;
+
+    // Payload (between F0 and F7):
+    // [0..2] = 00 20 33 (Access Music), [3] = 01 (Virus), [4] = Device ID,
+    // [5] = Cmd (0x10 = Single Dump), [6] = Bank, [7] = Slot,
+    // [8..] = 256 bytes (Virus A/B/C: Page A+B) or 512 bytes (Virus TI/TI2: Page A..D)
+    const uint8_t cmd = payload[5];
+    if (cmd != 0x10) {
+        res.message = "Skipped non-Single Access Virus SysEx frame (cmd 0x"
+                    + juce::String::toHexString(static_cast<int>(cmd)) + ").";
+        return res;
+    }
+
+    const size_t dataStart = 8;
+    const size_t availData = (payloadLen > dataStart) ? (payloadLen - dataStart) : 0;
+    const bool isTI = (availData >= 512);
+    if (availData < 256) {
+        res.message = "Access Virus Single Dump too short (" + juce::String(static_cast<int>(availData)) + " bytes).";
+        return res;
+    }
+
+    const uint8_t* pageA = payload + dataStart;
+    const uint8_t* pageB = payload + dataStart + 128;
+    const uint8_t* pageC = isTI ? (payload + dataStart + 256) : nullptr;
+
+    outTree = createDefaultStateTree(apvts);
+
+    auto norm7   = [](uint8_t v) noexcept -> float { return static_cast<float>(v & 0x7F) / 127.0f; };
+    auto bip7    = [](uint8_t v) noexcept -> float { return std::clamp((static_cast<float>(v & 0x7F) - 64.0f) / 63.0f, -1.0f, 1.0f); };
+    auto signed7 = [](uint8_t v) noexcept -> int   { return static_cast<int>(v & 0x7F) - 64; };
+
+    // 1. Patch Name (Page B bytes 112..121) & Category (B 123)
+    juce::String patchName;
+    for (int i = 0; i < 10; ++i) {
+        const uint8_t ch = pageB[112 + i] & 0x7F;
+        if (ch >= 32 && ch <= 126)
+            patchName += static_cast<char>(ch);
+    }
+    patchName = patchName.trim();
+    if (patchName.isNotEmpty())
+        res.presetName = patchName;
+
+    auto mapVirusCategory = [&](uint8_t catByte) -> juce::String {
+        switch (catByte & 0x7F) {
+            case 1:  return "Lead";
+            case 2:  return "Bass";
+            case 3:  return "Pad";
+            case 4:  return "Pluck";
+            case 5:  return "Pluck";
+            case 6:  return "Bass";
+            case 7:  return "Lead";
+            case 8:  return "Arp / Seq";
+            case 9:  return "FX / Atmos";
+            case 10: return "FX / Atmos";
+            case 11: return "FX / Atmos";
+            case 12: return "Keys";
+            case 13: return "Pad";
+            case 14: return "Keys";
+            case 15: return "Keys";
+            case 16: return "Brass";
+            case 17: return "Pad";
+            default: return inferCategoryFromName(res.presetName);
+        }
+    };
+
+    // 2. Oscillators & Mixer
+    setTreeParamPlain(apvts, outTree, "osc1Bank", 0.0f); // Virus TI Bank
+
+    const uint8_t osc1Shape = pageA[17] & 0x7F;
+    const uint8_t osc1Wave  = pageA[19] & 0x7F;
+    const int mappedWave1 = (osc1Shape < 48)
+        ? std::clamp(static_cast<int>(osc1Wave) % 16, 0, 15)
+        : ((osc1Shape > 90) ? 4 : 0);
+    setTreeParamPlain(apvts, outTree, "osc1Wave", static_cast<float>(mappedWave1));
+    setTreeParamNormalized(apvts, outTree, "wavePos", norm7(osc1Shape));
+
+    const uint8_t osc2Shape = pageA[22] & 0x7F;
+    const uint8_t osc2Wave  = pageA[24] & 0x7F;
+    const int mappedWave2 = (osc2Shape < 48)
+        ? std::clamp(static_cast<int>(osc2Wave) % 16, 0, 15)
+        : ((osc2Shape > 90) ? 4 : 0);
+    setTreeParamPlain(apvts, outTree, "osc2Wave", static_cast<float>(mappedWave2));
+    setTreeParamPlain(apvts, outTree, "osc2Semi", static_cast<float>(std::clamp(signed7(pageA[25]), -48, 48)));
+    setTreeParamPlain(apvts, outTree, "osc2Fine", std::clamp(norm7(pageA[26]) * 100.0f, -100.0f, 100.0f));
+
+    const float oscBal = bip7(pageA[33]);
+    setTreeParamPlain(apvts, outTree, "osc_balance", oscBal);
+    setTreeParamNormalized(apvts, outTree, "osc2Mix", std::clamp((oscBal + 1.0f) * 0.5f, 0.0f, 1.0f));
+
+    setTreeParamPlain(apvts, outTree, "osc_fm_mode", static_cast<float>(std::clamp(static_cast<int>(pageB[35] & 0x03), 0, 3)));
+    setTreeParamNormalized(apvts, outTree, "osc_fm_amount", norm7(pageA[27]));
+
+    setTreeParamNormalized(apvts, outTree, "subMix", norm7(pageA[34]));
+    setTreeParamPlain(apvts, outTree, "subShape", (pageA[35] & 0x01) ? 1.0f : 2.0f);
+    setTreeParamNormalized(apvts, outTree, "noiseLevel", norm7(pageA[37]));
+    setTreeParamNormalized(apvts, outTree, "noiseColor", norm7(pageA[39]));
+    setTreeParamNormalized(apvts, outTree, "ringModMix", norm7(pageA[38]));
+
+    setTreeParamNormalized(apvts, outTree, "osc_phase_init", norm7(pageB[41]));
+    setTreeParamNormalized(apvts, outTree, "osc_punch", norm7(pageB[47]));
+
+    // Osc 3 (Page B: 71=Mode, 72=Vol, 73=Semi, 74=Fine)
+    const int osc3ModeRaw = static_cast<int>(pageB[71] & 0x7F);
+    const int mappedOsc3Mode = (osc3ModeRaw <= 5) ? osc3ModeRaw : 1;
+    setTreeParamPlain(apvts, outTree, "osc3_mode", static_cast<float>(mappedOsc3Mode));
+    setTreeParamNormalized(apvts, outTree, "osc3Mix", norm7(pageB[72]));
+    setTreeParamPlain(apvts, outTree, "osc3Semi", static_cast<float>(std::clamp(signed7(pageB[73]), -48, 48)));
+    setTreeParamPlain(apvts, outTree, "osc3Fine", std::clamp(bip7(pageB[74]) * 100.0f, -100.0f, 100.0f));
+
+    // Unison (Page B: 97=Mode, 98=Detune, 99=Pan Spread)
+    const int uniMode = static_cast<int>(pageB[97] & 0x7F);
+    int mappedUniIdx = 0;
+    if      (uniMode >= 8) mappedUniIdx = 4;
+    else if (uniMode >= 6) mappedUniIdx = 3;
+    else if (uniMode >= 4) mappedUniIdx = 2;
+    else if (uniMode >= 1) mappedUniIdx = 1;
+    setTreeParamPlain(apvts, outTree, "unisonVoices", static_cast<float>(mappedUniIdx));
+    setTreeParamNormalized(apvts, outTree, "unisonDetune", norm7(pageB[98]));
+    setTreeParamNormalized(apvts, outTree, "unisonSpread", norm7(pageB[99]));
+
+    // TI HyperSaw & Wavetable extensions (Page C)
+    if (isTI && pageC != nullptr) {
+        const int tiOsc1Mode = static_cast<int>(pageC[9] & 0x7F);
+        const bool isHyperSaw = (tiOsc1Mode == 1);
+        setTreeParamPlain(apvts, outTree, "hypersaw_enable", isHyperSaw ? 1.0f : 0.0f);
+        if (isHyperSaw) {
+            const int density = std::clamp(1 + static_cast<int>(std::round(norm7(osc1Shape) * 8.0f)), 1, 9);
+            setTreeParamPlain(apvts, outTree, "hypersaw_density", static_cast<float>(density));
+            setTreeParamNormalized(apvts, outTree, "hypersaw_detune", norm7(pageA[18]));
+        }
+        setTreeParamNormalized(apvts, outTree, "wt_interpolation", norm7(pageC[12]));
+        setTreeParamPlain(apvts, outTree, "wt_formant_shift", bip7(pageC[13]));
+    }
+
+    // 3. Dual Filters & Saturation
+    setTreeParamNormalized(apvts, outTree, "filter1Cutoff", norm7(pageA[40]));
+    setTreeParamNormalized(apvts, outTree, "filter1Res",    norm7(pageA[42]) * 0.92f);
+    setTreeParamPlain(apvts, outTree, "filter1EnvAmt",      bip7(pageA[44]));
+
+    const float f2CutNorm = std::clamp(norm7(pageA[40]) + bip7(pageA[41]) * 0.5f, 0.0f, 1.0f);
+    setTreeParamNormalized(apvts, outTree, "filter2Cutoff", f2CutNorm);
+    setTreeParamNormalized(apvts, outTree, "filter2Res",    norm7(pageA[43]) * 0.92f);
+    setTreeParamPlain(apvts, outTree, "f2EnvAmt",           bip7(pageA[45]));
+
+    setTreeParamPlain(apvts, outTree, "keyTrack", std::clamp(bip7(pageA[46]), -1.0f, 1.0f));
+    setTreeParamPlain(apvts, outTree, "flt_key_base_note", static_cast<float>(pageB[36] & 0x7F));
+
+    const int f1Mode = static_cast<int>(pageA[51] & 0x03);
+    const int f1Model = (f1Mode == 3) ? 8 : ((f1Mode == 2) ? 7 : 6);
+    setTreeParamPlain(apvts, outTree, "filter1Model", static_cast<float>(f1Model));
+
+    const int f2ModeRaw = static_cast<int>(pageA[52] & 0x03);
+    const int f2Model = (f2ModeRaw == 0) ? 0 : (f2ModeRaw == 1) ? 2 : (f2ModeRaw == 2) ? 1 : 7;
+    setTreeParamPlain(apvts, outTree, "filter2Mode", static_cast<float>(f2Model));
+
+    const int fRouteRaw = static_cast<int>(pageA[53] & 0x03);
+    const int fRoute = (fRouteRaw <= 1) ? 0 : (fRouteRaw == 2) ? 1 : 2;
+    setTreeParamPlain(apvts, outTree, "filterRouting", static_cast<float>(fRoute));
+
+    const int satCurve = static_cast<int>(pageA[49] & 0x7F);
+    setTreeParamNormalized(apvts, outTree, "filter1Drive", satCurve > 0 ? std::clamp(satCurve * 0.14f, 0.15f, 0.90f) : 0.0f);
+    if (satCurve >= 5) {
+        setTreeParamPlain(apvts, outTree, "sat_lofi_mode", static_cast<float>(std::clamp(satCurve - 4, 1, 6)));
+        setTreeParamNormalized(apvts, outTree, "sat_lofi_amount", 0.35f);
+    }
+
+    // 4. Envelopes (Filter Env = A54..58 -> env2, Amp Env = A59..63 -> env1)
+    setTreeParamNormalized(apvts, outTree, "env2A", norm7(pageA[54]));
+    setTreeParamNormalized(apvts, outTree, "env2D", norm7(pageA[55]));
+    setTreeParamNormalized(apvts, outTree, "env2S", norm7(pageA[56]));
+    setTreeParamPlain(apvts, outTree, "flt_sustain_slope", bip7(pageA[57]));
+    setTreeParamNormalized(apvts, outTree, "env2R", norm7(pageA[58]));
+
+    setTreeParamNormalized(apvts, outTree, "env1A", norm7(pageA[59]));
+    setTreeParamNormalized(apvts, outTree, "env1D", norm7(pageA[60]));
+    setTreeParamNormalized(apvts, outTree, "env1S", norm7(pageA[61]));
+    setTreeParamPlain(apvts, outTree, "amp_sustain_slope", bip7(pageA[62]));
+    setTreeParamNormalized(apvts, outTree, "env1R", norm7(pageA[63]));
+
+    // 5. LFO 1-3
+    auto mapVirusLfoWave = [](uint8_t w) noexcept -> float {
+        switch (w & 0x07) {
+            case 0: return 0.0f;
+            case 1: return 1.0f;
+            case 2: return 2.0f;
+            case 3: return 4.0f;
+            case 4: return 5.0f;
+            case 5: return 6.0f;
+            default: return 0.0f;
+        }
+    };
+    setTreeParamNormalized(apvts, outTree, "lfo1Rate", norm7(pageA[67]));
+    setTreeParamPlain(apvts, outTree, "lfo1Wave",      mapVirusLfoWave(pageA[68]));
+    setTreeParamPlain(apvts, outTree, "lfo1_mode",     static_cast<float>(std::clamp(static_cast<int>(pageA[70] & 0x03), 0, 2)));
+    setTreeParamPlain(apvts, outTree, "lfo1_contour",  bip7(pageA[72]));
+    setTreeParamNormalized(apvts, outTree, "lfo1_keyfollow", norm7(pageA[73]));
+    setTreeParamPlain(apvts, outTree, "lfo1Sync",      (pageB[18] & 0x7F) > 0 ? 1.0f : 0.0f);
+
+    setTreeParamNormalized(apvts, outTree, "lfo2Rate", norm7(pageA[79]));
+    setTreeParamPlain(apvts, outTree, "lfo2Wave",      mapVirusLfoWave(pageA[80]));
+    setTreeParamPlain(apvts, outTree, "lfo2_mode",     static_cast<float>(std::clamp(static_cast<int>(pageA[82] & 0x03), 0, 2)));
+    setTreeParamPlain(apvts, outTree, "lfo2_contour",  bip7(pageA[84]));
+    setTreeParamNormalized(apvts, outTree, "lfo2_keyfollow", norm7(pageA[85]));
+    setTreeParamPlain(apvts, outTree, "lfo2Sync",      (pageB[19] & 0x7F) > 0 ? 1.0f : 0.0f);
+
+    setTreeParamNormalized(apvts, outTree, "lfo3Rate", norm7(pageB[2]));
+    setTreeParamPlain(apvts, outTree, "lfo3Wave",      mapVirusLfoWave(pageB[3]));
+    setTreeParamPlain(apvts, outTree, "lfo3Sync",      (pageB[21] & 0x7F) > 0 ? 1.0f : 0.0f);
+
+    // 6. FX Section
+    setTreeParamNormalized(apvts, outTree, "chorusMix",   norm7(pageA[105]));
+    setTreeParamNormalized(apvts, outTree, "chorusRate",  norm7(pageA[106]));
+    setTreeParamNormalized(apvts, outTree, "chorusDepth", norm7(pageA[107]));
+
+    setTreeParamNormalized(apvts, outTree, "phaserMix",      norm7(pageB[61]));
+    setTreeParamNormalized(apvts, outTree, "phaserRate",     norm7(pageB[62]));
+    setTreeParamNormalized(apvts, outTree, "phaserDepth",    norm7(pageB[63]));
+    setTreeParamPlain(apvts, outTree, "phaserFeedback",      bip7(pageB[65]) * 0.9f);
+
+    const int dlyRevMode = static_cast<int>(pageA[112] & 0x7F);
+    const float fxSend   = norm7(pageA[113]);
+    if (dlyRevMode == 1 || dlyRevMode >= 5) {
+        setTreeParamNormalized(apvts, outTree, "delayMix",      fxSend);
+        setTreeParamNormalized(apvts, outTree, "delayTime",     norm7(pageA[114]));
+        setTreeParamNormalized(apvts, outTree, "delayFeedback", norm7(pageA[115]) * 0.90f);
+        if (dlyRevMode >= 5)
+            setTreeParamPlain(apvts, outTree, "fx_delay_tape_mode", 1.0f);
+        setTreeParamNormalized(apvts, outTree, "reverbMix", 0.0f);
+    } else if (dlyRevMode >= 2 && dlyRevMode <= 4) {
+        setTreeParamNormalized(apvts, outTree, "reverbMix",   fxSend);
+        setTreeParamNormalized(apvts, outTree, "reverbDecay", norm7(pageA[115]));
+        setTreeParamNormalized(apvts, outTree, "reverbDamp",  norm7(pageA[118]));
+        setTreeParamNormalized(apvts, outTree, "delayMix",    0.0f);
+    } else {
+        setTreeParamNormalized(apvts, outTree, "delayMix",  0.0f);
+        setTreeParamNormalized(apvts, outTree, "reverbMix", 0.0f);
+    }
+
+    setTreeParamNormalized(apvts, outTree, "masterGain", std::clamp(norm7(pageA[91]) * 0.85f, 0.15f, 0.90f));
+
+    // Clear default Animate mod slots, then map Virus Assign 1-3
+    for (int s = 1; s <= 4; ++s) {
+        setTreeParamPlain(apvts, outTree, "mod" + juce::String(s) + "Src", 0.0f);
+        setTreeParamPlain(apvts, outTree, "mod" + juce::String(s) + "Dst", 0.0f);
+        setTreeParamPlain(apvts, outTree, "mod" + juce::String(s) + "Amt", 0.0f);
+    }
+
+    auto mapVirusModSrc = [](uint8_t s) noexcept -> int {
+        switch (s & 0x7F) {
+            case 1:  return 8;  // Mod Wheel
+            case 2:  return 9;  // Aftertouch
+            case 12: return 7;  // Velocity
+            case 13: return 10; // Keyfollow
+            case 14: return 4;  // LFO 1
+            case 15: return 5;  // LFO 2
+            case 16: return 6;  // LFO 3
+            case 17: return 2;  // Filter Env
+            case 18: return 1;  // Amp Env
+            default: return 0;
+        }
+    };
+    auto mapVirusModDst = [](uint8_t d) noexcept -> int {
+        switch (d & 0x7F) {
+            case 1:  return 1;
+            case 2:  return 2;
+            case 4:  return 3;
+            case 10: return 6;
+            case 11: return 8;
+            case 14: return 9;
+            case 15: return 10;
+            case 16: return 13;
+            case 17: return 14;
+            case 24: return 16;
+            case 26: return 17;
+            case 29: return 18;
+            case 30: return 19;
+            case 31: return 21;
+            default: return 0;
+        }
+    };
+
+    const int modSrcOffsets[3] = { 1, 4, 7 };
+    const int modDstOffsets[3] = { 2, 5, 8 };
+    const int modAmtOffsets[3] = { 3, 6, 9 };
+    for (int slot = 0; slot < 3; ++slot) {
+        const int src = mapVirusModSrc(pageB[modSrcOffsets[slot]]);
+        const int dst = mapVirusModDst(pageB[modDstOffsets[slot]]);
+        const float amt = bip7(pageB[modAmtOffsets[slot]]);
+        if (src > 0 && dst > 0 && std::abs(amt) > 0.01f) {
+            const juce::String prefix = "mod" + juce::String(slot + 1);
+            setTreeParamPlain(apvts, outTree, prefix + "Src", static_cast<float>(src));
+            setTreeParamPlain(apvts, outTree, prefix + "Dst", static_cast<float>(dst));
+            setTreeParamPlain(apvts, outTree, prefix + "Amt", amt);
+        }
+    }
+
+    migrateStateTree(outTree);
+
+    if (outMeta != nullptr) {
+        outMeta->name     = res.presetName;
+        outMeta->category = mapVirusCategory(pageB[123]);
+        outMeta->author   = isTI ? "Access Virus TI2" : "Access Virus";
+        outMeta->tags.addIfNotAlreadyThere(isTI ? "Virus TI2" : "Virus C");
+        outMeta->tags.addIfNotAlreadyThere("SysEx");
+    }
+
+    res.success = true;
+    res.extractedCount = 1;
+    res.message = juce::String("Decoded Access Virus ") + (isTI ? "TI/TI2" : "A/B/C")
+                + " Single Dump '" + res.presetName + "'";
+    return res;
+}
+
+bool PatchTranslator::decodeVirusTIMultiDump(
+    const uint8_t* payload,
+    size_t payloadLen,
+    const juce::String& fallbackName,
+    const juce::String& formatLabel,
+    ExtractedMultiPerformance& outMulti)
+{
+    // Access Virus Multi Dump:
+    // [0..2] = 00 20 33, [3] = 01, [4] = dev, [5] = 0x11 (Multi Dump),
+    // [6] = bank, [7] = slot, [8..263] = 256-byte Multi Parameter Block
+    if (payload == nullptr || payloadLen < 264)
+        return false;
+    if (payload[0] != 0x00 || payload[1] != 0x20 || payload[2] != 0x33 || payload[3] != 0x01 || payload[5] != 0x11)
+        return false;
+
+    const uint8_t* m = payload + 8;
+
+    juce::String multiName;
+    for (int i = 0; i < 10; ++i) {
+        const uint8_t ch = m[4 + i] & 0x7F;
+        if (ch >= 32 && ch <= 126)
+            multiName += static_cast<char>(ch);
+    }
+    multiName = multiName.trim();
+    outMulti.name = multiName.isNotEmpty() ? multiName : fallbackName;
+    outMulti.sourceFormat = formatLabel;
+
+    for (int p = 0; p < 16; ++p) {
+        auto& slot = outMulti.parts[static_cast<size_t>(p)];
+        slot.partIndex          = p;
+        slot.bankNumber         = static_cast<int>(m[32 + p] & 0x7F);
+        slot.programNumber      = static_cast<int>(m[48 + p] & 0x7F);
+        slot.midiChannel        = std::clamp(static_cast<int>(m[64 + p] & 0x0F) + 1, 1, 16);
+        slot.lowKey             = static_cast<int>(m[80 + p] & 0x7F);
+        slot.highKey            = static_cast<int>(m[96 + p] & 0x7F);
+        if (slot.highKey < slot.lowKey)
+            slot.highKey = 127;
+        slot.transposeSemitones = std::clamp(static_cast<int>(m[112 + p] & 0x7F) - 64, -48, 48);
+        slot.detuneCents        = std::clamp((static_cast<float>(m[128 + p] & 0x7F) - 64.0f) * (50.0f / 63.0f), -50.0f, 50.0f);
+        slot.volume             = static_cast<float>(m[144 + p] & 0x7F) / 127.0f;
+        slot.pan                = std::clamp((static_cast<float>(m[176 + p] & 0x7F) - 64.0f) / 63.0f, -1.0f, 1.0f);
+        slot.enabled            = (m[192 + p] & 0x01) != 0;
+        slot.partName           = "Part " + juce::String(p + 1)
+                                + " (B" + juce::String(slot.bankNumber)
+                                + ":P" + juce::String(slot.programNumber + 1) + ")";
+    }
+
+    return true;
+}
+
+PatchTranslator::TranslationResult PatchTranslator::extractMultiPerformancesFromFile(
+    const juce::File& file,
+    const juce::AudioProcessorValueTreeState& apvts,
+    std::vector<ExtractedMultiPerformance>& outMultis)
+{
+    outMultis.clear();
+    TranslationResult res;
+
+    if (!file.existsAsFile()) {
+        res.message = "File does not exist: " + file.getFullPathName();
+        return res;
+    }
+
+    const juce::String ext = file.getFileExtension().toLowerCase();
+    const juce::String baseName = file.getFileNameWithoutExtension();
+
+    // Native HyperION16 .h16m Multi Performance
+    if (ext == ".h16m") {
+        auto xml = juce::XmlDocument::parse(file);
+        if (xml == nullptr || !xml->hasTagName("HyperION16Multi")) {
+            res.message = "Invalid .h16m Multi Performance file: " + file.getFileName();
+            return res;
+        }
+        auto tree = juce::ValueTree::fromXml(*xml);
+        ExtractedMultiPerformance mp;
+        mp.name = tree.getProperty("name", baseName).toString();
+        mp.sourceFormat = "HyperION16 Multi (.h16m)";
+        for (int i = 0; i < tree.getNumChildren(); ++i) {
+            auto partTree = tree.getChild(i);
+            if (!partTree.hasType("HyperION16Part")) continue;
+            const int idx = std::clamp(static_cast<int>(partTree.getProperty("partIndex", i)), 0, 15);
+            auto& slot = mp.parts[static_cast<size_t>(idx)];
+            slot.partIndex = idx;
+            if (auto r = partTree.getChildWithName("Routing"); r.isValid()) {
+                slot.partName           = r.getProperty("name", "").toString();
+                slot.enabled            = static_cast<bool>(r.getProperty("enabled", false));
+                slot.midiChannel        = static_cast<int>(r.getProperty("midiChannel", idx + 1));
+                slot.lowKey             = static_cast<int>(r.getProperty("lowKey", 0));
+                slot.highKey            = static_cast<int>(r.getProperty("highKey", 127));
+                slot.transposeSemitones = static_cast<int>(r.getProperty("transpose", 0));
+                slot.detuneCents        = static_cast<float>(r.getProperty("detuneCents", 0.0f));
+                slot.volume             = static_cast<float>(r.getProperty("volume", 0.85f));
+                slot.pan                = static_cast<float>(r.getProperty("pan", 0.0f));
+            }
+            if (auto ps = partTree.getChildWithName(apvts.state.getType()); ps.isValid())
+                slot.patchState = ps.createCopy();
+        }
+        outMultis.push_back(std::move(mp));
+        res.success = true;
+        res.extractedCount = 1;
+        res.presetName = outMultis.front().name;
+        res.sourceFormat = "HyperION16 Multi (.h16m)";
+        res.message = "Loaded Multi Performance '" + res.presetName + "'";
+        return res;
+    }
+
+    // Collect SysEx frames from .syx or .mid
+    std::vector<std::vector<uint8_t>> frames;
+    if (ext == ".syx") {
+        juce::MemoryBlock mb;
+        if (!file.loadFileAsData(mb) || mb.getSize() == 0) {
+            res.message = "Could not read SysEx bytes from " + file.getFileName();
+            return res;
+        }
+        extractAllSysExFrames(static_cast<const uint8_t*>(mb.getData()), mb.getSize(), frames);
+    } else if (ext == ".mid" || ext == ".midi") {
+        juce::FileInputStream stream(file);
+        juce::MidiFile midiFile;
+        if (!stream.openedOk() || !midiFile.readFrom(stream)) {
+            res.message = "Invalid Standard MIDI File: " + file.getFileName();
+            return res;
+        }
+        for (int t = 0; t < midiFile.getNumTracks(); ++t) {
+            if (const auto* track = midiFile.getTrack(t)) {
+                for (int i = 0; i < track->getNumEvents(); ++i) {
+                    const auto& msg = track->getEventPointer(i)->message;
+                    if (msg.isSysEx() && msg.getSysExDataSize() >= 5) {
+                        std::vector<uint8_t> framed;
+                        framed.reserve(static_cast<size_t>(msg.getSysExDataSize()) + 2);
+                        framed.push_back(0xF0);
+                        const uint8_t* raw = msg.getSysExData();
+                        framed.insert(framed.end(), raw, raw + msg.getSysExDataSize());
+                        framed.push_back(0xF7);
+                        frames.push_back(std::move(framed));
+                    }
+                }
+            }
+        }
+    } else {
+        res.message = "Unsupported Multi file extension '" + ext + "'. Supported: .h16m, .syx, .mid";
+        return res;
+    }
+
+    const juce::String fmtLabel = (ext == ".syx") ? "Virus TI Multi (.syx)" : "Virus TI Multi (.mid)";
+
+    for (size_t i = 0; i < frames.size(); ++i) {
+        const auto& f = frames[i];
+        if (f.size() < 11) continue;
+        const uint8_t* payload = f.data() + 1;
+        const size_t payloadLen = f.size() - 2;
+
+        if (payload[0] == 0x00 && payload[1] == 0x20 && payload[2] == 0x33 && payload[3] == 0x01) {
+            const uint8_t cmd = payload[5];
+            if (cmd == 0x11) {
+                ExtractedMultiPerformance mp;
+                const juce::String fallback = baseName + " Multi " + juce::String(static_cast<int>(outMultis.size()) + 1);
+                if (decodeVirusTIMultiDump(payload, payloadLen, fallback, fmtLabel, mp))
+                    outMultis.push_back(std::move(mp));
+            } else if (cmd == 0x10 && !outMultis.empty()) {
+                // Attach Edit-Buffer Single Dumps (bank 0x00, slot 0..15) directly into the most recent Multi
+                const uint8_t bank = payload[6];
+                const uint8_t slot = payload[7];
+                if (bank == 0x00 && slot < 16) {
+                    juce::ValueTree partTree;
+                    PatchMetadata partMeta;
+                    auto tr = decodeVirusTISingleDumpToTree(payload, payloadLen,
+                                                            "Part " + juce::String(slot + 1),
+                                                            fmtLabel, apvts, partTree, &partMeta);
+                    if (tr.success && partTree.isValid()) {
+                        auto& targetSlot = outMultis.back().parts[static_cast<size_t>(slot)];
+                        targetSlot.patchState = std::move(partTree);
+                        if (partMeta.name.isNotEmpty())
+                            targetSlot.partName = partMeta.name;
+                    }
+                }
+            }
+        }
+    }
+
+    if (!outMultis.empty()) {
+        res.success = true;
+        res.extractedCount = static_cast<int>(outMultis.size());
+        res.presetName = outMultis.front().name;
+        res.sourceFormat = fmtLabel;
+        res.message = "Extracted " + juce::String(res.extractedCount)
+                    + " Multi Performance(s) from " + file.getFileName();
+    } else {
+        res.message = "No Access Virus Multi Dumps (cmd 0x11) found in " + file.getFileName();
+    }
+    return res;
 }
 
 } // namespace Redtails::Synth
