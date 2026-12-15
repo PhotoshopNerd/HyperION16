@@ -47,6 +47,48 @@ inline constexpr const char* satLoFiAmount       = "sat_lofi_amount";
 inline constexpr const char* delayTapeMode       = "fx_delay_tape_mode";   // Classic, Tape Clocked, Tape Free, Tape Doppler
 inline constexpr const char* delayFeedback200    = "fx_delay_fdbk_200";    // 0.0 .. 2.0 (200% self-oscillation)
 inline constexpr const char* knobQuantizeMode    = "knob_quantize_mode";   // Off, 1/4, 1/8, 1/16, 1/32
+// --- Virus TI2 Full Import Parity (Portamento, Sync, Pitch, 3-Band EQ, Character, Env4, Arp, Soft Knobs, FX) ---
+inline constexpr const char* portamentoTime      = "portamentoTime";
+inline constexpr const char* monoMode            = "monoMode";
+inline constexpr const char* oscSync             = "oscSync";
+inline constexpr const char* osc1Semi            = "osc1Semi";
+inline constexpr const char* osc1Fine            = "osc1Fine";
+inline constexpr const char* pitchBendUp         = "pitchBendUp";
+inline constexpr const char* pitchBendDown       = "pitchBendDown";
+
+inline constexpr const char* eqLowGain           = "eqLowGain";
+inline constexpr const char* eqLowFreq           = "eqLowFreq";
+inline constexpr const char* eqMidGain           = "eqMidGain";
+inline constexpr const char* eqMidFreq           = "eqMidFreq";
+inline constexpr const char* eqMidQ              = "eqMidQ";
+inline constexpr const char* eqHighGain          = "eqHighGain";
+inline constexpr const char* eqHighFreq          = "eqHighFreq";
+
+inline constexpr const char* analogBoost         = "analogBoost";
+inline constexpr const char* analogBoostTune     = "analogBoostTune";
+inline constexpr const char* characterMode       = "characterMode";
+
+inline constexpr const char* env4A               = "env4A";
+inline constexpr const char* env4D               = "env4D";
+inline constexpr const char* env4S               = "env4S";
+inline constexpr const char* env4R               = "env4R";
+
+inline constexpr const char* arpMode             = "arpMode";
+inline constexpr const char* arpRate             = "arpRate";
+inline constexpr const char* arpOctaves          = "arpOctaves";
+inline constexpr const char* arpSwing            = "arpSwing";
+inline constexpr const char* arpNoteLength       = "arpNoteLength";
+inline constexpr const char* arpHold             = "arpHold";
+
+inline constexpr const char* softKnob1Func       = "softKnob1Func";
+inline constexpr const char* softKnob2Func       = "softKnob2Func";
+inline constexpr const char* softKnob3Func       = "softKnob3Func";
+
+inline constexpr const char* distortionType      = "distortionType";
+inline constexpr const char* distortionIntensity = "distortionIntensity";
+inline constexpr const char* reverbType          = "reverbType";
+inline constexpr const char* delayClockDiv       = "delayClockDiv";
+
 
 /**
  * Helper: Call from createParameterLayout() in PluginProcessor.cpp to register
@@ -112,6 +154,62 @@ inline void addPhase4Parameters(juce::AudioProcessorValueTreeState::ParameterLay
     layout.add(std::make_unique<APF>(delayFeedback200, "Tape Feedback", NR(0.0f, 2.0f, 0.001f), 0.35f));
     layout.add(std::make_unique<APC>(knobQuantizeMode, "Knob Quantize",
         juce::StringArray{ "Off", "1/4", "1/8", "1/16", "1/32" }, 0));
+    // Virus TI2 Full Import Parity: Portamento, Key Mode, Sync, Pitch Bend, Osc1 Tuning
+    layout.add(std::make_unique<APF>(portamentoTime, "Portamento Time", NR(0.0f, 1.0f, 0.001f), 0.0f));
+    layout.add(std::make_unique<APC>(monoMode, "Key Mode",
+        juce::StringArray{ "Poly", "Mono 1", "Mono 2", "Mono 3", "Mono 4" }, 0));
+    layout.add(std::make_unique<APB>(oscSync, "Osc Sync", false));
+    layout.add(std::make_unique<APF>(osc1Semi, "Osc 1 Semitones", NR(-48.0f, 48.0f, 1.0f), 0.0f));
+    layout.add(std::make_unique<APF>(osc1Fine, "Osc 1 Fine", NR(-100.0f, 100.0f, 1.0f), 0.0f));
+    layout.add(std::make_unique<API>(pitchBendUp, "Pitch Bend Up", 0, 24, 2));
+    layout.add(std::make_unique<API>(pitchBendDown, "Pitch Bend Down", 0, 24, 2));
+
+    // Virus TI2 3-Band EQ
+    layout.add(std::make_unique<APF>(eqLowGain,  "EQ Low Gain",  NR(-16.0f, 16.0f, 0.1f), 0.0f));
+    layout.add(std::make_unique<APF>(eqLowFreq,  "EQ Low Freq",  NR(0.0f, 1.0f, 0.001f), 0.25f));
+    layout.add(std::make_unique<APF>(eqMidGain,  "EQ Mid Gain",  NR(-16.0f, 16.0f, 0.1f), 0.0f));
+    layout.add(std::make_unique<APF>(eqMidFreq,  "EQ Mid Freq",  NR(0.0f, 1.0f, 0.001f), 0.50f));
+    layout.add(std::make_unique<APF>(eqMidQ,     "EQ Mid Q",     NR(0.0f, 1.0f, 0.001f), 0.40f));
+    layout.add(std::make_unique<APF>(eqHighGain, "EQ High Gain", NR(-16.0f, 16.0f, 0.1f), 0.0f));
+    layout.add(std::make_unique<APF>(eqHighFreq, "EQ High Freq", NR(0.0f, 1.0f, 0.001f), 0.75f));
+
+    // Character & Analog Boost
+    layout.add(std::make_unique<APF>(analogBoost,     "Analog Boost",      NR(0.0f, 1.0f, 0.001f), 0.0f));
+    layout.add(std::make_unique<APF>(analogBoostTune, "Analog Boost Tune", NR(0.0f, 1.0f, 0.001f), 0.35f));
+    layout.add(std::make_unique<APC>(characterMode, "Character Mode",
+        juce::StringArray{ "Off", "Analog Boost", "Vintage", "Air" }, 0));
+
+    // Envelope 4 (Virus TI2)
+    auto tiEnvRange = NR(0.0005f, 20.0f, 0.0005f, 0.26f);
+    layout.add(std::make_unique<APF>(env4A, "Env 4 Attack",  tiEnvRange, 0.010f));
+    layout.add(std::make_unique<APF>(env4D, "Env 4 Decay",   tiEnvRange, 0.400f));
+    layout.add(std::make_unique<APF>(env4S, "Env 4 Sustain", NR(0.0f, 1.0f, 0.001f), 0.50f));
+    layout.add(std::make_unique<APF>(env4R, "Env 4 Release", tiEnvRange, 0.400f));
+
+    // Arpeggiator (Patch-level APVTS mirror)
+    layout.add(std::make_unique<APC>(arpMode, "Arp Mode",
+        juce::StringArray{ "Off", "Up", "Down", "Up & Down", "As Played", "Random", "Chord" }, 0));
+    layout.add(std::make_unique<APC>(arpRate, "Arp Rate",
+        juce::StringArray{ "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/8T", "1/16T" }, 4));
+    layout.add(std::make_unique<API>(arpOctaves, "Arp Octaves", 1, 4, 1));
+    layout.add(std::make_unique<APF>(arpSwing, "Arp Swing", NR(0.0f, 1.0f, 0.001f), 0.0f));
+    layout.add(std::make_unique<APF>(arpNoteLength, "Arp Note Length", NR(0.0f, 1.0f, 0.001f), 0.50f));
+    layout.add(std::make_unique<APB>(arpHold, "Arp Hold", false));
+
+    // Soft Knobs 1-3 Function Assignments
+    layout.add(std::make_unique<API>(softKnob1Func, "Soft Knob 1 Func", 0, 127, 0));
+    layout.add(std::make_unique<API>(softKnob2Func, "Soft Knob 2 Func", 0, 127, 0));
+    layout.add(std::make_unique<API>(softKnob3Func, "Soft Knob 3 Func", 0, 127, 0));
+
+    // FX Extras (Distortion, Reverb Type, Delay Clock)
+    layout.add(std::make_unique<APC>(distortionType, "Distortion Type",
+        juce::StringArray{ "Off", "Light", "Soft", "Middle", "Hard", "Digital", "Shaper", "Rectifier", "BitReducer", "RateReducer" }, 0));
+    layout.add(std::make_unique<APF>(distortionIntensity, "Distortion Intensity", NR(0.0f, 1.0f, 0.001f), 0.0f));
+    layout.add(std::make_unique<APC>(reverbType, "Reverb Type",
+        juce::StringArray{ "Ambience", "Small Room", "Large Room", "Hall" }, 2));
+    layout.add(std::make_unique<APC>(delayClockDiv, "Delay Clock",
+        juce::StringArray{ "Off", "1/16", "1/8", "1/4", "1/2", "3/16", "3/8", "1/8T", "1/4T" }, 0));
+
 }
 
 } // namespace Redtails::Synth::ParamIDs

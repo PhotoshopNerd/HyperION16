@@ -117,6 +117,21 @@ public:
         std::atomic<float>* delayFeedback200   = nullptr;
         std::atomic<float>* knobQuantizeMode   = nullptr;
 
+        // Virus TI2 Full Import Parity (DSP-wired)
+        std::atomic<float>* eqLowGain           = nullptr;
+        std::atomic<float>* eqLowFreq           = nullptr;
+        std::atomic<float>* eqMidGain           = nullptr;
+        std::atomic<float>* eqMidFreq           = nullptr;
+        std::atomic<float>* eqMidQ              = nullptr;
+        std::atomic<float>* eqHighGain          = nullptr;
+        std::atomic<float>* eqHighFreq          = nullptr;
+        std::atomic<float>* analogBoost         = nullptr;
+        std::atomic<float>* analogBoostTune     = nullptr;
+        std::atomic<float>* characterMode       = nullptr;
+        std::atomic<float>* distortionType      = nullptr;
+        std::atomic<float>* distortionIntensity = nullptr;
+        std::atomic<float>* delayClockDiv       = nullptr;
+
         // Phase 4 TI2 Parity Cached Pointers
         std::atomic<float>* osc3Mode           = nullptr;
         std::atomic<float>* oscBalance         = nullptr;
@@ -382,6 +397,15 @@ private:
     SingleSuite::FX::DelayEngine  delayEngine;
     FDN8Engine                    reverbEngine;
     Redtails::Synth::MasterDynamicsStage masterDynamics;
+
+    // Virus TI2 3-Band EQ + Analog Boost stereo IIR filters
+    juce::dsp::IIR::Filter<float> eqLowL, eqLowR;
+    juce::dsp::IIR::Filter<float> eqMidL, eqMidR;
+    juce::dsp::IIR::Filter<float> eqHighL, eqHighR;
+    juce::dsp::IIR::Filter<float> analogBoostL, analogBoostR;
+    double currentSampleRate = 44100.0;
+    float distHoldL = 0.0f, distHoldR = 0.0f;
+    int   distHoldCounter = 0;
 
     bool phaserWasActive = false;
     bool chorusWasActive = false;

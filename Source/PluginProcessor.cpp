@@ -1189,6 +1189,20 @@ void HyperION16AudioProcessor::cacheParameterPointers() {
     cachedParams.glueRatio      = get("glueRatio");
     cachedParams.glueMakeup     = get("glueMakeup");
     cachedParams.limiterCeiling = get("limiterCeiling");
+    // Virus TI2 Full Import Parity (DSP-wired)
+    cachedParams.eqLowGain           = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::eqLowGain);
+    cachedParams.eqLowFreq           = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::eqLowFreq);
+    cachedParams.eqMidGain           = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::eqMidGain);
+    cachedParams.eqMidFreq           = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::eqMidFreq);
+    cachedParams.eqMidQ              = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::eqMidQ);
+    cachedParams.eqHighGain          = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::eqHighGain);
+    cachedParams.eqHighFreq          = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::eqHighFreq);
+    cachedParams.analogBoost         = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::analogBoost);
+    cachedParams.analogBoostTune     = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::analogBoostTune);
+    cachedParams.characterMode       = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::characterMode);
+    cachedParams.distortionType      = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::distortionType);
+    cachedParams.distortionIntensity = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::distortionIntensity);
+    cachedParams.delayClockDiv       = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::delayClockDiv);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::createParameterLayout() {
@@ -1532,6 +1546,14 @@ void HyperION16AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBl
     reverbWasActive = (cachedParams.reverbMix->load(std::memory_order_relaxed) > 0.0001f);
 
     masterDynamics.prepare(sampleRate, samplesPerBlock);
+    currentSampleRate = (sampleRate > 1000.0) ? sampleRate : 44100.0;
+    juce::dsp::ProcessSpec eqSpec { currentSampleRate, static_cast<juce::uint32>(samplesPerBlock), 1 };
+    eqLowL.prepare(eqSpec);  eqLowR.prepare(eqSpec);
+    eqMidL.prepare(eqSpec);  eqMidR.prepare(eqSpec);
+    eqHighL.prepare(eqSpec); eqHighR.prepare(eqSpec);
+    analogBoostL.prepare(eqSpec); analogBoostR.prepare(eqSpec);
+    distHoldL = distHoldR = 0.0f;
+    distHoldCounter = 0;
 }
 
 void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) {
@@ -1739,7 +1761,16 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         const float coreFb   = cachedParams.delayFeedback->load(std::memory_order_relaxed);
         const float tapeFb   = cachedParams.delayFeedback200
             ? cachedParams.delayFeedback200->load(std::memory_order_relaxed) : coreFb;
-        delayParams.timeMs      = cachedParams.delayTime->load(std::memory_order_relaxed);
+        float dlyMs = cachedParams.delayTime->load(std::memory_order_relaxed);
+        const int dlyClk = cachedParams.delayClockDiv
+            ? static_cast<int>(cachedParams.delayClockDiv->load(std::memory_order_relaxed)) : 0;
+        if (dlyClk > 0) {
+            const double bpm = std::max(20.0, hostBpm.load(std::memory_order_relaxed));
+            const double beatMs = 60000.0 / bpm;
+            static constexpr double kDivMults[9] = { 1.0, 0.25, 0.5, 1.0, 2.0, 0.75, 1.5, 1.0 / 3.0, 2.0 / 3.0 };
+            dlyMs = static_cast<float>(std::clamp(beatMs * kDivMults[std::clamp(dlyClk, 0, 8)], 1.0, 2500.0));
+        }
+        delayParams.timeMs      = dlyMs;
         delayParams.feedback    = (tapeMode > 0) ? tapeFb : coreFb;
         delayParams.mix         = effDelayMix;
         delayParams.pingPong    = true;
@@ -1780,6 +1811,95 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
     } else if (reverbWasActive) {
         reverbEngine.reset();
         reverbWasActive = false;
+    }
+
+    // --- Virus TI2 Distortion Stage (10 curves: Light..RateReducer) ---
+    const int distType = cachedParams.distortionType
+        ? static_cast<int>(cachedParams.distortionType->load(std::memory_order_relaxed)) : 0;
+    const float distAmt = cachedParams.distortionIntensity
+        ? cachedParams.distortionIntensity->load(std::memory_order_relaxed) : 0.0f;
+    if (distType > 0 && distAmt > 0.001f) {
+        float* chL = mainBus.getWritePointer(0);
+        float* chR = mainBus.getWritePointer(1);
+        const float drive = 1.0f + distAmt * 14.0f;
+        const int srStep  = std::max(1, 1 + static_cast<int>(distAmt * 24.0f));
+        const float qSteps = std::max(2.0f, 32.0f - distAmt * 28.0f);
+
+        auto shapeDist = [&](float x) noexcept -> float {
+            switch (distType) {
+                case 1: return std::tanh(x * (1.0f + distAmt * 2.5f));                 // Light
+                case 2: return std::tanh(x * (1.0f + distAmt * 5.0f));                 // Soft
+                case 3: return std::atan(x * drive) * (2.0f / juce::MathConstants<float>::pi); // Middle
+                case 4: return std::clamp(x * drive, -0.85f, 0.85f);                   // Hard
+                case 5: return std::clamp(x * (drive * 1.5f), -1.0f, 1.0f);            // Digital
+                case 6: return std::sin(std::clamp(x * drive, -3.14159f, 3.14159f));   // Shaper
+                case 7: return std::abs(std::tanh(x * drive)) * 2.0f - 1.0f;           // Rectifier
+                case 8: return std::round(x * qSteps) / qSteps;                        // BitReducer
+                default: return x;
+            }
+        };
+
+        for (int i = 0; i < numSamples; ++i) {
+            if (distType == 9) { // RateReducer
+                if (++distHoldCounter >= srStep) {
+                    distHoldCounter = 0;
+                    distHoldL = chL[i];
+                    distHoldR = chR[i];
+                }
+                chL[i] = chL[i] + (distHoldL - chL[i]) * distAmt;
+                chR[i] = chR[i] + (distHoldR - chR[i]) * distAmt;
+            } else {
+                chL[i] = chL[i] + (shapeDist(chL[i]) - chL[i]) * distAmt;
+                chR[i] = chR[i] + (shapeDist(chR[i]) - chR[i]) * distAmt;
+            }
+        }
+    }
+
+    // --- Virus TI2 3-Band Parametric EQ (Low Shelf, Mid Peak, High Shelf) ---
+    const float eqLG = cachedParams.eqLowGain  ? cachedParams.eqLowGain->load(std::memory_order_relaxed)  : 0.0f;
+    const float eqMG = cachedParams.eqMidGain  ? cachedParams.eqMidGain->load(std::memory_order_relaxed)  : 0.0f;
+    const float eqHG = cachedParams.eqHighGain ? cachedParams.eqHighGain->load(std::memory_order_relaxed) : 0.0f;
+    if (std::abs(eqLG) > 0.05f || std::abs(eqMG) > 0.05f || std::abs(eqHG) > 0.05f) {
+        const float lf = 40.0f  + (cachedParams.eqLowFreq  ? cachedParams.eqLowFreq->load(std::memory_order_relaxed)  : 0.25f) * 360.0f;
+        const float mf = 200.0f + (cachedParams.eqMidFreq  ? cachedParams.eqMidFreq->load(std::memory_order_relaxed)  : 0.50f) * 5800.0f;
+        const float mq = 0.4f   + (cachedParams.eqMidQ     ? cachedParams.eqMidQ->load(std::memory_order_relaxed)     : 0.40f) * 4.0f;
+        const float hf = 2000.0f + (cachedParams.eqHighFreq ? cachedParams.eqHighFreq->load(std::memory_order_relaxed) : 0.75f) * 12000.0f;
+
+        auto cLow  = juce::dsp::IIR::Coefficients<float>::makeLowShelf (currentSampleRate, lf, 0.707f, juce::Decibels::decibelsToGain(eqLG));
+        auto cMid  = juce::dsp::IIR::Coefficients<float>::makePeakFilter(currentSampleRate, mf, mq,     juce::Decibels::decibelsToGain(eqMG));
+        auto cHigh = juce::dsp::IIR::Coefficients<float>::makeHighShelf(currentSampleRate, hf, 0.707f, juce::Decibels::decibelsToGain(eqHG));
+        eqLowL.coefficients  = cLow;  eqLowR.coefficients  = cLow;
+        eqMidL.coefficients  = cMid;  eqMidR.coefficients  = cMid;
+        eqHighL.coefficients = cHigh; eqHighR.coefficients = cHigh;
+
+        float* chL = mainBus.getWritePointer(0);
+        float* chR = mainBus.getWritePointer(1);
+        for (int i = 0; i < numSamples; ++i) {
+            float l = chL[i], r = chR[i];
+            if (std::abs(eqLG) > 0.05f) { l = eqLowL.processSample(l);  r = eqLowR.processSample(r);  }
+            if (std::abs(eqMG) > 0.05f) { l = eqMidL.processSample(l);  r = eqMidR.processSample(r);  }
+            if (std::abs(eqHG) > 0.05f) { l = eqHighL.processSample(l); r = eqHighR.processSample(r); }
+            chL[i] = l;
+            chR[i] = r;
+        }
+    }
+
+    // --- Virus TI2 Character / Analog Boost ---
+    const float aBoost = cachedParams.analogBoost ? cachedParams.analogBoost->load(std::memory_order_relaxed) : 0.0f;
+    if (aBoost > 0.005f) {
+        const float tune = cachedParams.analogBoostTune ? cachedParams.analogBoostTune->load(std::memory_order_relaxed) : 0.35f;
+        const float boostFreq = 55.0f + tune * 240.0f;
+        auto cBoost = juce::dsp::IIR::Coefficients<float>::makeLowShelf(
+            currentSampleRate, boostFreq, 0.85f, juce::Decibels::decibelsToGain(aBoost * 9.0f));
+        analogBoostL.coefficients = cBoost;
+        analogBoostR.coefficients = cBoost;
+
+        float* chL = mainBus.getWritePointer(0);
+        float* chR = mainBus.getWritePointer(1);
+        for (int i = 0; i < numSamples; ++i) {
+            chL[i] = std::tanh(analogBoostL.processSample(chL[i]) * (1.0f + aBoost * 0.35f));
+            chR[i] = std::tanh(analogBoostR.processSample(chR[i]) * (1.0f + aBoost * 0.35f));
+        }
     }
 
     const float effMasterGain = std::clamp(

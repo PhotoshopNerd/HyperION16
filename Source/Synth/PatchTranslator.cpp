@@ -1505,60 +1505,181 @@ PatchTranslator::TranslationResult PatchTranslator::decodeVirusTISingleDumpToTre
 
     setTreeParamNormalized(apvts, outTree, "masterGain", std::clamp(norm7(pageA[91]) * 0.85f, 0.15f, 0.90f));
 
-    // Clear default Animate mod slots, then map Virus Assign 1-3
-    for (int s = 1; s <= 4; ++s) {
+    // Clear all 32 mod matrix slots so default Animate slots never bleed into Virus patches
+    for (int s = 1; s <= 32; ++s) {
         setTreeParamPlain(apvts, outTree, "mod" + juce::String(s) + "Src", 0.0f);
         setTreeParamPlain(apvts, outTree, "mod" + juce::String(s) + "Dst", 0.0f);
         setTreeParamPlain(apvts, outTree, "mod" + juce::String(s) + "Amt", 0.0f);
     }
 
+    int nextModSlot = 1;
+    auto pushModRouting = [&](int src, int dst, float amt) {
+        if (nextModSlot > 32 || src <= 0 || dst <= 0 || std::abs(amt) <= 0.01f)
+            return;
+        const juce::String prefix = "mod" + juce::String(nextModSlot++);
+        setTreeParamPlain(apvts, outTree, prefix + "Src", static_cast<float>(src));
+        setTreeParamPlain(apvts, outTree, prefix + "Dst", static_cast<float>(dst));
+        setTreeParamPlain(apvts, outTree, prefix + "Amt", std::clamp(amt, -1.0f, 1.0f));
+    };
+
     auto mapVirusModSrc = [](uint8_t s) noexcept -> int {
         switch (s & 0x7F) {
-            case 1:  return 8;  // Mod Wheel
-            case 2:  return 9;  // Aftertouch
-            case 12: return 7;  // Velocity
+            case 1:  return 8;  // Mod Wheel (CC1)
+            case 2:  return 9;  // Channel Pressure / Aftertouch
+            case 3:  return 8;  // Breath -> Mod Wheel
+            case 4:  return 8;  // Foot -> Mod Wheel
+            case 12: return 7;  // Velocity On
             case 13: return 10; // Keyfollow
             case 14: return 4;  // LFO 1
             case 15: return 5;  // LFO 2
             case 16: return 6;  // LFO 3
-            case 17: return 2;  // Filter Env
-            case 18: return 1;  // Amp Env
+            case 17: return 2;  // Filter Env (Env 2)
+            case 18: return 1;  // Amp Env (Env 1)
+            case 19: return 3;  // Env 3 (TI)
+            case 20: return 3;  // Env 4 (TI) -> Env 3
             default: return 0;
         }
     };
     auto mapVirusModDst = [](uint8_t d) noexcept -> int {
         switch (d & 0x7F) {
-            case 1:  return 1;
-            case 2:  return 2;
-            case 4:  return 3;
-            case 10: return 6;
-            case 11: return 8;
-            case 14: return 9;
-            case 15: return 10;
-            case 16: return 13;
-            case 17: return 14;
-            case 24: return 16;
-            case 26: return 17;
-            case 29: return 18;
-            case 30: return 19;
-            case 31: return 21;
+            case 1:  return 1;  // Osc 1 Pitch
+            case 2:  return 2;  // Osc 1 Wave / Shape
+            case 3:  return 2;  // Osc 1 PW -> Wave Pos
+            case 4:  return 3;  // Osc 2 Pitch
+            case 5:  return 2;  // Osc 2 Wave / Shape
+            case 7:  return 4;  // Osc 3 Pitch
+            case 10: return 6;  // Osc Balance / Osc 2 Mix
+            case 11: return 8;  // Sub Osc Vol
+            case 12: return 7;  // Osc 3 Vol
+            case 14: return 9;  // Filter 1 Cutoff
+            case 15: return 10; // Filter 1 Res
+            case 16: return 13; // Filter 2 Cutoff
+            case 17: return 14; // Filter 2 Res
+            case 18: return 11; // Filter 1 Drive / Saturation
+            case 20: return 15; // Panorama / Voice Spread
+            case 21: return 22; // Patch Volume / Master Gain
+            case 24: return 16; // LFO 1 Rate
+            case 26: return 17; // LFO 2 Rate
+            case 29: return 18; // Chorus Mix
+            case 30: return 19; // Delay Mix
+            case 31: return 21; // Reverb Mix
+            case 32: return 20; // Phaser Mix
+            case 36: return 5;  // Unison Detune
             default: return 0;
         }
     };
 
-    const int modSrcOffsets[3] = { 1, 4, 7 };
-    const int modDstOffsets[3] = { 2, 5, 8 };
-    const int modAmtOffsets[3] = { 3, 6, 9 };
-    for (int slot = 0; slot < 3; ++slot) {
-        const int src = mapVirusModSrc(pageB[modSrcOffsets[slot]]);
-        const int dst = mapVirusModDst(pageB[modDstOffsets[slot]]);
-        const float amt = bip7(pageB[modAmtOffsets[slot]]);
-        if (src > 0 && dst > 0 && std::abs(amt) > 0.01f) {
-            const juce::String prefix = "mod" + juce::String(slot + 1);
-            setTreeParamPlain(apvts, outTree, prefix + "Src", static_cast<float>(src));
-            setTreeParamPlain(apvts, outTree, prefix + "Dst", static_cast<float>(dst));
-            setTreeParamPlain(apvts, outTree, prefix + "Amt", amt);
-        }
+    // -------------------------------------------------------------------------
+    // 6a. Full Virus Mod Matrix: Assign 1 (1 dst), Assign 2 (2 dsts),
+    //     Assign 3 (3 dsts), Assign 4-6 (1 dst each) = 9 Matrix Routings
+    // -------------------------------------------------------------------------
+    // Assign 1: Src=B[1], Dst1=B[2], Amt1=B[3] (Page B canonical offsets)
+    pushModRouting(mapVirusModSrc(pageB[1]), mapVirusModDst(pageB[2]), bip7(pageB[3]));
+
+    // Assign 2: Src=B[4], Dst1=B[5], Amt1=B[6], Dst2=B[7], Amt2=B[8]
+    const int src2 = mapVirusModSrc(pageB[4]);
+    pushModRouting(src2, mapVirusModDst(pageB[5]), bip7(pageB[6]));
+    pushModRouting(src2, mapVirusModDst(pageB[7]), bip7(pageB[8]));
+
+    // Assign 3: Src=B[9], Dst1=B[10], Amt1=B[11], Dst2=B[12], Amt2=B[13], Dst3=B[14], Amt3=B[15]
+    const int src3 = mapVirusModSrc(pageB[9]);
+    pushModRouting(src3, mapVirusModDst(pageB[10]), bip7(pageB[11]));
+    pushModRouting(src3, mapVirusModDst(pageB[12]), bip7(pageB[13]));
+    pushModRouting(src3, mapVirusModDst(pageB[14]), bip7(pageB[15]));
+
+    // Assign 4, 5, 6 (Virus C / TI / TI2): Page B bytes 101..109
+    pushModRouting(mapVirusModSrc(pageB[101]), mapVirusModDst(pageB[102]), bip7(pageB[103]));
+    pushModRouting(mapVirusModSrc(pageB[104]), mapVirusModDst(pageB[105]), bip7(pageB[106]));
+    pushModRouting(mapVirusModSrc(pageB[107]), mapVirusModDst(pageB[108]), bip7(pageB[109]));
+
+    // -------------------------------------------------------------------------
+    // 6b. Hardwired LFO 1 & LFO 2 Destinations (Page A: 74..78, 86..90) + LFO 3
+    // -------------------------------------------------------------------------
+    // LFO 1 (src = 4): Osc1 Pitch, Osc2 Pitch, PW/WavePos, Reso 1+2, Filter Drive
+    pushModRouting(4,  1, bip7(pageA[74]));
+    pushModRouting(4,  3, bip7(pageA[75]));
+    pushModRouting(4,  2, bip7(pageA[76]));
+    pushModRouting(4, 10, bip7(pageA[77]));
+    pushModRouting(4, 11, bip7(pageA[78]));
+
+    // LFO 2 (src = 5): Osc Shape/WavePos, Filter 1 Cutoff, Filter 2 Cutoff, Pan/Spread
+    pushModRouting(5,  2, bip7(pageA[86]));
+    pushModRouting(5,  9, bip7(pageA[88]));
+    pushModRouting(5, 13, bip7(pageA[89]));
+    pushModRouting(5, 15, bip7(pageA[90]));
+
+    // LFO 3 (src = 6): Assignable Destination (B[6]) & Amount (B[7])
+    pushModRouting(6, mapVirusModDst(pageB[6]), bip7(pageB[7]));
+
+    // -------------------------------------------------------------------------
+    // 7. Full Virus TI2 Parity: Portamento, Key Mode, Sync, Pitch, LFO Clocks,
+    //    3-Band EQ, Character/Analog Boost, Env 3 & 4, Arp, Soft Knobs, FX
+    // -------------------------------------------------------------------------
+    // Portamento (A5), Key/Mono Mode (A94), Osc Sync (A29), Pitch Bend Up/Down (A97/98), Osc1 Semi/Fine (A20/21)
+    setTreeParamNormalized(apvts, outTree, "portamentoTime", norm7(pageA[5]));
+    setTreeParamPlain(apvts, outTree, "monoMode", static_cast<float>(std::clamp(static_cast<int>(pageA[94] & 0x07), 0, 4)));
+    setTreeParamPlain(apvts, outTree, "oscSync", (pageA[29] & 0x01) ? 1.0f : 0.0f);
+    setTreeParamPlain(apvts, outTree, "osc1Semi", static_cast<float>(std::clamp(signed7(pageA[20]), -48, 48)));
+    setTreeParamPlain(apvts, outTree, "osc1Fine", std::clamp(bip7(pageA[21]) * 100.0f, -100.0f, 100.0f));
+    setTreeParamPlain(apvts, outTree, "pitchBendUp",   static_cast<float>(std::clamp(static_cast<int>(pageA[97] & 0x1F), 0, 24)));
+    setTreeParamPlain(apvts, outTree, "pitchBendDown", static_cast<float>(std::clamp(static_cast<int>(pageA[98] & 0x1F), 0, 24)));
+
+    // LFO 1-3 Clock Divisions (B18, B19, B21) & Retrig (A71, A83)
+    auto mapVirusClockDiv = [](uint8_t c) noexcept -> float {
+        const int v = static_cast<int>(c & 0x7F);
+        if (v <= 0) return 7.0f; // 1/4 default
+        return static_cast<float>(std::clamp(v - 1, 0, 13));
+    };
+    setTreeParamPlain(apvts, outTree, "lfo1Div", mapVirusClockDiv(pageB[18]));
+    setTreeParamPlain(apvts, outTree, "lfo2Div", mapVirusClockDiv(pageB[19]));
+    setTreeParamPlain(apvts, outTree, "lfo3Div", mapVirusClockDiv(pageB[21]));
+    setTreeParamPlain(apvts, outTree, "lfo1Retrig", (pageA[71] & 0x7F) > 0 ? 1.0f : 0.0f);
+    setTreeParamPlain(apvts, outTree, "lfo2Retrig", (pageA[83] & 0x7F) > 0 ? 1.0f : 0.0f);
+
+    // 3-Band EQ (Page B: 84=LowGain, 85=LowFreq, 86=MidGain, 87=MidFreq, 88=MidQ, 89=HighGain, 90=HighFreq)
+    setTreeParamPlain(apvts, outTree, "eqLowGain",  bip7(pageB[84]) * 16.0f);
+    setTreeParamNormalized(apvts, outTree, "eqLowFreq",  norm7(pageB[85]));
+    setTreeParamPlain(apvts, outTree, "eqMidGain",  bip7(pageB[86]) * 16.0f);
+    setTreeParamNormalized(apvts, outTree, "eqMidFreq",  norm7(pageB[87]));
+    setTreeParamNormalized(apvts, outTree, "eqMidQ",     norm7(pageB[88]));
+    setTreeParamPlain(apvts, outTree, "eqHighGain", bip7(pageB[89]) * 16.0f);
+    setTreeParamNormalized(apvts, outTree, "eqHighFreq", norm7(pageB[90]));
+
+    // Character / Analog Boost (Page B: 54=Intensity, 55=Tune)
+    setTreeParamNormalized(apvts, outTree, "analogBoost",     norm7(pageB[54]));
+    setTreeParamNormalized(apvts, outTree, "analogBoostTune", norm7(pageB[55]));
+    setTreeParamPlain(apvts, outTree, "characterMode", (pageB[54] & 0x7F) > 0 ? 1.0f : 0.0f);
+
+    // Arpeggiator (Page B: 16=Mode, 17=Pattern, 20=Clock, 22=Octaves, 23=NoteLength, 24=Swing, 25=Hold)
+    setTreeParamPlain(apvts, outTree, "arpMode",       static_cast<float>(std::clamp(static_cast<int>(pageB[16] & 0x07), 0, 6)));
+    setTreeParamPlain(apvts, outTree, "arpRate",       static_cast<float>(std::clamp(static_cast<int>(pageB[20] & 0x07), 0, 7)));
+    setTreeParamPlain(apvts, outTree, "arpOctaves",    static_cast<float>(std::clamp(1 + static_cast<int>(pageB[22] & 0x03), 1, 4)));
+    setTreeParamNormalized(apvts, outTree, "arpNoteLength", norm7(pageB[23]));
+    setTreeParamNormalized(apvts, outTree, "arpSwing",      norm7(pageB[24]));
+    setTreeParamPlain(apvts, outTree, "arpHold",       (pageB[25] & 0x01) ? 1.0f : 0.0f);
+
+    // Soft Knobs 1-3 Assignments (Page B: 30, 31, 32)
+    setTreeParamPlain(apvts, outTree, "softKnob1Func", static_cast<float>(pageB[30] & 0x7F));
+    setTreeParamPlain(apvts, outTree, "softKnob2Func", static_cast<float>(pageB[31] & 0x7F));
+    setTreeParamPlain(apvts, outTree, "softKnob3Func", static_cast<float>(pageB[32] & 0x7F));
+
+    // FX Extras: Distortion Type/Intensity (A49/B56), Reverb Type (A116), Delay Clock (B20)
+    setTreeParamPlain(apvts, outTree, "distortionType", static_cast<float>(std::clamp(satCurve, 0, 9)));
+    setTreeParamNormalized(apvts, outTree, "distortionIntensity", norm7(pageB[56]));
+    setTreeParamPlain(apvts, outTree, "reverbType", static_cast<float>(std::clamp(static_cast<int>(pageA[116] & 0x03), 0, 3)));
+    setTreeParamPlain(apvts, outTree, "delayClockDiv", static_cast<float>(std::clamp(static_cast<int>(pageB[116] & 0x0F), 0, 8)));
+
+    // Virus TI2 Page C Extended Envelopes (Env 3 & Env 4)
+    if (isTI && pageC != nullptr) {
+        setTreeParamNormalized(apvts, outTree, "env3A", norm7(pageC[74]));
+        setTreeParamNormalized(apvts, outTree, "env3D", norm7(pageC[75]));
+        setTreeParamNormalized(apvts, outTree, "env3S", norm7(pageC[76]));
+        setTreeParamNormalized(apvts, outTree, "env3R", norm7(pageC[78]));
+
+        setTreeParamNormalized(apvts, outTree, "env4A", norm7(pageC[80]));
+        setTreeParamNormalized(apvts, outTree, "env4D", norm7(pageC[81]));
+        setTreeParamNormalized(apvts, outTree, "env4S", norm7(pageC[82]));
+        setTreeParamNormalized(apvts, outTree, "env4R", norm7(pageC[84]));
     }
 
     migrateStateTree(outTree);
