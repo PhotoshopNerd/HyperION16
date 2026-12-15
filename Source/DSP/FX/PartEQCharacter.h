@@ -54,6 +54,12 @@ public:
 
         const float charAmt = std::clamp(params.characterAmount01, 0.0f, 1.0f);
         const bool doChar = (params.characterMode != CharacterMode::Off && charAmt > 0.0001f);
+        const float srScale = static_cast<float>(44100.0 / std::max(8000.0, sampleRate));
+        const float analogAlpha = 1.0f - std::pow(1.0f - 0.015f, srScale);
+        const float warmAlpha   = 1.0f - std::pow(1.0f - (0.65f - charAmt * 0.35f), srScale);
+        const float crispAlpha  = 1.0f - std::pow(1.0f - 0.35f, srScale);
+        const float warmDcBias  = (params.characterMode == CharacterMode::VintageWarm && doChar)
+            ? std::tanh(0.08f * charAmt) : 0.0f;
 
         for (int ch = 0; ch < numChannels; ++ch) {
             const auto c = static_cast<size_t>(ch);
@@ -72,7 +78,8 @@ public:
 
                 // Character / Analog Boost stage
                 if (doChar) {
-                    x = processCharacterSample(x, ch, params.characterMode, charAmt);
+                    x = processCharacterSample(x, ch, params.characterMode, charAmt,
+                                               analogAlpha, warmAlpha, crispAlpha, warmDcBias);
                 }
 
                 data[i] = x;
@@ -164,28 +171,26 @@ private:
         lastParams = p;
     }
 
-    inline float processCharacterSample(float x, int ch, CharacterMode mode, float amt) noexcept {
+    inline float processCharacterSample(float x, int ch, CharacterMode mode, float amt,
+                                        float analogAlpha, float warmAlpha, float crispAlpha, float warmDcBias) noexcept {
         const auto c = static_cast<size_t>(ch);
         switch (mode) {
             case CharacterMode::AnalogBoost: {
                 // Isolate ~110 Hz sub band, saturate softly for punchy analog low-end weight
-                const float alpha = 0.015f;
-                subLpState[c] += alpha * (x - subLpState[c]);
+                subLpState[c] += analogAlpha * (x - subLpState[c]);
                 const float boostedSub = std::tanh(subLpState[c] * (1.0f + amt * 3.2f));
                 return std::tanh(x + boostedSub * (amt * 0.65f));
             }
             case CharacterMode::VintageWarm: {
                 // Asymmetric console saturation + gentle HF tape roll-off
                 const float drive = 1.0f + amt * 2.5f;
-                const float sat = std::tanh(x * drive + 0.08f * amt) - std::tanh(0.08f * amt);
-                const float lpAlpha = 0.65f - amt * 0.35f;
-                warmLpState[c] += lpAlpha * (sat - warmLpState[c]);
+                const float sat = std::tanh(x * drive + 0.08f * amt) - warmDcBias;
+                warmLpState[c] += warmAlpha * (sat - warmLpState[c]);
                 return x * (1.0f - amt) + warmLpState[c] * amt;
             }
             case CharacterMode::ModernCrisp: {
                 // High-frequency harmonic air exciter (> 4 kHz)
-                const float hpAlpha = 0.35f;
-                airHpState[c] += hpAlpha * (x - airHpState[c]);
+                airHpState[c] += crispAlpha * (x - airHpState[c]);
                 const float highs = x - airHpState[c];
                 const float excited = std::tanh(highs * (1.0f + amt * 4.0f));
                 return x + excited * (amt * 0.45f);

@@ -96,6 +96,33 @@ public:
         }
     };
 
+    struct CompactSlotList {
+        std::array<ModSlot, kNumSlots> activeSlots{};
+        int count = 0;
+
+        void buildFrom(const std::array<ModSlot, kNumSlots>& slots) noexcept {
+            count = 0;
+            for (int i = 0; i < kNumSlots; ++i) {
+                const auto& slot = slots[static_cast<size_t>(i)];
+                if (slot.source == ModSource::None || slot.dest == ModDest::None || std::abs(slot.amount) < 1.0e-5f)
+                    continue;
+                activeSlots[static_cast<size_t>(count++)] = slot;
+            }
+        }
+    };
+
+    static inline void evaluateCompact(const CompactSlotList& compact,
+                                       const SourceValues& sources,
+                                       DestOffsets& outDests) noexcept
+    {
+        outDests.clear();
+        for (int i = 0; i < compact.count; ++i) {
+            const auto& slot = compact.activeSlots[static_cast<size_t>(i)];
+            const float srcVal = sources.get(slot.source);
+            outDests.offsets[static_cast<size_t>(slot.dest)] += srcVal * slot.amount;
+        }
+    }
+
     static inline void evaluate(const std::array<ModSlot, kNumSlots>& slots,
                                 const SourceValues& sources,
                                 DestOffsets& outDests) noexcept

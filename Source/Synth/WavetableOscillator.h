@@ -4,6 +4,8 @@
 #include <array>
 #include <cmath>
 #include <algorithm>
+#include <cstdint>
+#include <cstring>
 
 namespace Redtails::Synth {
 
@@ -44,6 +46,7 @@ public:
 
     void setFrequency(double hz) noexcept {
         baseFreqHz = std::clamp(hz, 1.0, sampleRate * 0.48);
+        hpf.setCutoff(baseFreqHz, sampleRate);
     }
 
     void setMorphPosition(float normalizedPos) noexcept {
@@ -189,7 +192,7 @@ public:
         outR = sumR * unisonOutScale * punchGain;
 
         // Adam Szabo Section 3.3: Pitch-tracked high-pass filter at fundamental f0
-        hpf.setCutoff(effFreqHz, sampleRate);
+        // (cutoff updated at control rate in setFrequency() to avoid per-sample std::tan)
         hpf.processStereo(outL, outR);
 
         // HyperSaw dedicated sub-oscillator (1 octave down, blended post-HPF)
@@ -236,6 +239,17 @@ private:
         unisonOutScale = (unisonVoices > 1) ? (1.15f / rms) : 1.0f;
     }
 
+    static inline float fastLog2(float x) noexcept {
+        uint32_t bits = 0;
+        std::memcpy(&bits, &x, sizeof(bits));
+        const float expVal = static_cast<float>(static_cast<int32_t>((bits >> 23) & 0xFFu) - 127);
+        const uint32_t mantBits = (bits & 0x007FFFFFu) | 0x3F800000u;
+        float m = 1.0f;
+        std::memcpy(&m, &mantBits, sizeof(m));
+        // Minimax quadratic approximation of log2(m) on [1, 2): max error < 0.009
+        return expVal + (-0.34484843f * m + 2.02466578f) * m - 1.67487759f;
+    }
+
     static inline float readBandLimitedSample(const WavetableFrame& fA,
                                               const WavetableFrame& fB,
                                               float frameFrac,
@@ -243,8 +257,8 @@ private:
                                               double phaseInc,
                                               double phase) noexcept
     {
-        const double scaledInc = std::max(1.0, phaseInc * static_cast<double>(kTableSize));
-        const float exactMip = std::clamp(static_cast<float>(std::log2(scaledInc)),
+        const float scaledInc = static_cast<float>(std::max(1.0, phaseInc * static_cast<double>(kTableSize)));
+        const float exactMip = std::clamp(fastLog2(scaledInc),
                                           0.0f,
                                           static_cast<float>(kNumMipLevels - 1));
         const int mip0 = static_cast<int>(exactMip);

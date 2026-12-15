@@ -20,6 +20,7 @@ class AtomizerEngine {
 public:
     void prepare(double newSampleRate) {
         sampleRate = std::max(1.0, newSampleRate);
+        brakeDecayCoef = std::pow(0.99988, 48000.0 / sampleRate);
         // 4 seconds circular capture buffer
         int req = static_cast<int>(sampleRate * 4.0) + 64;
         int sz = 1;
@@ -54,17 +55,6 @@ public:
         const double bpm = (hostBpm > 20.0) ? hostBpm : 120.0;
         const double samplesPerBeat = (60.0 / bpm) * sampleRate;
 
-        // Parse MIDI triggers for slice capture / release
-        for (const auto meta : midiMessages) {
-            const auto msg = meta.getMessage();
-            if (msg.isNoteOn()) {
-                triggerSlice(msg.getNoteNumber(), p, samplesPerBeat);
-            } else if (msg.isNoteOff() && msg.getNoteNumber() == activeNote) {
-                sliceActive = false;
-                activeNote = -1;
-            }
-        }
-
         const int numSamples = audioBuffer.getNumSamples();
         const bool isStereo = (audioBuffer.getNumChannels() >= 2);
         float* left = audioBuffer.getWritePointer(0);
@@ -72,7 +62,21 @@ public:
         const float wet = std::clamp(p.mix01, 0.0f, 1.0f);
         const float dry = 1.0f - wet;
 
+        auto midiIt = midiMessages.cbegin();
+        const auto midiEnd = midiMessages.cend();
+
         for (int i = 0; i < numSamples; ++i) {
+            while (midiIt != midiEnd && (*midiIt).samplePosition <= i) {
+                const auto msg = (*midiIt).getMessage();
+                if (msg.isNoteOn()) {
+                    triggerSlice(msg.getNoteNumber(), p, samplesPerBeat);
+                } else if (msg.isNoteOff() && msg.getNoteNumber() == activeNote) {
+                    sliceActive = false;
+                    activeNote = -1;
+                }
+                ++midiIt;
+            }
+
             const float inL = left[i];
             const float inR = isStereo ? right[i] : inL;
 
@@ -111,7 +115,7 @@ public:
                 // Advance playback cursor
                 readCursor += playbackRate;
                 if (isTapeBrake) {
-                    playbackRate = std::max(0.02, playbackRate * 0.99988);
+                    playbackRate = std::max(0.02, playbackRate * brakeDecayCoef);
                 }
                 if (readCursor >= sliceLengthSamples) {
                     readCursor -= sliceLengthSamples;
@@ -159,6 +163,7 @@ private:
     double sliceLengthSamples = 1.0;
     double readCursor = 0.0;
     double playbackRate = 1.0;
+    double brakeDecayCoef = 0.99988;
     std::array<std::vector<float>, 2> ringBuf {};
 };
 

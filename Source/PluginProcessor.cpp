@@ -218,6 +218,8 @@ public:
                 static_cast<int>(params.modSlots[us].dst.load(std::memory_order_relaxed)));
             slots[us].amount = params.modSlots[us].amt.load(std::memory_order_relaxed);
         }
+        Redtails::Synth::ModMatrixEngine::CompactSlotList compactSlots;
+        compactSlots.buildFrom(slots);
 
         auto table1 = bank.getWavetable(bankId, waveIdx);
         auto table2 = bank.getWavetable(bankId, wave2Idx);
@@ -261,9 +263,9 @@ public:
             static_cast<Redtails::Synth::LFOSyncDivision>(static_cast<int>(params.lfo3Div.load(std::memory_order_relaxed))),
             hostBpm, 0.0f, 0.0f);
 
-        const float lfo1Val = lfo1.advanceBlock(numSamples);
-        const float lfo2Val = lfo2.advanceBlock(numSamples);
-        const float lfo3Val = lfo3.advanceBlock(numSamples);
+        float lfo1Val = 0.0f;
+        float lfo2Val = 0.0f;
+        float lfo3Val = 0.0f;
 
         const double baseNote = static_cast<double>(baseMidiNote) + pitchWheelSemis + offsets.pitchSemis;
         const float keyTrackRatio = static_cast<float>(std::pow(2.0, (baseNote - fltKeyBase) * static_cast<double>(keyTrackAmt) / 12.0));
@@ -311,6 +313,11 @@ public:
             lastE3 = e3;
 
             if (controlCounter == 0) {
+                const int ctrlStepSamples = std::min(8, numSamples + 1);
+                lfo1Val = lfo1.advanceBlock(ctrlStepSamples);
+                lfo2Val = lfo2.advanceBlock(ctrlStepSamples);
+                lfo3Val = lfo3.advanceBlock(ctrlStepSamples);
+
                 modSources.set(Redtails::Synth::ModSource::Env1Amp,    e1);
                 modSources.set(Redtails::Synth::ModSource::Env2Filter, e2);
                 modSources.set(Redtails::Synth::ModSource::Env3Mod,    e3);
@@ -324,7 +331,7 @@ public:
                 modSources.set(Redtails::Synth::ModSource::Animate1,   animate1);
                 modSources.set(Redtails::Synth::ModSource::Animate2,   animate2);
 
-                Redtails::Synth::ModMatrixEngine::evaluate(slots, modSources, modDests);
+                Redtails::Synth::ModMatrixEngine::evaluateCompact(compactSlots, modSources, modDests);
 
                 auto getMod = [&](Redtails::Synth::ModDest d) noexcept {
                     return modDests.get(d) + arpEngine.getParamLaneOffsetForDest(static_cast<int>(d));
@@ -333,17 +340,13 @@ public:
                 cachedLfo1RateMod = getMod(Redtails::Synth::ModDest::LFO1Rate) * 3.0f;
                 cachedLfo2RateMod = getMod(Redtails::Synth::ModDest::LFO2Rate) * 3.0f;
 
-                const double osc1ModSemis = static_cast<double>(getMod(Redtails::Synth::ModDest::Osc1Pitch)) * 24.0;
-                const double osc2ModSemis = static_cast<double>(getMod(Redtails::Synth::ModDest::Osc2Pitch)) * 24.0;
-                const double osc3ModSemis = static_cast<double>(getMod(Redtails::Synth::ModDest::Osc3Pitch)) * 24.0;
+                osc2Mix = std::clamp(osc2MixBase + getMod(Redtails::Synth::ModDest::Osc2Mix), 0.0f, 1.0f);
+                osc3Mix = std::clamp(osc3MixBase + getMod(Redtails::Synth::ModDest::Osc3Mix), 0.0f, 1.0f);
+                subMix  = std::clamp(subMixBase  + getMod(Redtails::Synth::ModDest::SubMix),  0.0f, 1.0f);
 
+                const double osc1ModSemis = static_cast<double>(getMod(Redtails::Synth::ModDest::Osc1Pitch)) * 24.0;
                 const double freq1 = 440.0 * std::pow(2.0, (baseNote + osc1ModSemis - 69.0) / 12.0);
-                const double freq2 = 440.0 * std::pow(2.0, (baseNote + static_cast<double>(osc2SemiBase + osc2FineBase * 0.01f) + osc2ModSemis - 69.0) / 12.0);
-                const double freq3 = (osc3ModeVal == 1)
-                    ? freq1
-                    : 440.0 * std::pow(2.0, (baseNote + static_cast<double>(osc3SemiBase + osc3FineBase * 0.01f) + osc3ModSemis - 69.0) / 12.0);
                 cachedSubInc = (freq1 * 0.5) * invSrSafe;
-                cachedOsc3Inc = std::min(0.48, freq3 * invSrSafe);
 
                 const float effWavePos = std::clamp(wavePosBase + getMod(Redtails::Synth::ModDest::Osc1WavePos), 0.0f, 1.0f);
                 const float effDetune  = std::clamp(unisonDetuneBase + getMod(Redtails::Synth::ModDest::UnisonDetune), 0.0f, 1.0f);
@@ -352,17 +355,29 @@ public:
                 osc1.setMorphPosition(effWavePos);
                 osc1.setUnison(unisonCount, effDetune, unisonSpreadBase, unisonMixBase);
 
-                osc2.setFrequency(freq2);
-                osc2.setMorphPosition(effWavePos);
-                osc2.setUnison(1, 0.0f, 0.0f);
+                if (osc2Mix > 0.001f || (oscFmAmtVal > 0.001f && oscFmModeVal <= 1)) {
+                    const double osc2ModSemis = static_cast<double>(getMod(Redtails::Synth::ModDest::Osc2Pitch)) * 24.0;
+                    const double freq2 = 440.0 * std::pow(2.0, (baseNote + static_cast<double>(osc2SemiBase + osc2FineBase * 0.01f) + osc2ModSemis - 69.0) / 12.0);
+                    osc2.setFrequency(freq2);
+                    osc2.setMorphPosition(effWavePos);
+                    osc2.setUnison(1, 0.0f, 0.0f);
+                }
 
-                osc3.setFrequency(freq3);
-                osc3.setMorphPosition(1.0f - effWavePos);
-                osc3.setUnison(1, 0.0f, 0.0f);
-
-                osc2Mix = std::clamp(osc2MixBase + getMod(Redtails::Synth::ModDest::Osc2Mix), 0.0f, 1.0f);
-                osc3Mix = std::clamp(osc3MixBase + getMod(Redtails::Synth::ModDest::Osc3Mix), 0.0f, 1.0f);
-                subMix  = std::clamp(subMixBase  + getMod(Redtails::Synth::ModDest::SubMix),  0.0f, 1.0f);
+                const bool needOsc3Ctrl = (osc3Mix > 0.001f) || (xmod.osc3ToOsc1Pitch > 0.001f)
+                                       || (xmod.osc3ToWavePos > 0.001f) || hasAudioRateFilterFM
+                                       || (oscFmAmtVal > 0.001f && oscFmModeVal >= 3);
+                if (needOsc3Ctrl) {
+                    const double osc3ModSemis = static_cast<double>(getMod(Redtails::Synth::ModDest::Osc3Pitch)) * 24.0;
+                    const double freq3 = (osc3ModeVal == 1)
+                        ? freq1
+                        : 440.0 * std::pow(2.0, (baseNote + static_cast<double>(osc3SemiBase + osc3FineBase * 0.01f) + osc3ModSemis - 69.0) / 12.0);
+                    cachedOsc3Inc = std::min(0.48, freq3 * invSrSafe);
+                    if (osc3ModeVal < 2) {
+                        osc3.setFrequency(freq3);
+                        osc3.setMorphPosition(1.0f - effWavePos);
+                        osc3.setUnison(1, 0.0f, 0.0f);
+                    }
+                }
 
                 f1EnvOctaves = (e2 * f1EnvAmt * 5.5f) + (getMod(Redtails::Synth::ModDest::Filter1Cutoff) * 5.0f);
                 if (fltCascadePoles > 0) {

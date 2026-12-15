@@ -58,13 +58,16 @@ public:
             const auto c = static_cast<size_t>(ch);
             float* data = buffer.getWritePointer(ch);
             auto& h = hilbert[c];
-            double ph = phase[c];
             const double dPh = inc[c];
+            const double rotC = std::cos(dPh);
+            const double rotS = std::sin(dPh);
+            double curC = std::cos(phase[c]);
+            double curS = std::sin(phase[c]);
 
             for (int i = 0; i < numSamples; ++i) {
                 const float in = data[i];
-                const float cosVal = static_cast<float>(std::cos(ph));
-                const float sinVal = static_cast<float>(std::sin(ph));
+                const float cosVal = static_cast<float>(curC);
+                const float sinVal = static_cast<float>(curS);
 
                 float shifted = in;
                 if (params.mode == FreqShiftMode::RingMod) {
@@ -78,11 +81,14 @@ public:
 
                 data[i] = in * dry + shifted * wet;
 
-                ph += dPh;
-                if (ph >= kTwoPi) ph -= kTwoPi;
-                else if (ph < -kTwoPi) ph += kTwoPi;
+                const double nextC = curC * rotC - curS * rotS;
+                const double nextS = curS * rotC + curC * rotS;
+                curC = nextC;
+                curS = nextS;
             }
-            phase[c] = ph;
+            double endPh = phase[c] + dPh * static_cast<double>(numSamples);
+            endPh = std::fmod(endPh, kTwoPi);
+            phase[c] = endPh;
         }
     }
 

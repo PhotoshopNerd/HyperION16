@@ -87,22 +87,29 @@ public:
         const float hpF = std::clamp(p.hpCutoffHz, 20.0f, 4000.0f);
         const float hpAlpha = 1.0f - std::exp(-6.2831853f * hpF / static_cast<float>(sampleRate));
         const float satDrive = 1.0f + std::clamp(p.saturation01, 0.0f, 1.0f) * 2.5f;
+        const float invTanhSatDrive = 1.0f / std::tanh(satDrive);
+        const double rotC = std::cos(lfoInc);
+        const double rotS = std::sin(lfoInc);
+        double lfoC = std::cos(lfoPhase);
+        double lfoS = std::sin(lfoPhase);
 
         for (int i = 0; i < numSamples; ++i) {
             smoothedDelayL += 0.0015f * (targetL - smoothedDelayL);
             smoothedDelayR += 0.0015f * (targetR - smoothedDelayR);
 
-            const float modL = static_cast<float>(std::sin(lfoPhase)) * flutterSamples;
-            const float modR = static_cast<float>(std::cos(lfoPhase)) * flutterSamples;
-            lfoPhase += lfoInc;
-            if (lfoPhase >= 6.28318530718) lfoPhase -= 6.28318530718;
+            const float modL = static_cast<float>(lfoS) * flutterSamples;
+            const float modR = static_cast<float>(lfoC) * flutterSamples;
+            const double nextC = lfoC * rotC - lfoS * rotS;
+            const double nextS = lfoS * rotC + lfoC * rotS;
+            lfoC = nextC;
+            lfoS = nextS;
 
             const float dL = readHermite(0, std::clamp(smoothedDelayL + modL, 2.0f, maxDelay));
             const float dR = readHermite(1, std::clamp(smoothedDelayR + modR, 2.0f, maxDelay));
 
             // Filter + saturate feedback returns
-            const float fL = processFeedbackFilter(0, dL, a1, a2, a3, hpAlpha, satDrive);
-            const float fR = processFeedbackFilter(1, dR, a1, a2, a3, hpAlpha, satDrive);
+            const float fL = processFeedbackFilter(0, dL, a1, a2, a3, hpAlpha, satDrive, invTanhSatDrive);
+            const float fR = processFeedbackFilter(1, dR, a1, a2, a3, hpAlpha, satDrive, invTanhSatDrive);
 
             const float inL = left[i];
             const float inR = isStereo ? right[i] : inL;
@@ -126,6 +133,7 @@ public:
 
             writePos = (writePos + 1) & bufMask;
         }
+        lfoPhase = std::fmod(lfoPhase + lfoInc * static_cast<double>(numSamples), 6.28318530718);
     }
 
 private:
@@ -150,7 +158,7 @@ private:
     }
 
     inline float processFeedbackFilter(int ch, float x, float a1, float a2, float a3,
-                                       float hpAlpha, float satDrive) noexcept
+                                       float hpAlpha, float satDrive, float invTanhSatDrive) noexcept
     {
         const auto c = static_cast<size_t>(ch);
         // High-pass DC / mud removal
@@ -165,7 +173,7 @@ private:
         svfIc2[c] = 2.0f * v2 - svfIc2[c];
 
         // Soft tape saturation in feedback loop
-        return std::tanh(v2 * satDrive) / std::tanh(satDrive);
+        return std::tanh(v2 * satDrive) * invTanhSatDrive;
     }
 
     double sampleRate = 44100.0;

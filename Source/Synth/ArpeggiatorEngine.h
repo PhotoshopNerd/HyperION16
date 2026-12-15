@@ -147,6 +147,7 @@ public:
 
     void prepare(double newSampleRate) noexcept {
         sampleRate = std::max(1.0, newSampleRate);
+        outputBuffer.ensureSize(2048);
         reset();
     }
 
@@ -654,9 +655,10 @@ public:
                     }
                 }
 
-                // Schedule gate-off unless tied
+                // Schedule gate-off unless tied (combines per-step gateLength01 with globalGate01)
                 if (stepActive && !stepTie) {
-                    const float gateFrac = std::clamp(cfg.globalGate01, 0.10f, 0.99f);
+                    const float stepGate = std::clamp(steps[static_cast<size_t>(currentStepIndex)].gateLength01, 0.10f, 1.0f);
+                    const float gateFrac = std::clamp(cfg.globalGate01 * (stepGate / 0.65f), 0.10f, 0.99f);
                     samplesUntilGateOff = thisStepSamples * static_cast<double>(gateFrac);
                 } else if (!stepActive) {
                     samplesUntilGateOff = -1.0;
