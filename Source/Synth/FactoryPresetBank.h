@@ -17,6 +17,7 @@ struct FactoryPreset {
 
 #include "ExpandedFactoryPresets.h"
 #include "ExpandedFactoryPresets2.h"
+#include "ExpandedFactoryPresets3.h"
 
 namespace Redtails::Synth {
 
@@ -88,7 +89,7 @@ public:
 private:
     void buildPresets() {
         presets.clear();
-        presets.reserve(190);
+        presets.reserve(250);
 
         // =========================================================================
         // ORIGINAL 20 FACTORY PRESETS (Updated with per-osc waves & authentic mixes)
@@ -1257,10 +1258,11 @@ private:
         });
 
         // =========================================================================
-        // EXPANDED FACTORY BANKS (+120 Presets -> 190 Total Factory Library)
+        // EXPANDED FACTORY BANKS (+180 Presets -> 250 Total Factory Library)
         // =========================================================================
         appendExpandedFactoryPresets(presets);
         appendExpandedFactoryPresets2(presets);
+        appendExpandedFactoryPresets3(presets);
     }
 
     std::vector<FactoryPreset> presets;
