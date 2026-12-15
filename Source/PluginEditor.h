@@ -30,6 +30,7 @@ private:
     void setSelectedLfoTab(int lfoIndex);
     void setModFxTab(int tabIndex);
     void setTimeFxTab(int tabIndex);
+    void setToneFxTab(int tabIndex);
     void setDynFxTab(int tabIndex);
     void configureKnob(juce::Slider& slider, juce::Label& label, const juce::String& text, bool secondaryAccent = false);
     void refreshWaveformMenu();
@@ -60,6 +61,7 @@ private:
     int  selectedLfoTab = 0;
     int  modFxTab = 0;  // 0 = CHORUS, 1 = PHASER
     int  timeFxTab = 0; // 0 = DELAY,  1 = REVERB
+    int  toneFxTab = 0; // 0 = DIST/BOOST, 1 = 3-BAND EQ
     int  dynFxTab = 0;  // 0 = DRIFT,  1 = MASTER DYNAMICS
 
     // Targeted repaint state (avoids 30 Hz full-window redraws)
@@ -135,6 +137,13 @@ private:
     juce::Slider       hypersawDensitySlider, hypersawDetuneSlider, hypersawSubMixSlider, hypersawSyncSlider;
     juce::Label        hypersawDensityLabel,  hypersawDetuneLabel,  hypersawSubMixLabel,  hypersawSyncLabel;
 
+    // Phase 5 TI2 Osc 1 & Voice Controls
+    juce::ComboBox     monoModeBox;
+    juce::Label        monoModeLabel;
+    juce::ToggleButton oscSyncToggle { "SYNC" };
+    juce::Slider       osc1SemiSlider, osc1FineSlider, portamentoSlider, pitchBendUpSlider, pitchBendDownSlider;
+    juce::Label        osc1SemiLabel,  osc1FineLabel,  portamentoLabel,  pitchBendUpLabel,  pitchBendDownLabel;
+
     // =====================================================================
     // COLUMN 02: DUAL ZDF FILTERS + ANALOG CASCADE + LO-FI SATURATION
     // =====================================================================
@@ -160,8 +169,8 @@ private:
     // =====================================================================
     // COLUMN 03: 5-STAGE ADSTR ENVELOPES & EXTENDED TI2 LFOs
     // =====================================================================
-    std::array<juce::Slider, 12> envSliders;
-    std::array<juce::Label, 12>  envLabels;
+    std::array<juce::Slider, 16> envSliders;
+    std::array<juce::Label, 16>  envLabels;
 
     juce::Slider ampSustainSlopeSlider, fltSustainSlopeSlider;
     juce::Label  ampSustainSlopeLabel,  fltSustainSlopeLabel;
@@ -194,12 +203,22 @@ private:
     juce::TextButton delayTabBtn  { "DELAY" };
     juce::TextButton reverbTabBtn { "REVERB" };
 
-    juce::ComboBox delayTapeModeBox;
+    juce::ComboBox delayTapeModeBox, delayClockDivBox;
     juce::Slider   delayMixSlider, delayTimeSlider, delayFeedbackSlider, delayTapeFdbk200Slider;
     juce::Label    delayMixLabel,  delayTimeLabel,  delayFeedbackLabel,  delayTapeFdbk200Label;
 
     juce::Slider reverbMixSlider, reverbDecaySlider, reverbSizeSlider, reverbDampSlider;
     juce::Label  reverbMixLabel,  reverbDecayLabel,  reverbSizeLabel,  reverbDampLabel;
+
+    juce::TextButton distTabBtn { "DIST / BST" };
+    juce::TextButton eqTabBtn   { "3-BAND EQ" };
+    juce::ComboBox   distTypeBox;
+    juce::Slider     distIntensitySlider, analogBoostSlider, analogBoostTuneSlider;
+    juce::Label      distIntensityLabel,  analogBoostLabel,  analogBoostTuneLabel;
+    juce::Slider     eqLowGainSlider, eqMidGainSlider, eqHighGainSlider;
+    juce::Label      eqLowGainLabel,  eqMidGainLabel,  eqHighGainLabel;
+    juce::Slider     eqLowFreqSlider, eqMidFreqSlider, eqMidQSlider, eqHighFreqSlider;
+    juce::Label      eqLowFreqLabel,  eqMidFreqLabel,  eqMidQLabel,  eqHighFreqLabel;
 
     juce::TextButton driftTabBtn { "DRIFT" };
     juce::TextButton glueTabBtn  { "GLUE / LIM" };
@@ -248,6 +267,9 @@ private:
     std::unique_ptr<SliderAtt> wtInterpAtt, wtFormantAtt;
     std::unique_ptr<ButtonAtt> hypersawEnableAtt;
     std::unique_ptr<SliderAtt> hypersawDensityAtt, hypersawDetuneAtt, hypersawSubMixAtt, hypersawSyncAtt;
+    std::unique_ptr<ComboAtt>  monoModeAtt;
+    std::unique_ptr<ButtonAtt> oscSyncAtt;
+    std::unique_ptr<SliderAtt> osc1SemiAtt, osc1FineAtt, portamentoAtt, pitchBendUpAtt, pitchBendDownAtt;
 
     std::unique_ptr<ComboAtt>  f1ModelAtt, f2ModeAtt;
     std::unique_ptr<SliderAtt> f1CutoffAtt, f1ResAtt, f1EnvAmtAtt, f1DriveAtt, semMorphAtt, keyTrackAtt;
@@ -256,7 +278,7 @@ private:
     std::unique_ptr<ComboAtt>  fltCascadeModeAtt, satLoFiModeAtt;
     std::unique_ptr<SliderAtt> fltCascadeOverloadAtt, fltKeyBaseAtt, satLoFiAmtAtt;
 
-    std::array<std::unique_ptr<SliderAtt>, 12> envAtts;
+    std::array<std::unique_ptr<SliderAtt>, 16> envAtts;
     std::unique_ptr<SliderAtt> ampSustainSlopeAtt, fltSustainSlopeAtt;
 
     std::array<std::unique_ptr<ComboAtt>, 3>   lfoWaveAtts, lfoDivAtts;
@@ -268,7 +290,11 @@ private:
 
     std::unique_ptr<SliderAtt> chorusMixAtt, chorusRateAtt, chorusDepthAtt;
     std::unique_ptr<SliderAtt> phaserMixAtt, phaserRateAtt, phaserDepthAtt, phaserFeedbackAtt;
-    std::unique_ptr<ComboAtt>  delayTapeModeAtt;
+    std::unique_ptr<ComboAtt>  delayTapeModeAtt, delayClockDivAtt;
+    std::unique_ptr<ComboAtt>  distTypeAtt;
+    std::unique_ptr<SliderAtt> distIntensityAtt, analogBoostAtt, analogBoostTuneAtt;
+    std::unique_ptr<SliderAtt> eqLowGainAtt, eqMidGainAtt, eqHighGainAtt;
+    std::unique_ptr<SliderAtt> eqLowFreqAtt, eqMidFreqAtt, eqMidQAtt, eqHighFreqAtt;
     std::unique_ptr<SliderAtt> delayMixAtt, delayTimeAtt, delayFeedbackAtt, delayTapeFdbk200Att;
     std::unique_ptr<SliderAtt> reverbMixAtt, reverbDecayAtt, reverbSizeAtt, reverbDampAtt;
     std::unique_ptr<SliderAtt> vintageAtt, spreadAtt;
