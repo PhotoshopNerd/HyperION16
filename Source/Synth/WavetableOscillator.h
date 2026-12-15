@@ -19,6 +19,7 @@ public:
     void prepare(double newSampleRate) noexcept {
         sampleRate = std::max(1.0, newSampleRate);
         invSampleRate = 1.0 / sampleRate;
+        punchDecayCoef = static_cast<float>(std::exp(-1.0 / std::max(1.0, 0.018 * sampleRate)));
         hpf.reset();
         hpf.lastCutoffHz = -1.0;
         randomizePhases();
@@ -58,7 +59,12 @@ public:
                             bool hsSyncEnable = false) noexcept
     {
         wtStepped     = steppedInterp;
-        formantShift  = std::clamp(formantShiftAmt, -1.0f, 1.0f);
+        const float clampedFormant = std::clamp(formantShiftAmt, -1.0f, 1.0f);
+        if (std::abs(clampedFormant - formantShift) > 1.0e-6f) {
+            formantShift = clampedFormant;
+            cachedFormantMult = (std::abs(formantShift) > 0.001f)
+                ? std::pow(2.0, static_cast<double>(formantShift) * 1.5) : 1.0;
+        }
         punchAmount   = std::clamp(punchAmt, 0.0f, 1.0f);
         phaseLocked   = lockPhaseOnNoteOn;
         hsSubMix      = std::clamp(hsSubMixAmt, 0.0f, 1.0f);
@@ -72,8 +78,7 @@ public:
             randomizePhases();
         subPhase = 0.0;
         punchEnv = 1.0f;
-        // ~18 ms exponential transient snap for TI2 Osc Punch
-        punchDecayCoef = static_cast<float>(std::exp(-1.0 / std::max(1.0, 0.018 * sampleRate)));
+        // punchDecayCoef is precomputed in prepare()
     }
 
     // Default mixAmount = 0.75f preserves 3-arg backwards compatibility (classic JP-8000 sweet spot)
@@ -128,13 +133,15 @@ public:
 
         const double basePhaseInc = std::min(0.48, effFreqHz * invSampleRate);
         const bool applyFormant = (std::abs(formantShift) > 0.001f);
-        const double formantMult = applyFormant ? std::pow(2.0, static_cast<double>(formantShift) * 1.5) : 1.0;
+        const double formantMult = cachedFormantMult;
 
         auto readWithFormant = [&](double ph, double pInc) noexcept -> float {
             if (!applyFormant)
                 return readBandLimitedSample(fA, fB, frameFrac, morphFrames, pInc, ph);
-            const double warped = std::fmod(ph * formantMult, 1.0);
-            const float win = 0.5f - 0.5f * std::cos(6.2831853f * static_cast<float>(ph));
+            const double scaled = ph * formantMult;
+            const double warped = scaled - std::floor(scaled);
+            const float p = static_cast<float>(ph);
+            const float win = 4.0f * p * (1.0f - p);
             const float raw = readBandLimitedSample(fA, fB, frameFrac, morphFrames, std::min(0.48, pInc * formantMult), warped);
             return raw * (0.35f + 0.65f * win);
         };
@@ -284,6 +291,7 @@ private:
 
     bool wtStepped = false;
     float formantShift = 0.0f;
+    double cachedFormantMult = 1.0;
     float punchAmount = 0.0f;
     float punchEnv = 0.0f;
     float punchDecayCoef = 0.998f;

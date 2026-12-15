@@ -328,6 +328,8 @@ public:
         lastRes = resonance;
         lastDrive = driveAmount;
         lastSatGain = satGain;
+        satGainCached = std::max(0.1f, satGain);
+        invSatGainCached = 1.0f / satGainCached;
         lastBassCompScale = bassCompScale;
         isFourPole = fourPole;
 
@@ -368,8 +370,8 @@ public:
 
 private:
     inline float processChannel(float x, std::array<float, 4>& s) noexcept {
-        const float sg = std::max(0.1f, lastSatGain);
-        const float invSg = 1.0f / sg;
+        const float sg = satGainCached;
+        const float invSg = invSatGainCached;
 
         if (isFourPole) {
             const float S = G3 * s[0] + G2 * s[1] + G * s[2] + s[3];
@@ -414,6 +416,8 @@ private:
     double invSampleRate = 1.0 / 48000.0;
     float lastCutoff = -1.0f, lastRes = -1.0f, lastDrive = -1.0f;
     float lastSatGain = 0.72f, lastBassCompScale = 0.35f;
+    float satGainCached = 0.72f;
+    float invSatGainCached = 1.0f / 0.72f;
     float G = 0.1f, G2 = 0.01f, G3 = 0.001f;
     float k = 0.0f;
     float invDenom4 = 1.0f, invDenom2 = 1.0f;

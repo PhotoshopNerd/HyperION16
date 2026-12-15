@@ -292,6 +292,10 @@ public:
         float voiceGainR = offsets.gainR;
 
         const bool hasAudioRateFilterFM = (xmod.osc3ToF1Cutoff > 0.001f);
+        const float lofiBitSteps = (satLoFiModeVal == 1 && satLoFiAmtVal > 0.001f)
+            ? std::pow(2.0f, 12.0f - satLoFiAmtVal * 10.0f) : 1.0f;
+        const float lofiInvBitSteps = 1.0f / lofiBitSteps;
+        float cachedCascadeG = 0.5f;
         int controlCounter = 0;
         const int initialNumSamples = numSamples;
         float lastE1 = 0.0f;
@@ -361,6 +365,10 @@ public:
                 subMix  = std::clamp(subMixBase  + getMod(Redtails::Synth::ModDest::SubMix),  0.0f, 1.0f);
 
                 f1EnvOctaves = (e2 * f1EnvAmt * 5.5f) + (getMod(Redtails::Synth::ModDest::Filter1Cutoff) * 5.0f);
+                if (fltCascadePoles > 0) {
+                    const float cCut = std::clamp(f1BaseScaled * std::pow(2.0f, f1EnvOctaves), 40.0f, 18000.0f);
+                    cachedCascadeG = std::clamp(1.0f - std::exp(-6.2831853f * cCut * static_cast<float>(invSrSafe)), 0.001f, 0.99f);
+                }
                 f1Res        = std::clamp(f1ResBase + getMod(Redtails::Synth::ModDest::Filter1Res), 0.0f, 1.0f);
                 f1Drive      = std::clamp(f1DriveBase + getMod(Redtails::Synth::ModDest::Filter1Drive), 0.0f, 1.0f);
                 semMorph     = std::clamp(semMorphBase + getMod(Redtails::Synth::ModDest::SEMMorph), 0.0f, 1.0f);
@@ -477,8 +485,8 @@ public:
             // Phase 4 Analog Cascade Overload (pre-filter warm saturation)
             if (fltCascadeDrive > 0.001f) {
                 const float cDrive = 1.0f + fltCascadeDrive * 3.5f;
-                busAL = std::tanh(busAL * cDrive);
-                busAR = std::tanh(busAR * cDrive);
+                busAL = Redtails::Synth::fastTanh(busAL * cDrive);
+                busAR = Redtails::Synth::fastTanh(busAR * cDrive);
             }
 
             auto runFilter1 = [&](float inL, float inR, float& oL, float& oR) noexcept {
@@ -513,8 +521,7 @@ public:
 
             // Phase 4 Analog Cascade extra 1..4-pole ladder warmth
             if (fltCascadePoles > 0) {
-                const float cCut = std::clamp(f1BaseScaled * std::pow(2.0f, f1EnvOctaves), 40.0f, 18000.0f);
-                const float g = std::clamp(1.0f - std::exp(-6.2831853f * cCut * static_cast<float>(invSrSafe)), 0.001f, 0.99f);
+                const float g = cachedCascadeG;
                 float cL = filtL;
                 float cR = filtR;
                 for (int p = 0; p < fltCascadePoles; ++p) {
@@ -534,9 +541,8 @@ public:
                 float wetR = filtR;
                 switch (satLoFiModeVal) {
                     case 1: { // Bit Reducer
-                        const float steps = std::pow(2.0f, 12.0f - satLoFiAmtVal * 10.0f);
-                        wetL = std::round(wetL * steps) / steps;
-                        wetR = std::round(wetR * steps) / steps;
+                        wetL = std::round(wetL * lofiBitSteps) * lofiInvBitSteps;
+                        wetR = std::round(wetR * lofiBitSteps) * lofiInvBitSteps;
                         break;
                     }
                     case 2: { // Rate Reducer
@@ -564,18 +570,20 @@ public:
                     }
                     case 5: { // LP Saturation
                         const float a = std::clamp(0.35f - satLoFiAmtVal * 0.30f, 0.03f, 0.5f);
-                        lofiFilterL += a * (std::tanh(wetL * (1.0f + satLoFiAmtVal * 3.0f)) - lofiFilterL);
-                        lofiFilterR += a * (std::tanh(wetR * (1.0f + satLoFiAmtVal * 3.0f)) - lofiFilterR);
+                        const float drv = 1.0f + satLoFiAmtVal * 3.0f;
+                        lofiFilterL += a * (Redtails::Synth::fastTanh(wetL * drv) - lofiFilterL);
+                        lofiFilterR += a * (Redtails::Synth::fastTanh(wetR * drv) - lofiFilterR);
                         wetL = lofiFilterL;
                         wetR = lofiFilterR;
                         break;
                     }
                     case 6: { // HP Saturation
                         const float a = std::clamp(0.05f + satLoFiAmtVal * 0.25f, 0.03f, 0.5f);
+                        const float drv = 1.0f + satLoFiAmtVal * 3.5f;
                         lofiFilterL += a * (wetL - lofiFilterL);
                         lofiFilterR += a * (wetR - lofiFilterR);
-                        wetL = std::tanh((wetL - lofiFilterL) * (1.0f + satLoFiAmtVal * 3.5f));
-                        wetR = std::tanh((wetR - lofiFilterR) * (1.0f + satLoFiAmtVal * 3.5f));
+                        wetL = Redtails::Synth::fastTanh((wetL - lofiFilterL) * drv);
+                        wetR = Redtails::Synth::fastTanh((wetR - lofiFilterR) * drv);
                         break;
                     }
                     default: break;
@@ -1594,28 +1602,30 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
     const auto& activeParams = partParamValues[static_cast<size_t>(activePartIdx)];
     const double curBpm = hostBpm.load(std::memory_order_relaxed);
 
-    masterFxLfo1.setParameters(
-        static_cast<Redtails::Synth::LFOWaveform>(static_cast<int>(activeParams.lfo1Wave.load(std::memory_order_relaxed))),
-        activeParams.lfo1Sync.load(std::memory_order_relaxed) > 0.5f,
-        activeParams.lfo1Rate.load(std::memory_order_relaxed),
-        static_cast<Redtails::Synth::LFOSyncDivision>(static_cast<int>(activeParams.lfo1Div.load(std::memory_order_relaxed))),
-        curBpm, 0.0f, 0.0f);
-    masterFxLfo2.setParameters(
-        static_cast<Redtails::Synth::LFOWaveform>(static_cast<int>(activeParams.lfo2Wave.load(std::memory_order_relaxed))),
-        activeParams.lfo2Sync.load(std::memory_order_relaxed) > 0.5f,
-        activeParams.lfo2Rate.load(std::memory_order_relaxed),
-        static_cast<Redtails::Synth::LFOSyncDivision>(static_cast<int>(activeParams.lfo2Div.load(std::memory_order_relaxed))),
-        curBpm, 0.0f, 0.0f);
-    masterFxLfo3.setParameters(
-        static_cast<Redtails::Synth::LFOWaveform>(static_cast<int>(activeParams.lfo3Wave.load(std::memory_order_relaxed))),
-        activeParams.lfo3Sync.load(std::memory_order_relaxed) > 0.5f,
-        activeParams.lfo3Rate.load(std::memory_order_relaxed),
-        static_cast<Redtails::Synth::LFOSyncDivision>(static_cast<int>(activeParams.lfo3Div.load(std::memory_order_relaxed))),
-        curBpm, 0.0f, 0.0f);
-
-    const float idleLfo1 = masterFxLfo1.advanceBlock(numSamples);
-    const float idleLfo2 = masterFxLfo2.advanceBlock(numSamples);
-    const float idleLfo3 = masterFxLfo3.advanceBlock(numSamples);
+    float idleLfo1 = 0.0f, idleLfo2 = 0.0f, idleLfo3 = 0.0f;
+    if (!activePartHasVoices) {
+        masterFxLfo1.setParameters(
+            static_cast<Redtails::Synth::LFOWaveform>(static_cast<int>(activeParams.lfo1Wave.load(std::memory_order_relaxed))),
+            activeParams.lfo1Sync.load(std::memory_order_relaxed) > 0.5f,
+            activeParams.lfo1Rate.load(std::memory_order_relaxed),
+            static_cast<Redtails::Synth::LFOSyncDivision>(static_cast<int>(activeParams.lfo1Div.load(std::memory_order_relaxed))),
+            curBpm, 0.0f, 0.0f);
+        masterFxLfo2.setParameters(
+            static_cast<Redtails::Synth::LFOWaveform>(static_cast<int>(activeParams.lfo2Wave.load(std::memory_order_relaxed))),
+            activeParams.lfo2Sync.load(std::memory_order_relaxed) > 0.5f,
+            activeParams.lfo2Rate.load(std::memory_order_relaxed),
+            static_cast<Redtails::Synth::LFOSyncDivision>(static_cast<int>(activeParams.lfo2Div.load(std::memory_order_relaxed))),
+            curBpm, 0.0f, 0.0f);
+        masterFxLfo3.setParameters(
+            static_cast<Redtails::Synth::LFOWaveform>(static_cast<int>(activeParams.lfo3Wave.load(std::memory_order_relaxed))),
+            activeParams.lfo3Sync.load(std::memory_order_relaxed) > 0.5f,
+            activeParams.lfo3Rate.load(std::memory_order_relaxed),
+            static_cast<Redtails::Synth::LFOSyncDivision>(static_cast<int>(activeParams.lfo3Div.load(std::memory_order_relaxed))),
+            curBpm, 0.0f, 0.0f);
+        idleLfo1 = masterFxLfo1.advanceBlock(numSamples);
+        idleLfo2 = masterFxLfo2.advanceBlock(numSamples);
+        idleLfo3 = masterFxLfo3.advanceBlock(numSamples);
+    }
 
     const float env1Val = activePartHasVoices ? lastVoiceEnv1.load(std::memory_order_relaxed) : 0.0f;
     const float env2Val = activePartHasVoices ? lastVoiceEnv2.load(std::memory_order_relaxed) : 0.0f;
