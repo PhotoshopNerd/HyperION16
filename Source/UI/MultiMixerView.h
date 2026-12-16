@@ -99,7 +99,9 @@ public:
             s.enableBtn.setButtonText("ON");
             s.enableBtn.setClickingTogglesState(true);
             s.enableBtn.onClick = [this, i] {
-                engine.getPart(i).routing.enabled = strips[static_cast<size_t>(i)].enableBtn.getToggleState();
+                engine.getPart(i).routing.enabled.store(
+                    strips[static_cast<size_t>(i)].enableBtn.getToggleState(),
+                    std::memory_order_release);
                 repaint();
             };
             addAndMakeVisible(s.enableBtn);
@@ -108,7 +110,9 @@ public:
             s.muteBtn.setClickingTogglesState(true);
             s.muteBtn.getProperties().set("secondaryAccent", true);
             s.muteBtn.onClick = [this, i] {
-                engine.getPart(i).routing.muted = strips[static_cast<size_t>(i)].muteBtn.getToggleState();
+                engine.getPart(i).routing.muted.store(
+                    strips[static_cast<size_t>(i)].muteBtn.getToggleState(),
+                    std::memory_order_release);
                 repaint();
             };
             addAndMakeVisible(s.muteBtn);
@@ -116,7 +120,9 @@ public:
             s.soloBtn.setButtonText("S");
             s.soloBtn.setClickingTogglesState(true);
             s.soloBtn.onClick = [this, i] {
-                engine.getPart(i).routing.solo = strips[static_cast<size_t>(i)].soloBtn.getToggleState();
+                engine.getPart(i).routing.solo.store(
+                    strips[static_cast<size_t>(i)].soloBtn.getToggleState(),
+                    std::memory_order_release);
                 repaint();
             };
             addAndMakeVisible(s.soloBtn);
@@ -126,7 +132,9 @@ public:
             for (int ch = 1; ch <= 16; ++ch)
                 s.midiChBox.addItem("Ch " + juce::String(ch), ch + 1);
             s.midiChBox.onChange = [this, i] {
-                engine.getPart(i).routing.midiChannel = strips[static_cast<size_t>(i)].midiChBox.getSelectedId() - 1;
+                engine.getPart(i).routing.midiChannel.store(
+                    strips[static_cast<size_t>(i)].midiChBox.getSelectedId() - 1,
+                    std::memory_order_release);
             };
             addAndMakeVisible(s.midiChBox);
 
@@ -136,22 +144,25 @@ public:
                 s.outBusBox.addItem("Out " + juce::String(c1) + "/" + juce::String(c1 + 1), b + 1);
             }
             s.outBusBox.onChange = [this, i] {
-                engine.getPart(i).routing.outputBusIndex = strips[static_cast<size_t>(i)].outBusBox.getSelectedId() - 1;
+                engine.getPart(i).routing.outputBusIndex.store(
+                    strips[static_cast<size_t>(i)].outBusBox.getSelectedId() - 1,
+                    std::memory_order_release);
             };
             addAndMakeVisible(s.outBusBox);
 
             // ---- Mixer Controls (Horizontal Volume Fader + 3D Pan & Reverb Send Knobs) ----
             setupMiniLabel(s.volLabel, "VOLUME", juce::Justification::centredLeft, 9.8f);
-            setupMiniLabel(s.volValueLabel, "0.0 dB", juce::Justification::centredRight, 9.8f);
+            setupMiniLabel(s.volValueLabel, formatVolumeDb(0.85f), juce::Justification::centredRight, 9.8f);
 
             s.volSlider.setSliderStyle(juce::Slider::LinearHorizontal);
             s.volSlider.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
             s.volSlider.setRange(0.0, 1.5, 0.01);
             s.volSlider.setDoubleClickReturnValue(true, 0.85);
+            s.volSlider.setSliderSnapsToMousePosition(false);
             s.volSlider.onValueChange = [this, i] {
                 auto& strip = strips[static_cast<size_t>(i)];
                 const float vol = static_cast<float>(strip.volSlider.getValue());
-                engine.getPart(i).routing.volume = vol;
+                engine.getPart(i).routing.volume.store(vol, std::memory_order_release);
                 strip.volValueLabel.setText(formatVolumeDb(vol), juce::dontSendNotification);
             };
             addAndMakeVisible(s.volSlider);
@@ -164,7 +175,9 @@ public:
             s.panSlider.setTooltip("Stereo Pan (-1.0 L to +1.0 R)");
             s.panSlider.setPaintingIsUnclipped(true);
             s.panSlider.onValueChange = [this, i] {
-                engine.getPart(i).routing.pan = static_cast<float>(strips[static_cast<size_t>(i)].panSlider.getValue());
+                engine.getPart(i).routing.pan.store(
+                    static_cast<float>(strips[static_cast<size_t>(i)].panSlider.getValue()),
+                    std::memory_order_release);
             };
             addAndMakeVisible(s.panSlider);
 
@@ -177,7 +190,9 @@ public:
             s.revSendSlider.setTooltip("Global Reverb Send");
             s.revSendSlider.setPaintingIsUnclipped(true);
             s.revSendSlider.onValueChange = [this, i] {
-                engine.getPart(i).routing.reverbSend = static_cast<float>(strips[static_cast<size_t>(i)].revSendSlider.getValue());
+                engine.getPart(i).routing.reverbSend.store(
+                    static_cast<float>(strips[static_cast<size_t>(i)].revSendSlider.getValue()),
+                    std::memory_order_release);
             };
             addAndMakeVisible(s.revSendSlider);
 
@@ -188,87 +203,106 @@ public:
             setupMiniLabel(s.highVelLabel,   "VEL HIGH",  juce::Justification::centred, 9.8f);
             setupMiniLabel(s.transposeLabel, "TRANSPOSE", juce::Justification::centred, 9.8f);
 
-            auto configureBarSlider = [](juce::Slider& sl, double minV, double maxV, double defaultV) {
-                sl.setSliderStyle(juce::Slider::LinearBar);
-                sl.setRange(minV, maxV, 1.0);
+            // Relative drag without jumping to click coordinate on first click
+            auto configureRelativeSlider = [](juce::Slider& sl, double minV, double maxV, double stepV, double defaultV) {
+                sl.setSliderStyle(juce::Slider::LinearHorizontal);
+                sl.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 52, 14);
+                sl.setRange(minV, maxV, stepV);
                 sl.setDoubleClickReturnValue(true, defaultV);
                 sl.setVelocityBasedMode(false);
+                sl.setSliderSnapsToMousePosition(false);
             };
 
-            configureBarSlider(s.lowKeySlider, 0.0, 127.0, 0.0);
+            configureRelativeSlider(s.lowKeySlider, 0.0, 127.0, 1.0, 0.0);
             s.lowKeySlider.textFromValueFunction = [](double v) {
                 return juce::MidiMessage::getMidiNoteName(static_cast<int>(v), true, true, 3);
+            };
+            s.lowKeySlider.valueFromTextFunction = [](const juce::String& t) {
+                return static_cast<double>(std::clamp(t.getIntValue(), 0, 127));
             };
             s.lowKeySlider.onValueChange = [this, i] {
                 auto& r = engine.getPart(i).routing;
                 auto& strip = strips[static_cast<size_t>(i)];
-                r.lowKey = static_cast<int>(strip.lowKeySlider.getValue());
-                if (r.lowKey > r.highKey) {
-                    r.highKey = r.lowKey;
-                    strip.highKeySlider.setValue(r.highKey, juce::dontSendNotification);
-                }
+                const int highK = r.highKey.load(std::memory_order_acquire);
+                int lowK = std::clamp(static_cast<int>(strip.lowKeySlider.getValue()), 0, highK);
+                if (lowK != static_cast<int>(strip.lowKeySlider.getValue()))
+                    strip.lowKeySlider.setValue(lowK, juce::dontSendNotification);
+                r.lowKey.store(lowK, std::memory_order_release);
                 updateActivePartSummary();
                 repaint();
             };
             addAndMakeVisible(s.lowKeySlider);
 
-            configureBarSlider(s.highKeySlider, 0.0, 127.0, 127.0);
+            configureRelativeSlider(s.highKeySlider, 0.0, 127.0, 1.0, 127.0);
             s.highKeySlider.textFromValueFunction = [](double v) {
                 return juce::MidiMessage::getMidiNoteName(static_cast<int>(v), true, true, 3);
+            };
+            s.highKeySlider.valueFromTextFunction = [](const juce::String& t) {
+                return static_cast<double>(std::clamp(t.getIntValue(), 0, 127));
             };
             s.highKeySlider.onValueChange = [this, i] {
                 auto& r = engine.getPart(i).routing;
                 auto& strip = strips[static_cast<size_t>(i)];
-                r.highKey = static_cast<int>(strip.highKeySlider.getValue());
-                if (r.highKey < r.lowKey) {
-                    r.lowKey = r.highKey;
-                    strip.lowKeySlider.setValue(r.lowKey, juce::dontSendNotification);
-                }
+                const int lowK = r.lowKey.load(std::memory_order_acquire);
+                int highK = std::clamp(static_cast<int>(strip.highKeySlider.getValue()), lowK, 127);
+                if (highK != static_cast<int>(strip.highKeySlider.getValue()))
+                    strip.highKeySlider.setValue(highK, juce::dontSendNotification);
+                r.highKey.store(highK, std::memory_order_release);
                 updateActivePartSummary();
                 repaint();
             };
             addAndMakeVisible(s.highKeySlider);
 
-            configureBarSlider(s.lowVelSlider, 0.0, 127.0, 0.0);
+            configureRelativeSlider(s.lowVelSlider, 0.0, 127.0, 1.0, 0.0);
             s.lowVelSlider.textFromValueFunction = [](double v) {
                 return juce::String(static_cast<int>(v));
+            };
+            s.lowVelSlider.valueFromTextFunction = [](const juce::String& t) {
+                return static_cast<double>(std::clamp(t.getIntValue(), 0, 127));
             };
             s.lowVelSlider.onValueChange = [this, i] {
                 auto& r = engine.getPart(i).routing;
                 auto& strip = strips[static_cast<size_t>(i)];
-                r.lowVelocity = static_cast<int>(strip.lowVelSlider.getValue());
-                if (r.lowVelocity > r.highVelocity) {
-                    r.highVelocity = r.lowVelocity;
-                    strip.highVelSlider.setValue(r.highVelocity, juce::dontSendNotification);
-                }
+                const int highV = r.highVelocity.load(std::memory_order_acquire);
+                int lowV = std::clamp(static_cast<int>(strip.lowVelSlider.getValue()), 0, highV);
+                if (lowV != static_cast<int>(strip.lowVelSlider.getValue()))
+                    strip.lowVelSlider.setValue(lowV, juce::dontSendNotification);
+                r.lowVelocity.store(lowV, std::memory_order_release);
                 updateActivePartSummary();
             };
             addAndMakeVisible(s.lowVelSlider);
 
-            configureBarSlider(s.highVelSlider, 0.0, 127.0, 127.0);
+            configureRelativeSlider(s.highVelSlider, 0.0, 127.0, 1.0, 127.0);
             s.highVelSlider.textFromValueFunction = [](double v) {
                 return juce::String(static_cast<int>(v));
+            };
+            s.highVelSlider.valueFromTextFunction = [](const juce::String& t) {
+                return static_cast<double>(std::clamp(t.getIntValue(), 0, 127));
             };
             s.highVelSlider.onValueChange = [this, i] {
                 auto& r = engine.getPart(i).routing;
                 auto& strip = strips[static_cast<size_t>(i)];
-                r.highVelocity = static_cast<int>(strip.highVelSlider.getValue());
-                if (r.highVelocity < r.lowVelocity) {
-                    r.lowVelocity = r.highVelocity;
-                    strip.lowVelSlider.setValue(r.lowVelocity, juce::dontSendNotification);
-                }
+                const int lowV = r.lowVelocity.load(std::memory_order_acquire);
+                int highV = std::clamp(static_cast<int>(strip.highVelSlider.getValue()), lowV, 127);
+                if (highV != static_cast<int>(strip.highVelSlider.getValue()))
+                    strip.highVelSlider.setValue(highV, juce::dontSendNotification);
+                r.highVelocity.store(highV, std::memory_order_release);
                 updateActivePartSummary();
             };
             addAndMakeVisible(s.highVelSlider);
 
-            configureBarSlider(s.transposeSlider, -24.0, 24.0, 0.0);
+            configureRelativeSlider(s.transposeSlider, -24.0, 24.0, 1.0, 0.0);
             s.transposeSlider.textFromValueFunction = [](double v) {
                 const int st = static_cast<int>(v);
                 return (st > 0 ? "+" : "") + juce::String(st) + " st";
             };
+            s.transposeSlider.valueFromTextFunction = [](const juce::String& t) {
+                return static_cast<double>(std::clamp(t.getIntValue(), -24, 24));
+            };
             s.transposeSlider.onValueChange = [this, i] {
-                engine.getPart(i).routing.transposeSemitones =
-                    static_cast<int>(strips[static_cast<size_t>(i)].transposeSlider.getValue());
+                engine.getPart(i).routing.transposeSemitones.store(
+                    static_cast<int>(strips[static_cast<size_t>(i)].transposeSlider.getValue()),
+                    std::memory_order_release);
                 updateActivePartSummary();
             };
             addAndMakeVisible(s.transposeSlider);
@@ -312,6 +346,7 @@ public:
 
     void refreshFromEngine() {
         const int activeIdx = engine.getActiveEditPart();
+        const bool anySolo = engine.isAnyPartSoloed();
         const auto pal = themeEngine.getCurrentPalette();
 
         mixerPageBtn.setToggleState(currentPage == StripPage::Mixer, juce::dontSendNotification);
@@ -325,32 +360,49 @@ public:
             const auto& r = part.routing;
             auto& s = strips[static_cast<size_t>(i)];
 
+            const bool enabled = r.enabled.load(std::memory_order_acquire);
+            const bool muted = r.muted.load(std::memory_order_acquire);
+            const bool solo = r.solo.load(std::memory_order_acquire);
+            const float vol = r.volume.load(std::memory_order_acquire);
+            const float pan = r.pan.load(std::memory_order_acquire);
+            const float revSend = r.reverbSend.load(std::memory_order_acquire);
+            const int midiCh = r.midiChannel.load(std::memory_order_acquire);
+            const int outBus = r.outputBusIndex.load(std::memory_order_acquire);
+            const int lowK = r.lowKey.load(std::memory_order_acquire);
+            const int highK = r.highKey.load(std::memory_order_acquire);
+            const int lowV = r.lowVelocity.load(std::memory_order_acquire);
+            const int highV = r.highVelocity.load(std::memory_order_acquire);
+            const int trans = r.transposeSemitones.load(std::memory_order_acquire);
+
+            const bool effectivelyAudible = enabled && !muted && (!anySolo || solo);
+
             s.selectBtn.setToggleState(i == activeIdx, juce::dontSendNotification);
 
             const juce::String displayPatch = part.patchName.isNotEmpty() ? part.patchName : "Init Patch";
             s.patchBtn.setButtonText(displayPatch);
             s.patchBtn.setTooltip("Part " + juce::String(i + 1) + " Patch: " + displayPatch
-                                  + " [" + part.patchBank + "]\nClick to choose patch");
+                                  + " [" + part.patchBank + "]
+Click to choose patch");
             s.patchBtn.setColour(juce::TextButton::textColourOffId,
-                r.enabled ? (i == activeIdx ? juce::Colours::white : pal.textPrimary)
-                          : pal.textMuted);
+                effectivelyAudible ? (i == activeIdx ? juce::Colours::white : pal.textPrimary)
+                                   : pal.textMuted);
 
-            s.enableBtn.setToggleState(r.enabled, juce::dontSendNotification);
-            s.muteBtn.setToggleState(r.muted, juce::dontSendNotification);
-            s.soloBtn.setToggleState(r.solo, juce::dontSendNotification);
-            s.midiChBox.setSelectedId(r.midiChannel + 1, juce::dontSendNotification);
-            s.outBusBox.setSelectedId(r.outputBusIndex + 1, juce::dontSendNotification);
+            s.enableBtn.setToggleState(enabled, juce::dontSendNotification);
+            s.muteBtn.setToggleState(muted, juce::dontSendNotification);
+            s.soloBtn.setToggleState(solo, juce::dontSendNotification);
+            s.midiChBox.setSelectedId(midiCh + 1, juce::dontSendNotification);
+            s.outBusBox.setSelectedId(outBus + 1, juce::dontSendNotification);
 
-            s.volSlider.setValue(r.volume, juce::dontSendNotification);
-            s.volValueLabel.setText(formatVolumeDb(r.volume), juce::dontSendNotification);
-            s.panSlider.setValue(r.pan, juce::dontSendNotification);
-            s.revSendSlider.setValue(r.reverbSend, juce::dontSendNotification);
+            s.volSlider.setValue(vol, juce::dontSendNotification);
+            s.volValueLabel.setText(formatVolumeDb(vol), juce::dontSendNotification);
+            s.panSlider.setValue(pan, juce::dontSendNotification);
+            s.revSendSlider.setValue(revSend, juce::dontSendNotification);
 
-            s.lowKeySlider.setValue(r.lowKey, juce::dontSendNotification);
-            s.highKeySlider.setValue(r.highKey, juce::dontSendNotification);
-            s.lowVelSlider.setValue(r.lowVelocity, juce::dontSendNotification);
-            s.highVelSlider.setValue(r.highVelocity, juce::dontSendNotification);
-            s.transposeSlider.setValue(r.transposeSemitones, juce::dontSendNotification);
+            s.lowKeySlider.setValue(lowK, juce::dontSendNotification);
+            s.highKeySlider.setValue(highK, juce::dontSendNotification);
+            s.lowVelSlider.setValue(lowV, juce::dontSendNotification);
+            s.highVelSlider.setValue(highV, juce::dontSendNotification);
+            s.transposeSlider.setValue(trans, juce::dontSendNotification);
         }
         repaint();
     }
@@ -390,6 +442,7 @@ public:
         };
 
         const int activeIdx = engine.getActiveEditPart();
+        const bool anySolo = engine.isAnyPartSoloed();
 
         for (int col = 0; col < 2; ++col) {
             drawBeveledPanel(g, colRects[col], 6.0f, pal.moduleBg, pal.borderSubtle);
@@ -416,6 +469,10 @@ public:
             for (int r = 0; r < 8; ++r) {
                 const int partIdx = col * 8 + r;
                 const auto& routing = engine.getPart(partIdx).routing;
+                const bool enabled = routing.enabled.load(std::memory_order_acquire);
+                const bool muted = routing.muted.load(std::memory_order_acquire);
+                const bool solo = routing.solo.load(std::memory_order_acquire);
+                const bool effectivelyAudible = enabled && !muted && (!anySolo || solo);
                 const bool isSelected = (partIdx == activeIdx);
 
                 juce::Rectangle<float> card(rowsArea.getX(),
@@ -425,21 +482,21 @@ public:
 
                 const auto cardFill = isSelected
                     ? pal.subCardBg.interpolatedWith(pal.accentPrimary, 0.08f)
-                    : (routing.enabled ? pal.subCardBg : pal.subCardBg.darker(0.16f));
+                    : (effectivelyAudible ? pal.subCardBg : pal.subCardBg.darker(0.16f));
                 const auto cardBorder = isSelected
                     ? pal.accentPrimary
-                    : (routing.enabled ? pal.borderSubtle : pal.borderSubtle.withAlpha(0.55f));
+                    : (effectivelyAudible ? pal.borderSubtle : pal.borderSubtle.withAlpha(0.55f));
 
                 drawRecessedSubCard(g, card, 4.5f, cardFill, cardBorder, isSelected ? 1.35f : 0.9f);
 
-                // Left-edge status LED bar (bright primary when selected, soft tertiary when enabled)
+                // Left-edge status LED bar (bright primary when selected, soft tertiary when audible)
                 auto ledStrip = card.reduced(2.0f, 5.0f).removeFromLeft(3.0f);
                 if (isSelected) {
                     g.setColour(pal.accentPrimary);
                     g.fillRoundedRectangle(ledStrip, 1.5f);
-                } else if (routing.enabled) {
-                    g.setColour(routing.muted ? pal.accentSecondary.withAlpha(0.55f)
-                                              : pal.accentTertiary.withAlpha(0.50f));
+                } else if (enabled) {
+                    g.setColour(!effectivelyAudible ? pal.accentSecondary.withAlpha(0.55f)
+                                                     : pal.accentTertiary.withAlpha(0.50f));
                     g.fillRoundedRectangle(ledStrip, 1.5f);
                 }
 
@@ -452,7 +509,7 @@ public:
                 if (currentPage == StripPage::Mixer) {
                     const auto& s = strips[static_cast<size_t>(partIdx)];
                     const auto faderB = s.volSlider.getBounds().toFloat();
-                    if (faderB.getWidth() > 40.0f) {
+                    if (faderB.getWidth() > 40.0f && card.getHeight() >= 48.0f) {
                         const float tickY = faderB.getBottom() + 1.0f;
                         const float x0 = faderB.getX() + 4.0f;
                         const float xW = faderB.getWidth() - 8.0f;
@@ -465,9 +522,9 @@ public:
 
                         g.setFont(juce::FontOptions(8.0f, juce::Font::plain));
                         g.setColour(pal.textMuted.withAlpha(0.65f));
-                        g.drawText("-inf", static_cast<int>(x0), static_cast<int>(tickY), 24, 10, juce::Justification::centredLeft);
-                        g.drawText("0dB", static_cast<int>(zeroX - 14.0f), static_cast<int>(tickY), 28, 10, juce::Justification::centred);
-                        g.drawText("+3.5", static_cast<int>(x0 + xW - 26.0f), static_cast<int>(tickY), 26, 10, juce::Justification::centredRight);
+                        g.drawText("-inf", static_cast<int>(x0), static_cast<int>(tickY), 24, 9, juce::Justification::centredLeft);
+                        g.drawText("0dB", static_cast<int>(zeroX - 14.0f), static_cast<int>(tickY), 28, 9, juce::Justification::centred);
+                        g.drawText("+3.5", static_cast<int>(x0 + xW - 26.0f), static_cast<int>(tickY), 26, 9, juce::Justification::centredRight);
                     }
                 }
             }
@@ -498,10 +555,12 @@ public:
         const float mapRowH = std::max(1.6f, (scopeRect.getHeight() - 4.0f) / 16.0f);
         for (int p = 0; p < 16; ++p) {
             const auto& r = engine.getPart(p).routing;
-            if (!r.enabled) continue;
+            if (!r.enabled.load(std::memory_order_acquire)) continue;
 
-            const float x0 = scopeRect.getX() + (static_cast<float>(r.lowKey) / 127.0f) * w;
-            const float x1 = scopeRect.getX() + (static_cast<float>(r.highKey) / 127.0f) * w;
+            const int lowK = r.lowKey.load(std::memory_order_acquire);
+            const int highK = r.highKey.load(std::memory_order_acquire);
+            const float x0 = scopeRect.getX() + (static_cast<float>(lowK) / 127.0f) * w;
+            const float x1 = scopeRect.getX() + (static_cast<float>(highK) / 127.0f) * w;
             const float y  = scopeRect.getY() + 2.0f + static_cast<float>(p) * mapRowH;
 
             g.setColour(p == activeIdx ? pal.accentPrimary : pal.accentTertiary.withAlpha(0.42f));
@@ -602,18 +661,17 @@ public:
                     s.volValueLabel.setBounds(volHeader.removeFromRight(58));
                     s.volLabel.setBounds(volHeader);
                     volCell.removeFromTop(2);
-                    // Reserve bottom 12 px for the painted dB tick marks
-                    s.volSlider.setBounds(volCell.withTrimmedBottom(12));
+                    const int bottomReserve = (card.getHeight() >= 48) ? 11 : 2;
+                    s.volSlider.setBounds(volCell.withTrimmedBottom(bottomReserve));
                 } else {
-                    // 5 clearly labeled horizontal columns: KEY LOW | KEY HIGH | VEL LOW | VEL HIGH | TRANSPOSE
+                    // 5 clearly labeled columns: KEY LOW | KEY HIGH | VEL LOW | VEL HIGH | TRANSPOSE
                     constexpr int colGapZones = 6;
                     const int cellW = (inner.getWidth() - colGapZones * 4) / 5;
 
                     auto placeZoneCell = [](juce::Rectangle<int> cell, juce::Label& lbl, juce::Slider& sl) {
-                        lbl.setBounds(cell.removeFromTop(15));
-                        cell.removeFromTop(4);
-                        const int barH = std::min(28, std::max(20, cell.getHeight() - 4));
-                        sl.setBounds(cell.withSizeKeepingCentre(cell.getWidth(), barH));
+                        lbl.setBounds(cell.removeFromTop(14));
+                        cell.removeFromTop(2);
+                        sl.setBounds(cell);
                     };
 
                     placeZoneCell(inner.removeFromLeft(cellW), s.lowKeyLabel, s.lowKeySlider);
@@ -710,14 +768,20 @@ private:
             ? getMultiName()
             : juce::String("Init Multi");
 
+        const int lowK = activeRouting.lowKey.load(std::memory_order_acquire);
+        const int highK = activeRouting.highKey.load(std::memory_order_acquire);
+        const int lowV = activeRouting.lowVelocity.load(std::memory_order_acquire);
+        const int highV = activeRouting.highVelocity.load(std::memory_order_acquire);
+        const int trans = activeRouting.transposeSemitones.load(std::memory_order_acquire);
+
         activePartLabel.setText(
             "MULTI: " + multiTitle + "  |  P" + juce::String(activeIdx + 1).paddedLeft('0', 2)
             + " [" + activePart.patchName + "]  |  KEY: "
-            + juce::MidiMessage::getMidiNoteName(activeRouting.lowKey, true, true, 3) + "-"
-            + juce::MidiMessage::getMidiNoteName(activeRouting.highKey, true, true, 3)
-            + "  |  VEL: " + juce::String(activeRouting.lowVelocity) + "-" + juce::String(activeRouting.highVelocity)
-            + "  |  TRANS: " + (activeRouting.transposeSemitones > 0 ? "+" : "")
-            + juce::String(activeRouting.transposeSemitones) + " st",
+            + juce::MidiMessage::getMidiNoteName(lowK, true, true, 3) + "-"
+            + juce::MidiMessage::getMidiNoteName(highK, true, true, 3)
+            + "  |  VEL: " + juce::String(lowV) + "-" + juce::String(highV)
+            + "  |  TRANS: " + (trans > 0 ? "+" : "")
+            + juce::String(trans) + " st",
             juce::dontSendNotification);
     }
 

@@ -85,16 +85,17 @@ public:
     }
 
     void setActiveEditPart(int index) noexcept {
-        activeEditPartIndex.store(std::clamp(index, 0, kNumParts - 1), std::memory_order_relaxed);
+        activeEditPartIndex.store(std::clamp(index, 0, kNumParts - 1), std::memory_order_release);
     }
 
     int getActiveEditPart() const noexcept {
-        return activeEditPartIndex.load(std::memory_order_relaxed);
+        return activeEditPartIndex.load(std::memory_order_acquire);
     }
 
     bool isAnyPartSoloed() const noexcept {
         for (const auto& p : parts) {
-            if (p.routing.enabled && p.routing.solo)
+            if (p.routing.enabled.load(std::memory_order_acquire) &&
+                p.routing.solo.load(std::memory_order_acquire))
                 return true;
         }
         return false;
@@ -141,7 +142,8 @@ public:
             part.processPartFX(numSamples, activeVoices);
 
             // Resolve output bus (fallback to Main Out 1/2 if aux bus is disabled in DAW)
-            int busIdx = std::clamp(part.routing.outputBusIndex, 0, std::max(0, numOutBuses - 1));
+            int busIdx = std::clamp(part.routing.outputBusIndex.load(std::memory_order_acquire),
+                                     0, std::max(0, numOutBuses - 1));
             auto* busObj = processor.getBus(false, busIdx);
             if (busObj != nullptr && busObj->isEnabled()) {
                 auto targetBus = processor.getBusBuffer(totalBuffer, false, busIdx);
