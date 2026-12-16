@@ -20,10 +20,6 @@ struct FactoryPreset {
 #include "ExpandedFactoryPresets.h"
 #include "MegaFactoryPresets.h"
 
-// Inside buildFactoryPresets():
-appendExpandedFactoryPresets(presets);
-appendMegaFactoryPresets(presets);
-
 namespace Redtails::Synth {
 
 class FactoryPresetBank {
@@ -1268,6 +1264,7 @@ private:
         appendExpandedFactoryPresets(presets);
         appendExpandedFactoryPresets2(presets);
         appendExpandedFactoryPresets3(presets);
+        appendMegaFactoryPresets(presets);
     }
 
     std::vector<FactoryPreset> presets;
