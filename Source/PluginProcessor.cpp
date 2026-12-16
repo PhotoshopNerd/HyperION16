@@ -409,7 +409,7 @@ public:
                         ? freq1
                         : 440.0 * std::pow(2.0, (baseNote + static_cast<double>(osc3SemiBase + osc3FineBase * 0.01f) + osc3ModSemis - 69.0) / 12.0);
                     cachedOsc3Inc = std::min(0.48, freq3 * invSrSafe);
-                    if (osc3ModeVal < 2) {
+                    if (osc3ModeVal == 1 || osc3ModeVal == 6) {
                         osc3.setFrequency(freq3);
                         osc3.setMorphPosition(1.0f - effWavePos);
                         osc3.setUnison(1, 0.0f, 0.0f);
@@ -466,8 +466,8 @@ public:
             const bool needOsc3 = (osc3Mix > 0.001f) || (xmod.osc3ToOsc1Pitch > 0.001f)
                                || (xmod.osc3ToWavePos > 0.001f) || hasAudioRateFilterFM;
             if (needOsc3 && osc3ModeVal != 0) {
-                if (osc3ModeVal >= 2) {
-                    // Built-in TI2 Osc 3 analog waveforms: 2=Saw, 3=Pulse, 4=Triangle, 5=Sine
+                if (osc3ModeVal >= 2 && osc3ModeVal <= 5) {
+                    // Built-in TI2 Osc 3 analog waveforms: 2=Saw, 3=Pulse, 4=Triangle, 5=Sine (6=Wavetable falls through to table3)
                     float s3 = 0.0f;
                     if (osc3ModeVal == 2)      s3 = static_cast<float>(2.0 * osc3BuiltinPhase - 1.0);
                     else if (osc3ModeVal == 3) s3 = (osc3BuiltinPhase < 0.5) ? 0.9f : -0.9f;
@@ -2082,12 +2082,6 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
 }
 
 void HyperION16AudioProcessor::setCurrentProgram(int index) {
-    // Ignore redundant host program calls or DAW resets fired right after setStateInformation()
-    if (index == currentProgramIndex.load(std::memory_order_relaxed))
-        return;
-    if ((juce::Time::getMillisecondCounterHiRes() - lastStateRestoreTimeMs.load(std::memory_order_relaxed)) < 2000.0)
-        return;
-
     loadFactoryPreset(index);
 }
 
@@ -2327,14 +2321,9 @@ bool HyperION16AudioProcessor::loadMultiPerformanceFile(const juce::File& file) 
     if (!rootTree.isValid())
         return false;
 
-    juce::ValueTree multiTree;
-    if (rootTree.hasType("HyperION16Multi") || rootTree.hasType("HyperION16MultiPerformance"))
-        multiTree = rootTree;
-    else {
-        multiTree = rootTree.getChildWithName("HyperION16Multi");
-        if (!multiTree.isValid())
-            multiTree = rootTree.getChildWithName("HyperION16MultiPerformance");
-    }
+    juce::ValueTree multiTree = rootTree.hasType("HyperION16MultiPerformance")
+        ? rootTree
+        : rootTree.getChildWithName("HyperION16MultiPerformance");
 
     if (!multiTree.isValid())
         return false;
@@ -2381,7 +2370,6 @@ bool HyperION16AudioProcessor::loadMultiPerformanceFile(const juce::File& file) 
     }
 
     syncActivePartParamValuesFromLiveAPVTS(savedEditPart);
-    multiEngine.syncAllRoutingToAudio();
 
     const juce::String loadedMultiName = multiTree.getProperty("multiName").toString().trim().isNotEmpty()
         ? multiTree.getProperty("multiName").toString().trim()
@@ -2416,7 +2404,6 @@ void HyperION16AudioProcessor::getStateInformation(juce::MemoryBlock& destData) 
 }
 
 void HyperION16AudioProcessor::setStateInformation(const void* data, int sizeInBytes) {
-    lastStateRestoreTimeMs.store(juce::Time::getMillisecondCounterHiRes(), std::memory_order_relaxed);
     std::unique_ptr<juce::XmlElement> xml(getXmlFromBinary(data, sizeInBytes));
     if (xml != nullptr && xml->hasTagName(apvts.state.getType())) {
         auto tree = juce::ValueTree::fromXml(*xml);
@@ -2439,15 +2426,12 @@ void HyperION16AudioProcessor::setStateInformation(const void* data, int sizeInB
             if (savedMulti.isNotEmpty())  activeMultiName  = savedMulti;
         }
         currentProgramIndex.store(static_cast<int>(tree.getProperty("currentProgramIndex", 0)), std::memory_order_relaxed);
-        auto multiTree = tree.getChildWithName("HyperION16Multi");
-        if (!multiTree.isValid())
-            multiTree = tree.getChildWithName("HyperION16MultiPerformance");
+        auto multiTree = tree.getChildWithName("HyperION16MultiPerformance");
         if (multiTree.isValid()) {
             Redtails::Synth::MultiPerformanceSerializer::deserializeMultiOrMigrateLegacy(multiTree, multiEngine);
             for (int i = 0; i < Redtails::Synth::MultiTimbralEngine::kNumParts; ++i) {
                 auto& part = multiEngine.getPart(i);
                 if (part.patchState.isValid()) {
-                    Redtails::Synth::PatchTranslator::migrateStateTree(part.patchState);
                     const auto pid   = part.patchState.getProperty("partPatchId").toString();
                     const auto pname = part.patchState.getProperty("partPatchName").toString();
                     const auto pbank = part.patchState.getProperty("partPatchBank").toString();
@@ -2460,8 +2444,6 @@ void HyperION16AudioProcessor::setStateInformation(const void* data, int sizeInB
             tree.removeChild(multiTree, nullptr);
         }
         apvts.replaceState(tree);
-        syncActivePartFromProcessorState();
-        multiEngine.syncAllRoutingToAudio();
     }
 }
 

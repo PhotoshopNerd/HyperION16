@@ -74,12 +74,12 @@ public:
         }
 
         // Legacy/Factory parity: if a preset mixes in Osc 3 without explicitly
-        // specifying osc3_mode, enable Slave mode (1) so Osc 3 is not silenced.
+        // specifying osc3_mode, enable Wavetable mode (6) so Osc 3 plays osc3Wave with independent tuning.
         if (preset.params.find("osc3_mode") == preset.params.end()) {
             const auto mixIt = preset.params.find("osc3Mix");
             if (mixIt != preset.params.end() && mixIt->second > 0.001f) {
                 if (auto* modeParam = apvts.getParameter("osc3_mode")) {
-                    const float norm = std::clamp(modeParam->convertTo0to1(1.0f), 0.0f, 1.0f);
+                    const float norm = std::clamp(modeParam->convertTo0to1(6.0f), 0.0f, 1.0f);
                     modeParam->setValueNotifyingHost(norm);
                 }
             }

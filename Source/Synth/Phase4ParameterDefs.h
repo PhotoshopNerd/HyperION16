@@ -104,7 +104,7 @@ inline void addPhase4Parameters(juce::AudioProcessorValueTreeState::ParameterLay
 
     // Osc 3 & TI2 Osc Parity
     layout.add(std::make_unique<APC>(osc3Mode, "Osc 3 Mode",
-        juce::StringArray{ "Off", "Slave", "Saw", "Pulse", "Triangle", "Sine" }, 0));
+        juce::StringArray{ "Off", "Slave", "Saw", "Pulse", "Triangle", "Sine", "Wavetable" }, 0));
     // osc3Semi, osc3Fine (osc3Detune), and osc3Mix (osc3Level) are registered in core layout
 
     layout.add(std::make_unique<APF>(oscBalance,     "Osc 1/2 Balance",  NR(-1.0f, 1.0f, 0.001f), 0.0f));
