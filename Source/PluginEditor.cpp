@@ -748,7 +748,7 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
         "Off", "Env 1 (Amp)", "Env 2 (Filter)", "Env 3 (Mod)",
         "LFO 1", "LFO 2", "LFO 3",
         "Velocity", "Mod Wheel", "Aftertouch", "Key Track",
-        "Animate 1", "Animate 2"
+        "Animate 1", "Animate 2", "Env 4 (Mod)"
     };
     const juce::StringArray modDstNames {
         "Off",
@@ -1696,13 +1696,13 @@ void HyperION16AudioProcessorEditor::paint(juce::Graphics& g) {
             auto rowDRect = innerCol.removeFromTop(rH);
             drawRecessedSubCard(g, rowDRect, 4.0f, pal.subCardBg.withAlpha(0.88f), pal.borderSubtle);
             auto rDTagStrip = rowDRect.reduced(6.0f, 2.0f).removeFromTop(12.0f);
-            const float w7Tag = (rowDRect.getWidth() - 6.0f) / 7.0f;
+            const float w9Tag = (rowDRect.getWidth() - 6.0f) / 9.0f;
             g.setFont(juce::FontOptions(8.6f, juce::Font::bold));
             g.setColour(pal.accentPrimary);
-            g.drawText("SUB OSC", rDTagStrip.withWidth(w7Tag * 2.0f), juce::Justification::centredLeft);
-            g.drawText("NOISE",   rDTagStrip.withX(rowDRect.getX() + 3.0f + w7Tag * 2.0f).withWidth(w7Tag * 2.0f), juce::Justification::centredLeft);
+            g.drawText("SUB OSC",  rDTagStrip.withWidth(w9Tag * 2.0f), juce::Justification::centredLeft);
+            g.drawText("NOISE",    rDTagStrip.withX(rowDRect.getX() + 3.0f + w9Tag * 2.0f).withWidth(w9Tag * 2.0f), juce::Justification::centredLeft);
             g.setColour(pal.accentTertiary);
-            g.drawText("HYPERSAW", rDTagStrip.withX(rowDRect.getX() + 3.0f + w7Tag * 4.0f).withWidth(w7Tag), juce::Justification::centredLeft);
+            g.drawText("HYPERSAW", rDTagStrip.withX(rowDRect.getX() + 3.0f + w9Tag * 4.0f).withWidth(w9Tag * 5.0f), juce::Justification::centredLeft);
 
             innerCol.removeFromTop(4.0f);
             drawRowTag(innerCol, "POLY-MOD / VOICE", pal.accentSecondary);

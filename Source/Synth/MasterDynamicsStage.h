@@ -58,13 +58,22 @@ public:
         lastGainReductionDb = 0.0f;
     }
 
+    int getLatencySamples() const noexcept
+    {
+        return params.bypassed ? 0 : lookaheadSamples;
+    }
+
     void setParameters(const Parameters& newParams) noexcept
     {
+        const bool bypassChanged = (newParams.bypassed != params.bypassed);
         params.glueThresholdDb  = std::clamp(newParams.glueThresholdDb, -30.0f, 0.0f);
         params.glueRatio        = std::clamp(newParams.glueRatio, 1.5f, 10.0f);
         params.glueMakeupDb     = std::clamp(newParams.glueMakeupDb, 0.0f, 12.0f);
         params.limiterCeilingDb = std::clamp(newParams.limiterCeilingDb, -6.0f, -0.1f);
         params.bypassed         = newParams.bypassed;
+
+        if (bypassChanged)
+            reset();
     }
 
     void process(juce::AudioBuffer<float>& buffer) noexcept

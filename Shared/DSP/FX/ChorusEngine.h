@@ -122,7 +122,7 @@ public:
                 wetR = 0.5f * (v1 + v3);
             }
 
-            constexpr float wetGain = 1.5f;
+            constexpr float wetGain = 1.10f;
             const float mid  = 0.5f * (wetL + wetR);
             const float side = 0.5f * (wetL - wetR) * spread;
             wetL = lpL.process(hpL.process(mid + side)) * wetGain;

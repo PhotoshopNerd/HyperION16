@@ -24,7 +24,7 @@ struct FilterDelayParams {
     float flutterRateHz = 0.6f;    // Tape flutter LFO rate (0.1..8 Hz)
     float flutterDepthMs = 0.8f;   // Tape flutter depth (0..6 ms)
     float saturation01 = 0.2f;     // Tape warmth in feedback loop
-    float mix01 = 0.3f;            // 0..1 dry/wet
+    float mix01 = 0.0f;            // 0..1 dry/wet (bypassed by default)
 };
 
 // Virus TI2-Style Modulated Tape / Resonant Filter Delay

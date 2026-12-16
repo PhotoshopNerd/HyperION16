@@ -25,11 +25,18 @@ public:
     // Sub-oscillator (-1 or -2 octaves below fundamental)
     inline float processSub(float freqHz, int octaveDown, SubWaveform wave) noexcept {
         const double div = (octaveDown >= 2) ? 0.25 : 0.5;
-        subPhase += static_cast<double>(freqHz) * div * invSampleRate;
+        const double dt  = std::clamp(static_cast<double>(freqHz) * div * invSampleRate, 0.0, 0.48);
+        subPhase += dt;
         if (subPhase >= 1.0) subPhase -= 1.0;
 
-        if (wave == SubWaveform::Square)
-            return (subPhase < 0.5) ? 1.0f : -1.0f;
+        if (wave == SubWaveform::Square) {
+            float sq = (subPhase < 0.5) ? 1.0f : -1.0f;
+            sq += polyBlep(subPhase, dt);
+            double shifted = subPhase + 0.5;
+            if (shifted >= 1.0) shifted -= 1.0;
+            sq -= polyBlep(shifted, dt);
+            return sq;
+        }
 
         if (wave == SubWaveform::Sine)
             return std::sin(static_cast<float>(subPhase * 6.28318530717958647692));
@@ -48,15 +55,16 @@ public:
         rngState = x;
         const float white = (static_cast<float>(x) * 4.65661287e-10f) - 1.0f;
 
+        const float srScale = static_cast<float>(44100.0 * invSampleRate);
         const float c = std::clamp(colorNeg1ToPos1, -1.0f, 1.0f);
         if (c < 0.0f) {
             const float amt = -c;
-            const float alpha = 0.02f + (1.0f - amt) * 0.45f;
+            const float alpha = std::min(0.99f, (0.02f + (1.0f - amt) * 0.45f) * srScale);
             noiseLp += alpha * (white - noiseLp);
             return white * (1.0f - amt) + noiseLp * amt * 1.8f;
         }
         if (c > 0.0f) {
-            const float alpha = 0.05f + c * 0.55f;
+            const float alpha = std::min(0.99f, (0.05f + c * 0.55f) * srScale);
             noiseHp += alpha * (white - noiseHp);
             const float hp = white - noiseHp;
             return white * (1.0f - c) + hp * c * 1.4f;
@@ -72,6 +80,18 @@ public:
     }
 
 private:
+    static inline float polyBlep(double t, double dt) noexcept {
+        if (t < dt) {
+            const double x = t / dt;
+            return static_cast<float>(x + x - x * x - 1.0);
+        }
+        if (t > 1.0 - dt) {
+            const double x = (t - 1.0) / dt;
+            return static_cast<float>(x * x + x + x + 1.0);
+        }
+        return 0.0f;
+    }
+
     double sampleRate = 44100.0;
     double invSampleRate = 1.0 / 44100.0;
     double subPhase = 0.0;

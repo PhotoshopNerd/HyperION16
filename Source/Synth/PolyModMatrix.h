@@ -32,7 +32,8 @@ enum class ModSource : int {
     KeyTrack = 10,
     Animate1 = 11,
     Animate2 = 12,
-    NumSources = 13
+    Env4Mod = 13,
+    NumSources = 14
 };
 
 enum class ModDest : int {

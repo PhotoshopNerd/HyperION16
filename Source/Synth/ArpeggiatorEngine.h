@@ -147,6 +147,7 @@ public:
 
     void prepare(double newSampleRate) noexcept {
         sampleRate = std::max(1.0, newSampleRate);
+        inputMidiScratch.ensureSize(2048);
         outputBuffer.ensureSize(2048);
         reset();
     }
@@ -564,31 +565,13 @@ public:
         const double beatsPerStep = divisionToBeats(cfg.rate);
         const double baseStepSamples = (60.0 / std::max(20.0, bpm)) * beatsPerStep * sampleRate;
 
+        inputMidiScratch.swapWith(midiMessages);
         outputBuffer.clear();
 
-        // 1. Collect incoming note events and pass through non-note MIDI (CC, PitchBend, Aftertouch)
-        for (const auto metadata : midiMessages) {
-            const auto msg = metadata.getMessage();
-            const int samplePos = metadata.samplePosition;
+        auto midiIt  = inputMidiScratch.cbegin();
+        const auto midiEnd = inputMidiScratch.cend();
 
-            if (msg.isNoteOn()) {
-                handleNoteOn(msg.getNoteNumber(), msg.getChannel(), cfg.holdLatch);
-            } else if (msg.isNoteOff()) {
-                handleNoteOff(msg.getNoteNumber(), cfg.holdLatch);
-            } else if (msg.isAllNotesOff() || msg.isAllSoundOff()) {
-                heldNotesCount = 0;
-                latchedNotesCount = 0;
-                flushActiveNotes(outputBuffer, samplePos);
-                outputBuffer.addEvent(msg, samplePos);
-            } else {
-                outputBuffer.addEvent(msg, samplePos);
-            }
-        }
-
-        const int activePoolCount = cfg.holdLatch ? latchedNotesCount : heldNotesCount;
-        if (activePoolCount == 0) {
-            if (activeOutNotesCount > 0)
-                flushActiveNotes(outputBuffer, 0);
+        auto resetIdleState = [&]() noexcept {
             currentStepIndex = 0;
             samplesUntilNextStep = 0.0;
             samplesUntilGateOff = -1.0;
@@ -598,32 +581,50 @@ public:
                 lanePlayheads[static_cast<size_t>(l)].store(0, std::memory_order_relaxed);
             }
             clearParamLaneOutputs();
-            midiMessages.swapWith(outputBuffer);
-            return;
-        }
+        };
 
-        // 2. Advance sample-accurate step & gate timers across the block
-        int pos = 0;
-        while (pos < numSamples) {
-            const int remaining = numSamples - pos;
+        bool wasActive = (cfg.holdLatch ? latchedNotesCount : heldNotesCount) > 0 || activeOutNotesCount > 0;
 
-            // Check if gate-off happens before next step
-            if (samplesUntilGateOff >= 0.0 && samplesUntilGateOff < samplesUntilNextStep) {
-                if (samplesUntilGateOff < static_cast<double>(remaining)) {
-                    const int eventSample = pos + static_cast<int>(samplesUntilGateOff);
-                    flushActiveNotes(outputBuffer, eventSample);
-                    samplesUntilNextStep -= samplesUntilGateOff;
-                    pos = eventSample;
-                    samplesUntilGateOff = -1.0;
-                    continue;
+        for (int s = 0; s < numSamples; ++s) {
+            // 1. Ingest incoming MIDI at exact samplePosition
+            while (midiIt != midiEnd && (*midiIt).samplePosition <= s) {
+                const auto msg = (*midiIt).getMessage();
+                if (msg.isNoteOn()) {
+                    handleNoteOn(msg.getNoteNumber(), msg.getChannel(), cfg.holdLatch);
+                } else if (msg.isNoteOff()) {
+                    handleNoteOff(msg.getNoteNumber(), cfg.holdLatch);
+                } else if (msg.isAllNotesOff() || msg.isAllSoundOff()) {
+                    heldNotesCount = 0;
+                    latchedNotesCount = 0;
+                    flushActiveNotes(outputBuffer, s);
+                    outputBuffer.addEvent(msg, s);
+                } else {
+                    outputBuffer.addEvent(msg, s);
                 }
+                ++midiIt;
             }
 
-            // Check if next step triggers inside this block
-            if (samplesUntilNextStep < static_cast<double>(remaining)) {
-                const int eventSample = pos + static_cast<int>(std::max(0.0, samplesUntilNextStep));
-                pos = eventSample;
+            const int activePoolCount = cfg.holdLatch ? latchedNotesCount : heldNotesCount;
+            if (activePoolCount == 0) {
+                if (wasActive || activeOutNotesCount > 0) {
+                    if (activeOutNotesCount > 0)
+                        flushActiveNotes(outputBuffer, s);
+                    resetIdleState();
+                    wasActive = false;
+                }
+                continue;
+            }
 
+            wasActive = true;
+
+            // 2. Sample-accurate gate-off check
+            if (samplesUntilGateOff >= 0.0 && samplesUntilGateOff < 1.0) {
+                flushActiveNotes(outputBuffer, s);
+                samplesUntilGateOff = -1.0;
+            }
+
+            // 3. Sample-accurate step trigger check
+            if (samplesUntilNextStep <= 0.0) {
                 // Resolve independent polymetric step index for each of the 7 lanes
                 std::array<int, kNumLanes> laneStep {};
                 for (int l = 0; l < kNumLanes; ++l) {
@@ -649,9 +650,9 @@ public:
                 const double thisStepSamples = std::max(64.0, baseStepSamples + (isEvenStep ? swingOffset : -swingOffset));
 
                 if (!stepTie) {
-                    flushActiveNotes(outputBuffer, eventSample);
+                    flushActiveNotes(outputBuffer, s);
                     if (stepActive) {
-                        triggerStepNotes(outputBuffer, eventSample, cfg, stepVel, stepOctOff);
+                        triggerStepNotes(outputBuffer, s, cfg, stepVel, stepOctOff);
                     }
                 }
 
@@ -664,14 +665,32 @@ public:
                     samplesUntilGateOff = -1.0;
                 }
 
-                samplesUntilNextStep = thisStepSamples;
-            } else {
-                // Advance timers to end of block
-                samplesUntilNextStep -= static_cast<double>(remaining);
-                if (samplesUntilGateOff >= 0.0)
-                    samplesUntilGateOff -= static_cast<double>(remaining);
-                break;
+                samplesUntilNextStep += thisStepSamples;
             }
+
+            // Advance timers by 1 sample
+            samplesUntilNextStep -= 1.0;
+            if (samplesUntilGateOff >= 0.0)
+                samplesUntilGateOff -= 1.0;
+        }
+
+        // Drain any remaining MIDI events stamped past the end of the block
+        const int lastSample = std::max(0, numSamples - 1);
+        while (midiIt != midiEnd) {
+            const auto msg = (*midiIt).getMessage();
+            if (msg.isNoteOn()) {
+                handleNoteOn(msg.getNoteNumber(), msg.getChannel(), cfg.holdLatch);
+            } else if (msg.isNoteOff()) {
+                handleNoteOff(msg.getNoteNumber(), cfg.holdLatch);
+            } else if (msg.isAllNotesOff() || msg.isAllSoundOff()) {
+                heldNotesCount = 0;
+                latchedNotesCount = 0;
+                flushActiveNotes(outputBuffer, lastSample);
+                outputBuffer.addEvent(msg, lastSample);
+            } else {
+                outputBuffer.addEvent(msg, lastSample);
+            }
+            ++midiIt;
         }
 
         midiMessages.swapWith(outputBuffer);
@@ -972,6 +991,7 @@ private:
     float currentModOutput = 0.0f;
     uint32_t rngState = 0x12345678u;
 
+    juce::MidiBuffer inputMidiScratch;
     juce::MidiBuffer outputBuffer;
 };
 

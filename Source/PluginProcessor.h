@@ -23,15 +23,22 @@
 
 class HyperION16AudioProcessor : public juce::AudioProcessor {
 public:
-    // One-pole DC blocker (~20-30 Hz HPF at 44.1/48 kHz) to prevent DC offset pops in rectifier modes
+    // Sample-rate-aware one-pole DC blocker (~20 Hz HPF) to prevent DC offset pops in rectifier modes
     struct DCBlocker {
         float x1 = 0.0f;
         float y1 = 0.0f;
+        float r  = 0.9971f;
+
+        void prepare(double sampleRate) noexcept {
+            const double sr = std::max(8000.0, sampleRate);
+            r = static_cast<float>(std::clamp(1.0 - (6.28318530718 * 20.0 / sr), 0.90, 0.9995));
+            reset();
+        }
 
         void reset() noexcept { x1 = y1 = 0.0f; }
 
         inline float process(float x) noexcept {
-            const float y = x - x1 + 0.995f * y1;
+            const float y = x - x1 + r * y1;
             x1 = x;
             y1 = y;
             return y;
@@ -406,14 +413,15 @@ public:
     float  getOutputPeakRight()  const noexcept { return peakRight.load(std::memory_order_relaxed); }
     float  getGainReductionDb()  const noexcept { return gainReductionDb.load(std::memory_order_relaxed); }
 
-    // Lock-free voice modulator telemetry for post-bus Master FX modulation (LFO 1-3 & Env 1-3)
-    void publishVoiceModTelemetry(int partIdx, float env1, float env2, float env3,
+    // Lock-free voice modulator telemetry for post-bus Master FX modulation (LFO 1-3 & Env 1-4)
+    void publishVoiceModTelemetry(int partIdx, float env1, float env2, float env3, float env4,
                                   float lfo1, float lfo2, float lfo3) const noexcept
     {
         if (partIdx == multiEngine.getActiveEditPart()) {
             lastVoiceEnv1.store(env1, std::memory_order_relaxed);
             lastVoiceEnv2.store(env2, std::memory_order_relaxed);
             lastVoiceEnv3.store(env3, std::memory_order_relaxed);
+            lastVoiceEnv4.store(env4, std::memory_order_relaxed);
             lastVoiceLfo1.store(lfo1, std::memory_order_relaxed);
             lastVoiceLfo2.store(lfo2, std::memory_order_relaxed);
             lastVoiceLfo3.store(lfo3, std::memory_order_relaxed);
@@ -426,6 +434,7 @@ public:
 private:
     void cacheParameterPointers();
     void sanitizeLoadedPresetState();
+    void sanitizePatchTree(juce::ValueTree& stateTree);
     void syncActivePartFromProcessorState();
     void syncPartParamValuesFromTree(int partIndex, const juce::ValueTree& stateTree);
     void syncActivePartParamValuesFromLiveAPVTS(int activePartIdx) noexcept;
@@ -445,19 +454,272 @@ private:
     FDN8Engine                    reverbEngine;
     Redtails::Synth::MasterDynamicsStage masterDynamics;
 
-    // Virus TI2 3-Band EQ + Analog Boost stereo IIR filters
-    juce::dsp::IIR::Filter<float> eqLowL, eqLowR;
-    juce::dsp::IIR::Filter<float> eqMidL, eqMidR;
-    juce::dsp::IIR::Filter<float> eqHighL, eqHighR;
-    juce::dsp::IIR::Filter<float> analogBoostL, analogBoostR;
+    // Zero-allocation fixed-capacity monophonic / legato held-note stack (audio-thread safe)
+    struct FixedNoteStack {
+        std::array<int, 128> notes {};
+        int count = 0;
+
+        void clear() noexcept { count = 0; }
+
+        void erase(int note) noexcept {
+            int write = 0;
+            for (int i = 0; i < count; ++i) {
+                if (notes[static_cast<size_t>(i)] != note)
+                    notes[static_cast<size_t>(write++)] = notes[static_cast<size_t>(i)];
+            }
+            count = write;
+        }
+
+        void push(int note) noexcept {
+            erase(note);
+            if (count < 128)
+                notes[static_cast<size_t>(count++)] = note;
+        }
+
+        bool empty() const noexcept { return count == 0; }
+        int back() const noexcept { return (count > 0) ? notes[static_cast<size_t>(count - 1)] : 0; }
+    };
+
+    // Zero-allocation stereo RBJ 3-Band EQ + Analog Boost + Character stage (no audio-thread heap allocations)
+    struct MasterEQCharacterStage {
+        struct BiquadStereo {
+            float b0 = 1.0f, b1 = 0.0f, b2 = 0.0f, a1 = 0.0f, a2 = 0.0f;
+            float z1L = 0.0f, z2L = 0.0f, z1R = 0.0f, z2R = 0.0f;
+
+            void reset() noexcept { z1L = z2L = z1R = z2R = 0.0f; }
+
+            inline void processSample(float& l, float& r) noexcept {
+                const float outL = b0 * l + z1L;
+                z1L = b1 * l - a1 * outL + z2L;
+                z2L = b2 * l - a2 * outL;
+                l = outL;
+
+                const float outR = b0 * r + z1R;
+                z1R = b1 * r - a1 * outR + z2R;
+                z2R = b2 * r - a2 * outR;
+                r = outR;
+            }
+
+            void setLowShelf(double sr, float freqHz, float q, float gainDb) noexcept {
+                const double f  = std::clamp(static_cast<double>(freqHz), 20.0, sr * 0.45);
+                const double A  = std::pow(10.0, static_cast<double>(gainDb) / 40.0);
+                const double w0 = 6.28318530717958647692 * f / sr;
+                const double cw = std::cos(w0);
+                const double sw = std::sin(w0);
+                const double alpha = sw / (2.0 * std::max(0.1, static_cast<double>(q)));
+                const double twoSqrtAAlpha = 2.0 * std::sqrt(A) * alpha;
+
+                const double rawB0 = A * ((A + 1.0) - (A - 1.0) * cw + twoSqrtAAlpha);
+                const double rawB1 = 2.0 * A * ((A - 1.0) - (A + 1.0) * cw);
+                const double rawB2 = A * ((A + 1.0) - (A - 1.0) * cw - twoSqrtAAlpha);
+                const double rawA0 = (A + 1.0) + (A - 1.0) * cw + twoSqrtAAlpha;
+                const double rawA1 = -2.0 * ((A - 1.0) + (A + 1.0) * cw);
+                const double rawA2 = (A + 1.0) + (A - 1.0) * cw - twoSqrtAAlpha;
+                const double invA0 = 1.0 / rawA0;
+                b0 = static_cast<float>(rawB0 * invA0);
+                b1 = static_cast<float>(rawB1 * invA0);
+                b2 = static_cast<float>(rawB2 * invA0);
+                a1 = static_cast<float>(rawA1 * invA0);
+                a2 = static_cast<float>(rawA2 * invA0);
+            }
+
+            void setPeak(double sr, float freqHz, float q, float gainDb) noexcept {
+                const double f  = std::clamp(static_cast<double>(freqHz), 20.0, sr * 0.45);
+                const double A  = std::pow(10.0, static_cast<double>(gainDb) / 40.0);
+                const double w0 = 6.28318530717958647692 * f / sr;
+                const double cw = std::cos(w0);
+                const double sw = std::sin(w0);
+                const double alpha = sw / (2.0 * std::max(0.1, static_cast<double>(q)));
+
+                const double rawB0 = 1.0 + alpha * A;
+                const double rawB1 = -2.0 * cw;
+                const double rawB2 = 1.0 - alpha * A;
+                const double rawA0 = 1.0 + alpha / A;
+                const double rawA1 = -2.0 * cw;
+                const double rawA2 = 1.0 - alpha / A;
+                const double invA0 = 1.0 / rawA0;
+                b0 = static_cast<float>(rawB0 * invA0);
+                b1 = static_cast<float>(rawB1 * invA0);
+                b2 = static_cast<float>(rawB2 * invA0);
+                a1 = static_cast<float>(rawA1 * invA0);
+                a2 = static_cast<float>(rawA2 * invA0);
+            }
+
+            void setHighShelf(double sr, float freqHz, float q, float gainDb) noexcept {
+                const double f  = std::clamp(static_cast<double>(freqHz), 20.0, sr * 0.45);
+                const double A  = std::pow(10.0, static_cast<double>(gainDb) / 40.0);
+                const double w0 = 6.28318530717958647692 * f / sr;
+                const double cw = std::cos(w0);
+                const double sw = std::sin(w0);
+                const double alpha = sw / (2.0 * std::max(0.1, static_cast<double>(q)));
+                const double twoSqrtAAlpha = 2.0 * std::sqrt(A) * alpha;
+
+                const double rawB0 = A * ((A + 1.0) + (A - 1.0) * cw + twoSqrtAAlpha);
+                const double rawB1 = -2.0 * A * ((A - 1.0) + (A + 1.0) * cw);
+                const double rawB2 = A * ((A + 1.0) + (A - 1.0) * cw - twoSqrtAAlpha);
+                const double rawA0 = (A + 1.0) - (A - 1.0) * cw + twoSqrtAAlpha;
+                const double rawA1 = 2.0 * ((A - 1.0) - (A + 1.0) * cw);
+                const double rawA2 = (A + 1.0) - (A - 1.0) * cw - twoSqrtAAlpha;
+                const double invA0 = 1.0 / rawA0;
+                b0 = static_cast<float>(rawB0 * invA0);
+                b1 = static_cast<float>(rawB1 * invA0);
+                b2 = static_cast<float>(rawB2 * invA0);
+                a1 = static_cast<float>(rawA1 * invA0);
+                a2 = static_cast<float>(rawA2 * invA0);
+            }
+        };
+
+        double sampleRate = 44100.0;
+        BiquadStereo eqLow, eqMid, eqHigh, analogBoost, charLow, charHigh;
+
+        float lastLG = -999.0f, lastLF = -999.0f;
+        float lastMG = -999.0f, lastMF = -999.0f, lastMQ = -999.0f;
+        float lastHG = -999.0f, lastHF = -999.0f;
+        float lastBoost = -999.0f, lastBoostTune = -999.0f;
+        int   lastCharMode = -1;
+
+        void prepare(double sr) noexcept {
+            sampleRate = (sr > 1000.0) ? sr : 44100.0;
+            eqLow.reset(); eqMid.reset(); eqHigh.reset();
+            analogBoost.reset(); charLow.reset(); charHigh.reset();
+            lastLG = lastLF = lastMG = lastMF = lastMQ = lastHG = lastHF = -999.0f;
+            lastBoost = lastBoostTune = -999.0f;
+            lastCharMode = -1;
+        }
+
+        void processBlock(juce::AudioBuffer<float>& bus,
+                          float eqLG, float eqLFNorm,
+                          float eqMG, float eqMFNorm, float eqMQNorm,
+                          float eqHG, float eqHFNorm,
+                          float aBoost, float aBoostTune,
+                          int charMode) noexcept
+        {
+            const int numSamples = bus.getNumSamples();
+            if (bus.getNumChannels() < 2 || numSamples <= 0)
+                return;
+
+            const bool useLow  = std::abs(eqLG) > 0.05f;
+            const bool useMid  = std::abs(eqMG) > 0.05f;
+            const bool useHigh = std::abs(eqHG) > 0.05f;
+            const bool useBoost = (aBoost > 0.005f);
+            const bool useChar  = (charMode > 0);
+
+            if (!useLow && !useMid && !useHigh && !useBoost && !useChar)
+                return;
+
+            if (useLow) {
+                const float lf = 40.0f + eqLFNorm * 360.0f;
+                if (std::abs(eqLG - lastLG) > 1.0e-4f || std::abs(lf - lastLF) > 0.1f) {
+                    eqLow.setLowShelf(sampleRate, lf, 0.707f, eqLG);
+                    lastLG = eqLG;
+                    lastLF = lf;
+                }
+            }
+            if (useMid) {
+                const float mf = 200.0f + eqMFNorm * 5800.0f;
+                const float mq = 0.4f + eqMQNorm * 4.0f;
+                if (std::abs(eqMG - lastMG) > 1.0e-4f || std::abs(mf - lastMF) > 0.1f || std::abs(mq - lastMQ) > 1.0e-4f) {
+                    eqMid.setPeak(sampleRate, mf, mq, eqMG);
+                    lastMG = eqMG;
+                    lastMF = mf;
+                    lastMQ = mq;
+                }
+            }
+            if (useHigh) {
+                const float hf = 2000.0f + eqHFNorm * 12000.0f;
+                if (std::abs(eqHG - lastHG) > 1.0e-4f || std::abs(hf - lastHF) > 0.1f) {
+                    eqHigh.setHighShelf(sampleRate, hf, 0.707f, eqHG);
+                    lastHG = eqHG;
+                    lastHF = hf;
+                }
+            }
+            if (useBoost) {
+                const float boostFreq = 55.0f + aBoostTune * 240.0f;
+                if (std::abs(aBoost - lastBoost) > 1.0e-4f || std::abs(boostFreq - lastBoostTune) > 0.1f) {
+                    analogBoost.setLowShelf(sampleRate, boostFreq, 0.85f, aBoost * 9.0f);
+                    lastBoost = aBoost;
+                    lastBoostTune = boostFreq;
+                }
+            }
+
+            float charDrive = 1.0f;
+            if (useChar) {
+                if (charMode != lastCharMode) {
+                    switch (charMode) {
+                        case 1: // Analog Boost / Warm
+                            charLow.setLowShelf(sampleRate, 110.0f, 0.75f, 2.5f);
+                            charHigh.setHighShelf(sampleRate, 8000.0f, 0.707f, 0.5f);
+                            break;
+                        case 2: // Vintage 1
+                            charLow.setLowShelf(sampleRate, 140.0f, 0.75f, 2.0f);
+                            charHigh.setHighShelf(sampleRate, 6500.0f, 0.707f, -2.0f);
+                            break;
+                        case 3: // Vintage 2
+                            charLow.setLowShelf(sampleRate, 180.0f, 0.80f, 3.0f);
+                            charHigh.setHighShelf(sampleRate, 4800.0f, 0.707f, -3.5f);
+                            break;
+                        case 4: // Vintage 3
+                            charLow.setLowShelf(sampleRate, 100.0f, 0.85f, 4.0f);
+                            charHigh.setHighShelf(sampleRate, 3500.0f, 0.707f, -5.0f);
+                            break;
+                        default: // Pad Opener / Air
+                            charLow.setLowShelf(sampleRate, 160.0f, 0.707f, -1.5f);
+                            charHigh.setHighShelf(sampleRate, 8000.0f, 0.707f, 3.5f);
+                            break;
+                    }
+                    lastCharMode = charMode;
+                }
+                if (charMode == 1)      charDrive = 1.12f;
+                else if (charMode == 2) charDrive = 1.18f;
+                else if (charMode == 3) charDrive = 1.28f;
+                else if (charMode == 4) charDrive = 1.40f;
+            }
+
+            const float boostDrive = 1.0f + aBoost * 0.35f;
+            float* chL = bus.getWritePointer(0);
+            float* chR = bus.getWritePointer(1);
+            for (int i = 0; i < numSamples; ++i) {
+                float l = chL[i];
+                float r = chR[i];
+                if (useLow)  eqLow.processSample(l, r);
+                if (useMid)  eqMid.processSample(l, r);
+                if (useHigh) eqHigh.processSample(l, r);
+                if (useBoost) {
+                    analogBoost.processSample(l, r);
+                    l = std::tanh(l * boostDrive);
+                    r = std::tanh(r * boostDrive);
+                }
+                if (useChar) {
+                    charLow.processSample(l, r);
+                    charHigh.processSample(l, r);
+                    if (charDrive > 1.01f) {
+                        l = std::tanh(l * charDrive);
+                        r = std::tanh(r * charDrive);
+                    }
+                }
+                chL[i] = l;
+                chR[i] = r;
+            }
+        }
+    };
+
+    MasterEQCharacterStage masterEqCharacter;
     double currentSampleRate = 44100.0;
     float distHoldL = 0.0f, distHoldR = 0.0f;
     int   distHoldCounter = 0;
     DCBlocker distDcL, distDcR;
+    int   reverbSendTailSamples = 0;
 
-    // Phase 2: Per-part monophonic / legato held-note stacks
-    std::array<std::vector<int>, Redtails::Synth::MultiTimbralEngine::kNumParts> monoNoteStacks;
+    // Phase 2: Per-part monophonic / legato held-note stacks (zero audio-thread allocations)
+    std::array<FixedNoteStack, Redtails::Synth::MultiTimbralEngine::kNumParts> monoNoteStacks;
     std::array<int, Redtails::Synth::MultiTimbralEngine::kNumParts> monoActiveNote {};
+    juce::MidiBuffer monoMidiScratch;
+
+    std::array<int, Redtails::Synth::MultiTimbralEngine::kNumParts> lastAppliedApvtsArpMode = [] {
+        std::array<int, Redtails::Synth::MultiTimbralEngine::kNumParts> a {};
+        a.fill(-1);
+        return a;
+    }();
 
     bool phaserWasActive = false;
     bool chorusWasActive = false;
@@ -484,6 +746,7 @@ private:
     mutable std::atomic<float> lastVoiceEnv1 { 0.0f };
     mutable std::atomic<float> lastVoiceEnv2 { 0.0f };
     mutable std::atomic<float> lastVoiceEnv3 { 0.0f };
+    mutable std::atomic<float> lastVoiceEnv4 { 0.0f };
     mutable std::atomic<float> lastVoiceLfo1 { 0.0f };
     mutable std::atomic<float> lastVoiceLfo2 { 0.0f };
     mutable std::atomic<float> lastVoiceLfo3 { 0.0f };

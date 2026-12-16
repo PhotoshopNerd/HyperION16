@@ -88,6 +88,7 @@ public:
         lastDrive = -1.0f;
         lastResCurve = -1.0f;
         lastMinDamp = -1.0f;
+        lastDriveScale = -1.0f;
         reset();
     }
 
@@ -108,7 +109,8 @@ public:
             && std::abs(resonance - lastRes) < 1.0e-5f
             && std::abs(driveAmount - lastDrive) < 1.0e-5f
             && std::abs(resCurveExponent - lastResCurve) < 1.0e-5f
-            && std::abs(minDamping - lastMinDamp) < 1.0e-5f)
+            && std::abs(minDamping - lastMinDamp) < 1.0e-5f
+            && std::abs(driveScale - lastDriveScale) < 1.0e-5f)
         {
             return;
         }
@@ -117,6 +119,7 @@ public:
         lastDrive = driveAmount;
         lastResCurve = resCurveExponent;
         lastMinDamp = minDamping;
+        lastDriveScale = driveScale;
 
         const double fc = std::clamp(static_cast<double>(cutoffHz), 15.0, sampleRate * 0.47);
         const double gd = std::tan(juce::MathConstants<double>::pi * fc * invSampleRate);
@@ -134,6 +137,16 @@ public:
         a1 = static_cast<float>(a1d);
         a2 = static_cast<float>(a2d);
         a3 = static_cast<float>(a3d);
+
+        // Stage 2 damping floor prevents Q^2 blowup in 24 dB SVF cascades
+        const double kd2  = std::max(0.45, std::sqrt(kd * 2.0));
+        const double a1d2 = 1.0 / (1.0 + gd * (gd + kd2));
+        const double a2d2 = gd * a1d2;
+        const double a3d2 = gd * a2d2;
+        k_s2  = static_cast<float>(kd2);
+        a1_s2 = static_cast<float>(a1d2);
+        a2_s2 = static_cast<float>(a2d2);
+        a3_s2 = static_cast<float>(a3d2);
 
         drive = 1.0f + std::clamp(driveAmount, 0.0f, 1.0f) * driveScale;
         invDrive = 1.0f / std::tanh(drive);
@@ -252,22 +265,22 @@ public:
         float s1L = 0.0f, s1R = 0.0f;
         processModeStereo(inL, inR, mode, s1L, s1R);
 
-        // Stage 2 (no double input drive)
+        // Stage 2 (no double input drive; uses gentler Stage-2 damping to prevent Q^2 blowup)
         const float v3L = s1L - ic2L_s2;
-        const float v1L = a1 * ic1L_s2 + a2 * v3L;
-        const float v2L = ic2L_s2 + a2 * ic1L_s2 + a3 * v3L;
+        const float v1L = a1_s2 * ic1L_s2 + a2_s2 * v3L;
+        const float v2L = ic2L_s2 + a2_s2 * ic1L_s2 + a3_s2 * v3L;
         ic1L_s2 = fastTanh((2.0f * v1L - ic1L_s2) * 0.45f) * 2.2222222f;
         ic2L_s2 = fastTanh((2.0f * v2L - ic2L_s2) * 0.45f) * 2.2222222f;
 
         const float v3R = s1R - ic2R_s2;
-        const float v1R = a1 * ic1R_s2 + a2 * v3R;
-        const float v2R = ic2R_s2 + a2 * ic1R_s2 + a3 * v3R;
+        const float v1R = a1_s2 * ic1R_s2 + a2_s2 * v3R;
+        const float v2R = ic2R_s2 + a2_s2 * ic1R_s2 + a3_s2 * v3R;
         ic1R_s2 = fastTanh((2.0f * v1R - ic1R_s2) * 0.45f) * 2.2222222f;
         ic2R_s2 = fastTanh((2.0f * v2R - ic2R_s2) * 0.45f) * 2.2222222f;
 
         if (mode == 2) {
-            outL = s1L - k * v1L - v2L;
-            outR = s1R - k * v1R - v2R;
+            outL = s1L - k_s2 * v1L - v2L;
+            outR = s1R - k_s2 * v1R - v2R;
         } else {
             outL = v1L;
             outR = v1R;
@@ -278,8 +291,9 @@ private:
     double sampleRate = 48000.0;
     double invSampleRate = 1.0 / 48000.0;
     float lastCutoff = -1.0f, lastRes = -1.0f, lastDrive = -1.0f;
-    float lastResCurve = -1.0f, lastMinDamp = -1.0f;
+    float lastResCurve = -1.0f, lastMinDamp = -1.0f, lastDriveScale = -1.0f;
     float g = 0.1f, k = 1.0f, a1 = 0.5f, a2 = 0.1f, a3 = 0.01f;
+    float k_s2 = 1.0f, a1_s2 = 0.5f, a2_s2 = 0.1f, a3_s2 = 0.01f;
     float drive = 1.0f, invDrive = 1.0f;
     float ic1L = 0.0f, ic2L = 0.0f;
     float ic1R = 0.0f, ic2R = 0.0f;
@@ -296,8 +310,11 @@ public:
         lastCutoff = -1.0f;
         lastRes = -1.0f;
         lastDrive = -1.0f;
+        lastMaxResK4 = -1.0f;
+        lastMaxResK2 = -1.0f;
         lastSatGain = -1.0f;
         lastBassCompScale = -1.0f;
+        lastDriveScale = -1.0f;
         reset();
     }
 
@@ -318,8 +335,11 @@ public:
         if (std::abs(cutoffHz - lastCutoff) < 0.05f
             && std::abs(resonance - lastRes) < 1.0e-5f
             && std::abs(driveAmount - lastDrive) < 1.0e-5f
+            && std::abs(maxResK4 - lastMaxResK4) < 1.0e-5f
+            && std::abs(maxResK2 - lastMaxResK2) < 1.0e-5f
             && std::abs(satGain - lastSatGain) < 1.0e-5f
             && std::abs(bassCompScale - lastBassCompScale) < 1.0e-5f
+            && std::abs(driveScale - lastDriveScale) < 1.0e-5f
             && fourPole == isFourPole)
         {
             return;
@@ -327,10 +347,13 @@ public:
         lastCutoff = cutoffHz;
         lastRes = resonance;
         lastDrive = driveAmount;
+        lastMaxResK4 = maxResK4;
+        lastMaxResK2 = maxResK2;
         lastSatGain = satGain;
         satGainCached = std::max(0.1f, satGain);
         invSatGainCached = 1.0f / satGainCached;
         lastBassCompScale = bassCompScale;
+        lastDriveScale = driveScale;
         isFourPole = fourPole;
 
         const double fc = std::clamp(static_cast<double>(cutoffHz), 15.0, sampleRate * 0.46);
@@ -415,7 +438,8 @@ private:
     double sampleRate = 48000.0;
     double invSampleRate = 1.0 / 48000.0;
     float lastCutoff = -1.0f, lastRes = -1.0f, lastDrive = -1.0f;
-    float lastSatGain = 0.72f, lastBassCompScale = 0.35f;
+    float lastMaxResK4 = -1.0f, lastMaxResK2 = -1.0f;
+    float lastSatGain = 0.72f, lastBassCompScale = 0.35f, lastDriveScale = -1.0f;
     float satGainCached = 0.72f;
     float invSatGainCached = 1.0f / 0.72f;
     float G = 0.1f, G2 = 0.01f, G3 = 0.001f;

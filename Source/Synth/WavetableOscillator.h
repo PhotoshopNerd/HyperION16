@@ -144,9 +144,10 @@ public:
             const double scaled = ph * formantMult;
             const double warped = scaled - std::floor(scaled);
             const float p = static_cast<float>(ph);
+            // Zero at ph = 0 and ph = 1 eliminates cycle-boundary phase-wrap clicks
             const float win = 4.0f * p * (1.0f - p);
             const float raw = readBandLimitedSample(fA, fB, frameFrac, morphFrames, std::min(0.48, pInc * formantMult), warped);
-            return raw * (0.35f + 0.65f * win);
+            return raw * win * 1.35f;
         };
 
         float punchGain = 1.0f;
@@ -162,6 +163,7 @@ public:
 
             outL = sample;
             outR = sample;
+            addHyperSawSub(basePhaseInc, punchGain, outL, outR);
             return;
         }
 
@@ -195,18 +197,41 @@ public:
         // (cutoff updated at control rate in setFrequency() to avoid per-sample std::tan)
         hpf.processStereo(outL, outR);
 
-        // HyperSaw dedicated sub-oscillator (1 octave down, blended post-HPF)
-        if (hsSubMix > 0.001f) {
-            subPhase += basePhaseInc * 0.5;
-            if (subPhase >= 1.0) subPhase -= 1.0;
-            const float subVal = (subPhase < 0.5) ? 0.85f : -0.85f;
-            const float subAmt = hsSubMix * 0.55f * punchGain;
-            outL += subVal * subAmt;
-            outR += subVal * subAmt;
-        }
+        // HyperSaw dedicated sub-oscillator (1 octave down, PolyBLEP band-limited, blended post-HPF)
+        addHyperSawSub(basePhaseInc, punchGain, outL, outR);
     }
 
 private:
+    static inline float polyBlep(double t, double dt) noexcept {
+        if (t < dt) {
+            const double x = t / dt;
+            return static_cast<float>(x + x - x * x - 1.0);
+        }
+        if (t > 1.0 - dt) {
+            const double x = (t - 1.0) / dt;
+            return static_cast<float>(x * x + x + x + 1.0);
+        }
+        return 0.0f;
+    }
+
+    inline void addHyperSawSub(double basePhaseInc, float punchGain, float& outL, float& outR) noexcept {
+        if (hsSubMix <= 0.001f)
+            return;
+        const double dt = std::min(0.48, basePhaseInc * 0.5);
+        subPhase += dt;
+        if (subPhase >= 1.0) subPhase -= 1.0;
+
+        float sq = (subPhase < 0.5) ? 1.0f : -1.0f;
+        sq += polyBlep(subPhase, dt);
+        double shifted = subPhase + 0.5;
+        if (shifted >= 1.0) shifted -= 1.0;
+        sq -= polyBlep(shifted, dt);
+
+        const float subAmt = hsSubMix * 0.47f * punchGain;
+        outL += sq * subAmt;
+        outR += sq * subAmt;
+    }
+
     void recomputeUnisonCache() noexcept {
         const double detuneScale = HyperionUnisonEngine::evaluateDetuneCurve(unisonDetune);
 

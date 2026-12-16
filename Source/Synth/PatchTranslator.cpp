@@ -1470,9 +1470,15 @@ PatchTranslator::TranslationResult PatchTranslator::decodeVirusTISingleDumpToTre
     setTreeParamNormalized(apvts, outTree, "lfo2_keyfollow", norm7(pageA[85]));
     setTreeParamPlain(apvts, outTree, "lfo2Sync",      (pageB[19] & 0x7F) > 0 ? 1.0f : 0.0f);
 
-    setTreeParamNormalized(apvts, outTree, "lfo3Rate", norm7(pageB[2]));
-    setTreeParamPlain(apvts, outTree, "lfo3Wave",      mapVirusLfoWave(pageB[3]));
-    setTreeParamPlain(apvts, outTree, "lfo3Sync",      (pageB[21] & 0x7F) > 0 ? 1.0f : 0.0f);
+    // LFO 3 (Virus Page B offsets 7..13, 21)
+    const uint8_t lfo3RateRaw = pageB[7]  & 0x7F;
+    const uint8_t lfo3WaveRaw = pageB[8]  & 0x7F;
+    const uint8_t lfo3DestRaw = pageB[11] & 0x7F;
+    const uint8_t lfo3AmtRaw  = pageB[12] & 0x7F;
+    const uint8_t lfo3ClkRaw  = pageB[21] & 0x7F;
+    setTreeParamNormalized(apvts, outTree, "lfo3Rate", norm7(lfo3RateRaw));
+    setTreeParamPlain(apvts, outTree, "lfo3Wave",      mapVirusLfoWave(lfo3WaveRaw));
+    setTreeParamPlain(apvts, outTree, "lfo3Sync",      lfo3ClkRaw > 0 ? 1.0f : 0.0f);
 
     // 6. FX Section
     setTreeParamNormalized(apvts, outTree, "chorusMix",   norm7(pageA[105]));
@@ -1536,7 +1542,7 @@ PatchTranslator::TranslationResult PatchTranslator::decodeVirusTISingleDumpToTre
             case 17: return 2;  // Filter Env (Env 2)
             case 18: return 1;  // Amp Env (Env 1)
             case 19: return 3;  // Env 3 (TI)
-            case 20: return 3;  // Env 4 (TI) -> Env 3
+            case 20: return 13; // Env 4 (TI) -> Env4Mod
             default: return 0;
         }
     };
@@ -1573,19 +1579,32 @@ PatchTranslator::TranslationResult PatchTranslator::decodeVirusTISingleDumpToTre
     // 6a. Full Virus Mod Matrix: Assign 1 (1 dst), Assign 2 (2 dsts),
     //     Assign 3 (3 dsts), Assign 4-6 (1 dst each) = 9 Matrix Routings
     // -------------------------------------------------------------------------
-    // Assign 1: Src=B[1], Dst1=B[2], Amt1=B[3] (Page B canonical offsets)
-    pushModRouting(mapVirusModSrc(pageB[1]), mapVirusModDst(pageB[2]), bip7(pageB[3]));
+    // Mod Matrix Assign 1-3 (Virus Page B offsets 64..78)
+    const uint8_t assign1Src  = pageB[64] & 0x7F;
+    const uint8_t assign1Dst  = pageB[65] & 0x7F;
+    const uint8_t assign1Amt  = pageB[66] & 0x7F;
+    pushModRouting(mapVirusModSrc(assign1Src), mapVirusModDst(assign1Dst), bip7(assign1Amt));
 
-    // Assign 2: Src=B[4], Dst1=B[5], Amt1=B[6], Dst2=B[7], Amt2=B[8]
-    const int src2 = mapVirusModSrc(pageB[4]);
-    pushModRouting(src2, mapVirusModDst(pageB[5]), bip7(pageB[6]));
-    pushModRouting(src2, mapVirusModDst(pageB[7]), bip7(pageB[8]));
+    const uint8_t assign2Src  = pageB[67] & 0x7F;
+    const uint8_t assign2Dst1 = pageB[68] & 0x7F;
+    const uint8_t assign2Amt1 = pageB[69] & 0x7F;
+    const uint8_t assign2Dst2 = pageB[70] & 0x7F;
+    const uint8_t assign2Amt2 = pageB[71] & 0x7F;
+    const int src2 = mapVirusModSrc(assign2Src);
+    pushModRouting(src2, mapVirusModDst(assign2Dst1), bip7(assign2Amt1));
+    pushModRouting(src2, mapVirusModDst(assign2Dst2), bip7(assign2Amt2));
 
-    // Assign 3: Src=B[9], Dst1=B[10], Amt1=B[11], Dst2=B[12], Amt2=B[13], Dst3=B[14], Amt3=B[15]
-    const int src3 = mapVirusModSrc(pageB[9]);
-    pushModRouting(src3, mapVirusModDst(pageB[10]), bip7(pageB[11]));
-    pushModRouting(src3, mapVirusModDst(pageB[12]), bip7(pageB[13]));
-    pushModRouting(src3, mapVirusModDst(pageB[14]), bip7(pageB[15]));
+    const uint8_t assign3Src  = pageB[72] & 0x7F;
+    const uint8_t assign3Dst1 = pageB[73] & 0x7F;
+    const uint8_t assign3Amt1 = pageB[74] & 0x7F;
+    const uint8_t assign3Dst2 = pageB[75] & 0x7F;
+    const uint8_t assign3Amt2 = pageB[76] & 0x7F;
+    const uint8_t assign3Dst3 = pageB[77] & 0x7F;
+    const uint8_t assign3Amt3 = pageB[78] & 0x7F;
+    const int src3 = mapVirusModSrc(assign3Src);
+    pushModRouting(src3, mapVirusModDst(assign3Dst1), bip7(assign3Amt1));
+    pushModRouting(src3, mapVirusModDst(assign3Dst2), bip7(assign3Amt2));
+    pushModRouting(src3, mapVirusModDst(assign3Dst3), bip7(assign3Amt3));
 
     // Assign 4, 5, 6 (Virus C / TI / TI2): Page B bytes 101..109
     pushModRouting(mapVirusModSrc(pageB[101]), mapVirusModDst(pageB[102]), bip7(pageB[103]));
@@ -1608,8 +1627,8 @@ PatchTranslator::TranslationResult PatchTranslator::decodeVirusTISingleDumpToTre
     pushModRouting(5, 13, bip7(pageA[89]));
     pushModRouting(5, 15, bip7(pageA[90]));
 
-    // LFO 3 (src = 6): Assignable Destination (B[6]) & Amount (B[7])
-    pushModRouting(6, mapVirusModDst(pageB[6]), bip7(pageB[7]));
+    // LFO 3 (src = 6): Assignable Destination (B[11]) & Amount (B[12])
+    pushModRouting(6, mapVirusModDst(lfo3DestRaw), bip7(lfo3AmtRaw));
 
     // -------------------------------------------------------------------------
     // 7. Full Virus TI2 Parity: Portamento, Key Mode, Sync, Pitch, LFO Clocks,

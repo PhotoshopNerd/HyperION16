@@ -27,7 +27,7 @@ struct PartRoutingConfig {
 
     float volume = 0.85f;          // 0.0..1.5 linear gain
     float pan = 0.0f;              // -1.0 (L) .. +1.0 (R)
-    float reverbSend = 0.2f;       // 0.0..1.0 global reverb send
+    float reverbSend = 0.0f;       // 0.0..1.0 global reverb send
     float vocoderSend = 0.0f;      // 0.0..1.0 global vocoder carrier send
     int outputBusIndex = 0;        // 0..15 -> Out 1/2 .. Out 31/32
     int voiceCap = 32;             // Max simultaneous voices for this part
@@ -48,7 +48,7 @@ struct AtomicRoutingSnapshot {
 
     std::atomic<float> volume { 0.85f };
     std::atomic<float> pan { 0.0f };
-    std::atomic<float> reverbSend { 0.2f };
+    std::atomic<float> reverbSend { 0.0f };
     std::atomic<float> vocoderSend { 0.0f };
     std::atomic<int> outputBusIndex { 0 };
     std::atomic<int> voiceCap { 32 };

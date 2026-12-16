@@ -3,8 +3,18 @@
 #include "Synth/Phase4ParameterDefs.h"
 #include "Synth/SubNoiseRingMod.h"
 #include <unordered_map>
+#include <type_traits>
 
 namespace {
+template <typename T, typename = void>
+struct HasLoadPresetByIdToTree : std::false_type {};
+
+template <typename T>
+struct HasLoadPresetByIdToTree<T, std::void_t<decltype(
+    std::declval<T&>().loadPresetByIdToTree(
+        std::declval<const juce::String&>(),
+        std::declval<juce::ValueTree&>()))>> : std::true_type {};
+
 struct HyperION16Sound : public juce::SynthesiserSound {
     bool appliesToNote(int) override { return true; }
     bool appliesToChannel(int) override { return true; }
@@ -64,6 +74,8 @@ public:
             lfo1.prepare(sr);
             lfo2.prepare(sr);
             lfo3.prepare(sr);
+            satDcL.prepare(sr);
+            satDcR.prepare(sr);
         } else {
             filter1Ladder.reset();
             filter1SEM.reset();
@@ -339,16 +351,17 @@ public:
         float lastE1 = 0.0f;
         float lastE2 = 0.0f;
         float lastE3 = 0.0f;
+        float lastE4 = 0.0f;
 
         while (--numSamples >= 0) {
             const float e1 = env1Amp.getNextSample();
             const float e2 = env2Filter.getNextSample();
             const float e3 = env3Mod.getNextSample();
             const float e4 = env4Mod.getNextSample();
-            (void) e4;
             lastE1 = e1;
             lastE2 = e2;
             lastE3 = e3;
+            lastE4 = e4;
 
             if (controlCounter == 0) {
                 const int ctrlStepSamples = std::min(8, numSamples + 1);
@@ -368,6 +381,7 @@ public:
                 modSources.set(Redtails::Synth::ModSource::KeyTrack,   keyTrackBipolar);
                 modSources.set(Redtails::Synth::ModSource::Animate1,   animate1);
                 modSources.set(Redtails::Synth::ModSource::Animate2,   animate2);
+                modSources.set(Redtails::Synth::ModSource::Env4Mod,    e4);
 
                 Redtails::Synth::ModMatrixEngine::evaluateCompact(compactSlots, modSources, modDests);
 
@@ -401,7 +415,7 @@ public:
 
                 if (osc2Mix > 0.001f || ringModMixVal > 0.001f || (oscFmAmtVal > 0.001f && oscFmModeVal <= 1)) {
                     const double osc2ModSemis = static_cast<double>(getMod(Redtails::Synth::ModDest::Osc2Pitch)) * 24.0;
-                    const double freq2 = 440.0 * std::pow(2.0, (baseNote + static_cast<double>(osc2SemiBase + osc2FineBase * 0.01f) + osc2ModSemis - 69.0) / 12.0);
+                    const double freq2 = 440.0 * std::pow(2.0, (activeBaseNote + static_cast<double>(osc2SemiBase + osc2FineBase * 0.01f) + osc2ModSemis - 69.0) / 12.0);
                     osc2.setFrequency(freq2);
                     osc2.setMorphPosition(effWavePos);
                     osc2.setUnison(1, 0.0f, 0.0f);
@@ -414,7 +428,7 @@ public:
                     const double osc3ModSemis = static_cast<double>(getMod(Redtails::Synth::ModDest::Osc3Pitch)) * 24.0;
                     const double freq3 = (effectiveOsc3Mode == 1)
                         ? freq1
-                        : 440.0 * std::pow(2.0, (baseNote + static_cast<double>(osc3SemiBase + osc3FineBase * 0.01f) + osc3ModSemis - 69.0) / 12.0);
+                        : 440.0 * std::pow(2.0, (activeBaseNote + static_cast<double>(osc3SemiBase + osc3FineBase * 0.01f) + osc3ModSemis - 69.0) / 12.0);
                     cachedOsc3Inc = std::min(0.48, freq3 * invSrSafe);
                     if (effectiveOsc3Mode == 1 || effectiveOsc3Mode == 6) {
                         osc3.setFrequency(freq3);
@@ -673,7 +687,7 @@ public:
         }
 
         if (initialNumSamples > 0) {
-            processor.publishVoiceModTelemetry(partIndex, lastE1, lastE2, lastE3,
+            processor.publishVoiceModTelemetry(partIndex, lastE1, lastE2, lastE3, lastE4,
                                                lfo1Val, lfo2Val, lfo3Val);
         }
     }
@@ -791,6 +805,7 @@ HyperION16AudioProcessor::HyperION16AudioProcessor()
         ps.addSound(new HyperION16Sound());
     }
     multiEngine.getPart(0).routing.midiChannel = 0; // Omni by default for Part 1
+    multiEngine.getPart(0).syncRoutingToAudio();
 }
 
 void HyperION16AudioProcessor::syncPartParamValuesFromTree(int partIndex, const juce::ValueTree& stateTree) {
@@ -969,14 +984,15 @@ void HyperION16AudioProcessor::syncPartParamValuesFromTree(int partIndex, const 
     dst.arpNoteLength.store(pArpGt, std::memory_order_relaxed);
     dst.arpHold.store(pArpHld ? 1.0f : 0.0f, std::memory_order_relaxed);
 
-    if (pArpMode > 0) {
-        auto& ac = multiEngine.getPart(partIndex).arpConfig;
+    {
+        auto& ac = multiEngine.getPart(clamped).arpConfig;
         ac.mode         = static_cast<Redtails::Synth::ArpMode>(std::clamp(pArpMode, 0, 6));
         ac.rate         = static_cast<Redtails::Synth::ArpRateDivision>(std::clamp(pArpRate, 0, 7));
         ac.octaveRange  = std::clamp(pArpOct, 1, 4);
         ac.swing01      = std::clamp(pArpSw, 0.0f, 1.0f);
         ac.globalGate01 = std::clamp(pArpGt, 0.05f, 1.0f);
         ac.holdLatch    = pArpHld;
+        lastAppliedApvtsArpMode[static_cast<size_t>(clamped)] = pArpMode;
     }
 }
 
@@ -1101,10 +1117,12 @@ void HyperION16AudioProcessor::syncActivePartParamValuesFromLiveAPVTS(int active
     if (cachedParams.env4R)          dst.env4R.store(cachedParams.env4R->load(std::memory_order_relaxed), std::memory_order_relaxed);
 
     if (cachedParams.arpMode) {
+        const int clampedPart = std::clamp(activePartIdx, 0, Redtails::Synth::MultiTimbralEngine::kNumParts - 1);
         const int aMode = static_cast<int>(cachedParams.arpMode->load(std::memory_order_relaxed));
         dst.arpMode.store(static_cast<float>(aMode), std::memory_order_relaxed);
-        if (aMode > 0) {
-            auto& ac = multiEngine.getPart(activePartIdx).arpConfig;
+        int& lastMode = lastAppliedApvtsArpMode[static_cast<size_t>(clampedPart)];
+        if (aMode > 0 || (aMode == 0 && lastMode > 0)) {
+            auto& ac = multiEngine.getPart(clampedPart).arpConfig;
             ac.mode = static_cast<Redtails::Synth::ArpMode>(std::clamp(aMode, 0, 6));
             if (cachedParams.arpRate)       ac.rate         = static_cast<Redtails::Synth::ArpRateDivision>(std::clamp(static_cast<int>(cachedParams.arpRate->load(std::memory_order_relaxed)), 0, 7));
             if (cachedParams.arpOctaves)    ac.octaveRange  = std::clamp(static_cast<int>(cachedParams.arpOctaves->load(std::memory_order_relaxed)), 1, 4);
@@ -1112,6 +1130,7 @@ void HyperION16AudioProcessor::syncActivePartParamValuesFromLiveAPVTS(int active
             if (cachedParams.arpNoteLength) ac.globalGate01 = std::clamp(cachedParams.arpNoteLength->load(std::memory_order_relaxed), 0.05f, 1.0f);
             if (cachedParams.arpHold)       ac.holdLatch    = cachedParams.arpHold->load(std::memory_order_relaxed) > 0.5f;
         }
+        lastMode = aMode;
     }
 }
 
@@ -1160,40 +1179,60 @@ bool HyperION16AudioProcessor::loadPresetForPart(int partIndex, const juce::Stri
     if (clamped == activeIdx)
         return loadPresetById(presetId);
 
-    // Snapshot current active part and suppress live audio-thread APVTS sync
-    // so loading an inactive part never glitches active audio playback.
-    syncActivePartFromProcessorState();
-    struct ScopedSyncSuppress {
-        std::atomic<bool>& flag;
-        explicit ScopedSyncSuppress(std::atomic<bool>& f) noexcept : flag(f) {
-            flag.store(true, std::memory_order_release);
-        }
-        ~ScopedSyncSuppress() noexcept {
-            flag.store(false, std::memory_order_release);
-        }
-    } syncGuard(suppressLiveApvtsSync);
-
-    auto& activePart = multiEngine.getPart(activeIdx);
     auto& targetPart = multiEngine.getPart(clamped);
 
-    const bool loaded = presetManager.loadPresetById(presetId, apvts);
-    if (loaded) {
-        sanitizeLoadedPresetState();
-        targetPart.patchState = apvts.copyState();
-        targetPart.patchId    = presetManager.getCurrentPresetId();
-        targetPart.patchName  = presetManager.getCurrentPresetName();
-        targetPart.patchBank  = presetManager.getCurrentBankName();
-        targetPart.patchState.setProperty("partPatchId",   targetPart.patchId,   nullptr);
-        targetPart.patchState.setProperty("partPatchName", targetPart.patchName, nullptr);
-        targetPart.patchState.setProperty("partPatchBank", targetPart.patchBank, nullptr);
-        syncPartParamValuesFromTree(clamped, targetPart.patchState);
+    if constexpr (HasLoadPresetByIdToTree<Redtails::Synth::PresetManager>::value) {
+        juce::ValueTree stagedTree = targetPart.patchState.isValid()
+            ? targetPart.patchState.createCopy()
+            : apvts.copyState();
+        const bool loaded = presetManager.loadPresetByIdToTree(presetId, stagedTree);
+        if (loaded) {
+            sanitizePatchTree(stagedTree);
+            targetPart.patchState = stagedTree;
+            targetPart.patchId    = presetManager.getCurrentPresetId();
+            targetPart.patchName  = presetManager.getCurrentPresetName();
+            targetPart.patchBank  = presetManager.getCurrentBankName();
+            targetPart.patchState.setProperty("partPatchId",   targetPart.patchId,   nullptr);
+            targetPart.patchState.setProperty("partPatchName", targetPart.patchName, nullptr);
+            targetPart.patchState.setProperty("partPatchBank", targetPart.patchBank, nullptr);
+            syncPartParamValuesFromTree(clamped, targetPart.patchState);
+        }
+        return loaded;
+    } else {
+        // Fallback when PresetManager does not expose loadPresetByIdToTree:
+        // snapshot current active part and suppress live audio-thread APVTS sync
+        // so loading an inactive part never glitches active audio playback.
+        syncActivePartFromProcessorState();
+        struct ScopedSyncSuppress {
+            std::atomic<bool>& flag;
+            explicit ScopedSyncSuppress(std::atomic<bool>& f) noexcept : flag(f) {
+                flag.store(true, std::memory_order_release);
+            }
+            ~ScopedSyncSuppress() noexcept {
+                flag.store(false, std::memory_order_release);
+            }
+        } syncGuard(suppressLiveApvtsSync);
+
+        auto& activePart = multiEngine.getPart(activeIdx);
+        const bool loaded = presetManager.loadPresetById(presetId, apvts);
+        if (loaded) {
+            sanitizeLoadedPresetState();
+            targetPart.patchState = apvts.copyState();
+            targetPart.patchId    = presetManager.getCurrentPresetId();
+            targetPart.patchName  = presetManager.getCurrentPresetName();
+            targetPart.patchBank  = presetManager.getCurrentBankName();
+            targetPart.patchState.setProperty("partPatchId",   targetPart.patchId,   nullptr);
+            targetPart.patchState.setProperty("partPatchName", targetPart.patchName, nullptr);
+            targetPart.patchState.setProperty("partPatchBank", targetPart.patchBank, nullptr);
+            syncPartParamValuesFromTree(clamped, targetPart.patchState);
+        }
+
+        // Restore the currently edited part's APVTS state
+        if (activePart.patchState.isValid() && activePart.patchState.getNumChildren() > 0)
+            apvts.replaceState(activePart.patchState.createCopy());
+
+        return loaded;
     }
-
-    // Restore the currently edited part's APVTS state
-    if (activePart.patchState.isValid() && activePart.patchState.getNumChildren() > 0)
-        apvts.replaceState(activePart.patchState.createCopy());
-
-    return loaded;
 }
 
 void HyperION16AudioProcessor::cacheParameterPointers() {
@@ -1579,7 +1618,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HyperION16AudioProcessor::cr
         "Off", "Env 1 (Amp)", "Env 2 (Filter)", "Env 3 (Mod)",
         "LFO 1", "LFO 2", "LFO 3",
         "Velocity", "Mod Wheel", "Aftertouch", "Key Track",
-        "Animate 1", "Animate 2"
+        "Animate 1", "Animate 2", "Env 4 (Mod)"
     };
     const juce::StringArray modDstNames {
         "Off",
@@ -1703,23 +1742,30 @@ void HyperION16AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBl
 
     reverbEngine.prepare(sampleRate);
     ReverbParams rInit;
-    rInit.decay   = cachedParams.reverbDecay->load(std::memory_order_relaxed);
-    rInit.size    = cachedParams.reverbSize->load(std::memory_order_relaxed);
-    rInit.damping = cachedParams.reverbDamp->load(std::memory_order_relaxed);
+    const float rawInitDecay = cachedParams.reverbDecay->load(std::memory_order_relaxed);
+    const float rawInitSize  = cachedParams.reverbSize->load(std::memory_order_relaxed);
+    const float rawInitDamp  = cachedParams.reverbDamp->load(std::memory_order_relaxed);
+    rInit.decay   = std::clamp(rawInitDecay, 0.1f, 30.0f);
+    rInit.size    = std::clamp(rawInitSize, 0.2f, 2.5f);
+    rInit.damping = (rawInitDamp <= 1.0f)
+        ? (250.0f * std::pow(80.0f, std::clamp(rawInitDamp, 0.0f, 1.0f)))
+        : std::clamp(rawInitDamp, 250.0f, 20000.0f);
     reverbEngine.updateBlock(rInit);
     reverbWasActive = (cachedParams.reverbMix->load(std::memory_order_relaxed) > 0.0001f);
+    reverbSendTailSamples = 0;
 
     masterDynamics.prepare(sampleRate, samplesPerBlock);
+    setLatencySamples(masterDynamics.getLatencySamples());
     currentSampleRate = (sampleRate > 1000.0) ? sampleRate : 44100.0;
-    juce::dsp::ProcessSpec eqSpec { currentSampleRate, static_cast<juce::uint32>(samplesPerBlock), 1 };
-    eqLowL.prepare(eqSpec);  eqLowR.prepare(eqSpec);
-    eqMidL.prepare(eqSpec);  eqMidR.prepare(eqSpec);
-    eqHighL.prepare(eqSpec); eqHighR.prepare(eqSpec);
-    analogBoostL.prepare(eqSpec); analogBoostR.prepare(eqSpec);
+    masterEqCharacter.prepare(currentSampleRate);
+    monoMidiScratch.ensureSize(2048);
+    for (auto& stack : monoNoteStacks)
+        stack.clear();
+    monoActiveNote.fill(0);
     distHoldL = distHoldR = 0.0f;
     distHoldCounter = 0;
-    distDcL.reset();
-    distDcR.reset();
+    distDcL.prepare(currentSampleRate);
+    distDcR.prepare(currentSampleRate);
 }
 
 void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) {
@@ -1773,7 +1819,7 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
                 ++activeVoices;
         }
 
-        if (!part.routing.enabled) {
+        if (!part.getAudioRouting().enabled.load(std::memory_order_acquire)) {
             if (activeVoices > 0)
                 ps.allNotesOff(0, false);
             continue;
@@ -1782,7 +1828,7 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         if (activeVoices > 0 || !part.getMidiBuffer().isEmpty()) {
             const int monoModeVal = static_cast<int>(partParamValues[static_cast<size_t>(p)].monoMode.load(std::memory_order_relaxed));
             if (monoModeVal > 0 && !part.getMidiBuffer().isEmpty()) {
-                juce::MidiBuffer monoMidi;
+                monoMidiScratch.clear();
                 auto& stack = monoNoteStacks[static_cast<size_t>(p)];
                 auto& curNote = monoActiveNote[static_cast<size_t>(p)];
                 for (const auto meta : part.getMidiBuffer()) {
@@ -1791,28 +1837,27 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
                     if (msg.isNoteOn()) {
                         const int nn = msg.getNoteNumber();
                         if (curNote > 0 && curNote != nn)
-                            monoMidi.addEvent(juce::MidiMessage::noteOff(msg.getChannel(), curNote, 0.0f), pos);
-                        stack.erase(std::remove(stack.begin(), stack.end(), nn), stack.end());
-                        stack.push_back(nn);
+                            monoMidiScratch.addEvent(juce::MidiMessage::noteOff(msg.getChannel(), curNote, 0.0f), pos);
+                        stack.push(nn);
                         curNote = nn;
-                        monoMidi.addEvent(msg, pos);
+                        monoMidiScratch.addEvent(msg, pos);
                     } else if (msg.isNoteOff()) {
                         const int nn = msg.getNoteNumber();
-                        stack.erase(std::remove(stack.begin(), stack.end(), nn), stack.end());
+                        stack.erase(nn);
                         if (curNote == nn) {
-                            monoMidi.addEvent(msg, pos);
+                            monoMidiScratch.addEvent(msg, pos);
                             if (!stack.empty()) {
                                 curNote = stack.back();
-                                monoMidi.addEvent(juce::MidiMessage::noteOn(msg.getChannel(), curNote, 0.8f), pos);
+                                monoMidiScratch.addEvent(juce::MidiMessage::noteOn(msg.getChannel(), curNote, 0.8f), pos);
                             } else {
                                 curNote = 0;
                             }
                         }
                     } else {
-                        monoMidi.addEvent(msg, pos);
+                        monoMidiScratch.addEvent(msg, pos);
                     }
                 }
-                ps.renderNextBlock(part.getAudioBuffer(), monoMidi, 0, numSamples);
+                ps.renderNextBlock(part.getAudioBuffer(), monoMidiScratch, 0, numSamples);
             } else {
                 ps.renderNextBlock(part.getAudioBuffer(), part.getMidiBuffer(), 0, numSamples);
             }
@@ -1872,6 +1917,7 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
     const float env1Val = activePartHasVoices ? lastVoiceEnv1.load(std::memory_order_relaxed) : 0.0f;
     const float env2Val = activePartHasVoices ? lastVoiceEnv2.load(std::memory_order_relaxed) : 0.0f;
     const float env3Val = activePartHasVoices ? lastVoiceEnv3.load(std::memory_order_relaxed) : 0.0f;
+    const float env4Val = activePartHasVoices ? lastVoiceEnv4.load(std::memory_order_relaxed) : 0.0f;
     const float lfo1Val = activePartHasVoices ? lastVoiceLfo1.load(std::memory_order_relaxed) : idleLfo1;
     const float lfo2Val = activePartHasVoices ? lastVoiceLfo2.load(std::memory_order_relaxed) : idleLfo2;
     const float lfo3Val = activePartHasVoices ? lastVoiceLfo3.load(std::memory_order_relaxed) : idleLfo3;
@@ -1904,6 +1950,7 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
             case 9:  srcVal = at;      break;
             case 11: srcVal = anim1;   break;
             case 12: srcVal = anim2;   break;
+            case 13: srcVal = env4Val; break;
             default: continue;
         }
 
@@ -1988,30 +2035,51 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
     constexpr float kReverbWetBoost = 2.0f;
     const float revMix = std::clamp(
         cachedParams.reverbMix->load(std::memory_order_relaxed) + reverbModOffset, 0.0f, 1.0f);
-    if (revMix > 0.0001f) {
+    const auto& revSendBuf = multiEngine.getGlobalReverbSendBuffer();
+    const bool hasRevSendBuf = (revSendBuf.getNumChannels() >= 2 && revSendBuf.getNumSamples() >= numSamples);
+    const bool hasRevSendSignal = hasRevSendBuf
+        && (revSendBuf.getMagnitude(0, 0, numSamples) > 1.0e-5f
+            || revSendBuf.getMagnitude(1, 0, numSamples) > 1.0e-5f);
+
+    if (revMix > 0.0001f || hasRevSendSignal || reverbSendTailSamples > 0) {
         ReverbParams revParams;
-        revParams.decay   = cachedParams.reverbDecay->load(std::memory_order_relaxed);
-        revParams.size    = cachedParams.reverbSize->load(std::memory_order_relaxed);
-        revParams.damping = cachedParams.reverbDamp->load(std::memory_order_relaxed);
+        const float rawDecay = cachedParams.reverbDecay->load(std::memory_order_relaxed);
+        const float rawSize  = cachedParams.reverbSize->load(std::memory_order_relaxed);
+        const float rawDamp  = cachedParams.reverbDamp->load(std::memory_order_relaxed);
+        revParams.decay   = std::clamp(rawDecay, 0.1f, 30.0f);
+        revParams.size    = std::clamp(rawSize, 0.2f, 2.5f);
+        revParams.damping = (rawDamp <= 1.0f)
+            ? (250.0f * std::pow(80.0f, std::clamp(rawDamp, 0.0f, 1.0f)))
+            : std::clamp(rawDamp, 250.0f, 20000.0f);
         reverbEngine.updateBlock(revParams);
+
+        if (hasRevSendSignal) {
+            reverbSendTailSamples = static_cast<int>(currentSampleRate * std::clamp(revParams.decay, 0.5f, 10.0f));
+        } else if (revMix <= 0.0001f) {
+            reverbSendTailSamples = std::max(0, reverbSendTailSamples - numSamples);
+        }
 
         float* chL = mainBus.getWritePointer(0);
         float* chR = mainBus.getWritePointer(1);
+        const float* sendL = hasRevSendBuf ? revSendBuf.getReadPointer(0) : nullptr;
+        const float* sendR = hasRevSendBuf ? revSendBuf.getReadPointer(1) : nullptr;
+        const float dryScale = 1.0f - revMix;
         for (int i = 0; i < numSamples; ++i) {
             const float dryL = chL[i];
             const float dryR = chR[i];
+            const float inL  = dryL * revMix + (sendL != nullptr ? sendL[i] : 0.0f);
+            const float inR  = dryR * revMix + (sendR != nullptr ? sendR[i] : 0.0f);
             float wetL = 0.0f;
             float wetR = 0.0f;
-            reverbEngine.processSample(dryL, dryR, wetL, wetR);
-            wetL *= kReverbWetBoost;
-            wetR *= kReverbWetBoost;
-            chL[i] = dryL + (wetL - dryL) * revMix;
-            chR[i] = dryR + (wetR - dryR) * revMix;
+            reverbEngine.processSample(inL, inR, wetL, wetR);
+            chL[i] = dryL * dryScale + wetL * kReverbWetBoost;
+            chR[i] = dryR * dryScale + wetR * kReverbWetBoost;
         }
         reverbWasActive = true;
     } else if (reverbWasActive) {
         reverbEngine.reset();
         reverbWasActive = false;
+        reverbSendTailSamples = 0;
     }
 
     // --- Virus TI2 Distortion Stage (10 curves: Light..RateReducer) ---
@@ -2060,52 +2128,23 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         }
     }
 
-    // --- Virus TI2 3-Band Parametric EQ (Low Shelf, Mid Peak, High Shelf) ---
-    const float eqLG = cachedParams.eqLowGain  ? cachedParams.eqLowGain->load(std::memory_order_relaxed)  : 0.0f;
-    const float eqMG = cachedParams.eqMidGain  ? cachedParams.eqMidGain->load(std::memory_order_relaxed)  : 0.0f;
-    const float eqHG = cachedParams.eqHighGain ? cachedParams.eqHighGain->load(std::memory_order_relaxed) : 0.0f;
-    if (std::abs(eqLG) > 0.05f || std::abs(eqMG) > 0.05f || std::abs(eqHG) > 0.05f) {
-        const float lf = 40.0f  + (cachedParams.eqLowFreq  ? cachedParams.eqLowFreq->load(std::memory_order_relaxed)  : 0.25f) * 360.0f;
-        const float mf = 200.0f + (cachedParams.eqMidFreq  ? cachedParams.eqMidFreq->load(std::memory_order_relaxed)  : 0.50f) * 5800.0f;
-        const float mq = 0.4f   + (cachedParams.eqMidQ     ? cachedParams.eqMidQ->load(std::memory_order_relaxed)     : 0.40f) * 4.0f;
-        const float hf = 2000.0f + (cachedParams.eqHighFreq ? cachedParams.eqHighFreq->load(std::memory_order_relaxed) : 0.75f) * 12000.0f;
+    // --- Virus TI2 3-Band Parametric EQ + Analog Boost + Character Mode (zero heap allocations) ---
+    const float eqLG     = cachedParams.eqLowGain       ? cachedParams.eqLowGain->load(std::memory_order_relaxed)       : 0.0f;
+    const float eqLFNorm = cachedParams.eqLowFreq       ? cachedParams.eqLowFreq->load(std::memory_order_relaxed)       : 0.25f;
+    const float eqMG     = cachedParams.eqMidGain       ? cachedParams.eqMidGain->load(std::memory_order_relaxed)       : 0.0f;
+    const float eqMFNorm = cachedParams.eqMidFreq       ? cachedParams.eqMidFreq->load(std::memory_order_relaxed)       : 0.50f;
+    const float eqMQNorm = cachedParams.eqMidQ          ? cachedParams.eqMidQ->load(std::memory_order_relaxed)          : 0.40f;
+    const float eqHG     = cachedParams.eqHighGain      ? cachedParams.eqHighGain->load(std::memory_order_relaxed)      : 0.0f;
+    const float eqHFNorm = cachedParams.eqHighFreq      ? cachedParams.eqHighFreq->load(std::memory_order_relaxed)      : 0.75f;
+    const float aBoost   = cachedParams.analogBoost     ? cachedParams.analogBoost->load(std::memory_order_relaxed)     : 0.0f;
+    const float aTune    = cachedParams.analogBoostTune ? cachedParams.analogBoostTune->load(std::memory_order_relaxed) : 0.35f;
+    const int   charMode = cachedParams.characterMode   ? static_cast<int>(cachedParams.characterMode->load(std::memory_order_relaxed)) : 0;
 
-        auto cLow  = juce::dsp::IIR::Coefficients<float>::makeLowShelf (currentSampleRate, lf, 0.707f, juce::Decibels::decibelsToGain(eqLG));
-        auto cMid  = juce::dsp::IIR::Coefficients<float>::makePeakFilter(currentSampleRate, mf, mq,     juce::Decibels::decibelsToGain(eqMG));
-        auto cHigh = juce::dsp::IIR::Coefficients<float>::makeHighShelf(currentSampleRate, hf, 0.707f, juce::Decibels::decibelsToGain(eqHG));
-        eqLowL.coefficients  = cLow;  eqLowR.coefficients  = cLow;
-        eqMidL.coefficients  = cMid;  eqMidR.coefficients  = cMid;
-        eqHighL.coefficients = cHigh; eqHighR.coefficients = cHigh;
-
-        float* chL = mainBus.getWritePointer(0);
-        float* chR = mainBus.getWritePointer(1);
-        for (int i = 0; i < numSamples; ++i) {
-            float l = chL[i], r = chR[i];
-            if (std::abs(eqLG) > 0.05f) { l = eqLowL.processSample(l);  r = eqLowR.processSample(r);  }
-            if (std::abs(eqMG) > 0.05f) { l = eqMidL.processSample(l);  r = eqMidR.processSample(r);  }
-            if (std::abs(eqHG) > 0.05f) { l = eqHighL.processSample(l); r = eqHighR.processSample(r); }
-            chL[i] = l;
-            chR[i] = r;
-        }
-    }
-
-    // --- Virus TI2 Character / Analog Boost ---
-    const float aBoost = cachedParams.analogBoost ? cachedParams.analogBoost->load(std::memory_order_relaxed) : 0.0f;
-    if (aBoost > 0.005f) {
-        const float tune = cachedParams.analogBoostTune ? cachedParams.analogBoostTune->load(std::memory_order_relaxed) : 0.35f;
-        const float boostFreq = 55.0f + tune * 240.0f;
-        auto cBoost = juce::dsp::IIR::Coefficients<float>::makeLowShelf(
-            currentSampleRate, boostFreq, 0.85f, juce::Decibels::decibelsToGain(aBoost * 9.0f));
-        analogBoostL.coefficients = cBoost;
-        analogBoostR.coefficients = cBoost;
-
-        float* chL = mainBus.getWritePointer(0);
-        float* chR = mainBus.getWritePointer(1);
-        for (int i = 0; i < numSamples; ++i) {
-            chL[i] = std::tanh(analogBoostL.processSample(chL[i]) * (1.0f + aBoost * 0.35f));
-            chR[i] = std::tanh(analogBoostR.processSample(chR[i]) * (1.0f + aBoost * 0.35f));
-        }
-    }
+    masterEqCharacter.processBlock(mainBus,
+                                   eqLG, eqLFNorm,
+                                   eqMG, eqMFNorm, eqMQNorm,
+                                   eqHG, eqHFNorm,
+                                   aBoost, aTune, charMode);
 
     const float effMasterGain = std::clamp(
         cachedParams.masterGain->load(std::memory_order_relaxed) + masterGainModOffset, 0.0f, 1.5f);
@@ -2130,6 +2169,38 @@ void HyperION16AudioProcessor::setCurrentProgram(int index) {
 
 const juce::String HyperION16AudioProcessor::getProgramName(int index) {
     return presetManager.getFactoryBank().getPresetName(index);
+}
+
+void HyperION16AudioProcessor::sanitizePatchTree(juce::ValueTree& stateTree) {
+    if (!stateTree.isValid())
+        return;
+
+    int routing = 0;
+    int f2Mode  = 0;
+    float f2Cut = 0.0f;
+    juce::ValueTree f2CutNode;
+    bool hasRouting = false, hasF2Mode = false, hasF2Cut = false;
+
+    for (int i = 0; i < stateTree.getNumChildren(); ++i) {
+        auto child = stateTree.getChild(i);
+        const auto id = child.getProperty("id").toString();
+        if (id == "filterRouting") {
+            routing = static_cast<int>(child.getProperty("value", 0));
+            hasRouting = true;
+        } else if (id == "filter2Mode") {
+            f2Mode = static_cast<int>(child.getProperty("value", 0));
+            hasF2Mode = true;
+        } else if (id == "filter2Cutoff") {
+            f2Cut = static_cast<float>(child.getProperty("value", 0.0f));
+            f2CutNode = child;
+            hasF2Cut = true;
+        }
+    }
+
+    const bool f2IsHighPass = (f2Mode == 2 || f2Mode == 6);
+    if (hasRouting && hasF2Mode && hasF2Cut && routing == 0 && f2IsHighPass && f2Cut >= 13500.0f) {
+        f2CutNode.setProperty("value", 120.0f, nullptr);
+    }
 }
 
 void HyperION16AudioProcessor::sanitizeLoadedPresetState() {
@@ -2392,11 +2463,15 @@ bool HyperION16AudioProcessor::loadMultiPerformanceFile(const juce::File& file) 
     if (!multiTree.isValid())
         return false;
 
-    // Silence any active voices before swapping all 16 parts
+    // Silence any active voices and clear mono note stacks before swapping all 16 parts
     for (auto& ps : partSynths)
         ps.allNotesOff(0, false);
+    for (auto& stack : monoNoteStacks)
+        stack.clear();
+    monoActiveNote.fill(0);
 
     Redtails::Synth::MultiPerformanceSerializer::deserializeMultiOrMigrateLegacy(multiTree, multiEngine);
+    multiEngine.syncAllRoutingToAudio();
 
     for (int i = 0; i < Redtails::Synth::MultiTimbralEngine::kNumParts; ++i) {
         auto& part = multiEngine.getPart(i);
@@ -2493,6 +2568,7 @@ void HyperION16AudioProcessor::setStateInformation(const void* data, int sizeInB
         auto multiTree = tree.getChildWithName("HyperION16MultiPerformance");
         if (multiTree.isValid()) {
             Redtails::Synth::MultiPerformanceSerializer::deserializeMultiOrMigrateLegacy(multiTree, multiEngine);
+            multiEngine.syncAllRoutingToAudio();
             for (int i = 0; i < Redtails::Synth::MultiTimbralEngine::kNumParts; ++i) {
                 auto& part = multiEngine.getPart(i);
                 if (part.patchState.isValid()) {
@@ -2508,6 +2584,8 @@ void HyperION16AudioProcessor::setStateInformation(const void* data, int sizeInB
             tree.removeChild(multiTree, nullptr);
         }
         apvts.replaceState(tree);
+        sanitizeLoadedPresetState();
+        syncActivePartParamValuesFromLiveAPVTS(multiEngine.getActiveEditPart());
     }
 }
 

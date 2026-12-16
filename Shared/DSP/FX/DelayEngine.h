@@ -89,7 +89,7 @@ public:
         float* chL = buffer.getWritePointer(0);
         float* chR = buffer.getWritePointer(1);
 
-        constexpr float wetBoost = 1.6f;
+        constexpr float wetBoost = 1.15f;
         const bool mixSmoothing = smoothMix.isSmoothing();
         float dryGain = 1.0f;
         float wetGain = 0.0f;
