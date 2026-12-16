@@ -196,8 +196,13 @@ public:
         if (auto skTree = tree.getChildWithName("SoftKnobs"); skTree.isValid())
             part.softKnobs.fromValueTree(skTree);
 
-        if (auto patchTree = tree.getChildWithName("HyperION16Patch"); patchTree.isValid())
+        auto patchTree = tree.getChildWithName("PARAMETERS");
+        if (!patchTree.isValid())
+            patchTree = tree.getChildWithName("HyperION16Patch");
+        if (patchTree.isValid())
             part.patchState = patchTree.createCopy();
+
+        part.syncRoutingToAudio();
     }
 
     // -------------------------------------------------------------------------
@@ -259,6 +264,7 @@ public:
             engine.getPart(i).routing.enabled = false;
 
         engine.setActiveEditPart(0);
+        engine.syncAllRoutingToAudio();
         return true;
     }
 
