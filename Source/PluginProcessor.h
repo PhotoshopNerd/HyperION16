@@ -454,6 +454,7 @@ private:
     juce::String activeBankName   { "Factory" };
     juce::String activeMultiName  { "Init Multi" };
     std::atomic<int> currentProgramIndex { 0 };
+    std::atomic<double> lastStateRestoreTimeMs { -10000.0 };
 
     std::atomic<double> hostBpm         { 120.0 };
     std::atomic<float>  modWheelValue   { 0.0f };
