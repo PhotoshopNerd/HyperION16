@@ -99,9 +99,9 @@ public:
             s.enableBtn.setButtonText("ON");
             s.enableBtn.setClickingTogglesState(true);
             s.enableBtn.onClick = [this, i] {
-                engine.getPart(i).routing.enabled.store(
-                    strips[static_cast<size_t>(i)].enableBtn.getToggleState(),
-                    std::memory_order_release);
+                auto& part = engine.getPart(i);
+                part.routing.enabled = strips[static_cast<size_t>(i)].enableBtn.getToggleState();
+                part.syncRoutingToAudio();
                 repaint();
             };
             addAndMakeVisible(s.enableBtn);
@@ -110,9 +110,9 @@ public:
             s.muteBtn.setClickingTogglesState(true);
             s.muteBtn.getProperties().set("secondaryAccent", true);
             s.muteBtn.onClick = [this, i] {
-                engine.getPart(i).routing.muted.store(
-                    strips[static_cast<size_t>(i)].muteBtn.getToggleState(),
-                    std::memory_order_release);
+                auto& part = engine.getPart(i);
+                part.routing.muted = strips[static_cast<size_t>(i)].muteBtn.getToggleState();
+                part.syncRoutingToAudio();
                 repaint();
             };
             addAndMakeVisible(s.muteBtn);
@@ -120,9 +120,9 @@ public:
             s.soloBtn.setButtonText("S");
             s.soloBtn.setClickingTogglesState(true);
             s.soloBtn.onClick = [this, i] {
-                engine.getPart(i).routing.solo.store(
-                    strips[static_cast<size_t>(i)].soloBtn.getToggleState(),
-                    std::memory_order_release);
+                auto& part = engine.getPart(i);
+                part.routing.solo = strips[static_cast<size_t>(i)].soloBtn.getToggleState();
+                part.syncRoutingToAudio();
                 repaint();
             };
             addAndMakeVisible(s.soloBtn);
@@ -132,9 +132,9 @@ public:
             for (int ch = 1; ch <= 16; ++ch)
                 s.midiChBox.addItem("Ch " + juce::String(ch), ch + 1);
             s.midiChBox.onChange = [this, i] {
-                engine.getPart(i).routing.midiChannel.store(
-                    strips[static_cast<size_t>(i)].midiChBox.getSelectedId() - 1,
-                    std::memory_order_release);
+                auto& part = engine.getPart(i);
+                part.routing.midiChannel = strips[static_cast<size_t>(i)].midiChBox.getSelectedId() - 1;
+                part.syncRoutingToAudio();
             };
             addAndMakeVisible(s.midiChBox);
 
@@ -144,9 +144,9 @@ public:
                 s.outBusBox.addItem("Out " + juce::String(c1) + "/" + juce::String(c1 + 1), b + 1);
             }
             s.outBusBox.onChange = [this, i] {
-                engine.getPart(i).routing.outputBusIndex.store(
-                    strips[static_cast<size_t>(i)].outBusBox.getSelectedId() - 1,
-                    std::memory_order_release);
+                auto& part = engine.getPart(i);
+                part.routing.outputBusIndex = strips[static_cast<size_t>(i)].outBusBox.getSelectedId() - 1;
+                part.syncRoutingToAudio();
             };
             addAndMakeVisible(s.outBusBox);
 
@@ -162,7 +162,9 @@ public:
             s.volSlider.onValueChange = [this, i] {
                 auto& strip = strips[static_cast<size_t>(i)];
                 const float vol = static_cast<float>(strip.volSlider.getValue());
-                engine.getPart(i).routing.volume.store(vol, std::memory_order_release);
+                auto& part = engine.getPart(i);
+                part.routing.volume = vol;
+                part.syncRoutingToAudio();
                 strip.volValueLabel.setText(formatVolumeDb(vol), juce::dontSendNotification);
             };
             addAndMakeVisible(s.volSlider);
@@ -175,9 +177,9 @@ public:
             s.panSlider.setTooltip("Stereo Pan (-1.0 L to +1.0 R)");
             s.panSlider.setPaintingIsUnclipped(true);
             s.panSlider.onValueChange = [this, i] {
-                engine.getPart(i).routing.pan.store(
-                    static_cast<float>(strips[static_cast<size_t>(i)].panSlider.getValue()),
-                    std::memory_order_release);
+                auto& part = engine.getPart(i);
+                part.routing.pan = static_cast<float>(strips[static_cast<size_t>(i)].panSlider.getValue());
+                part.syncRoutingToAudio();
             };
             addAndMakeVisible(s.panSlider);
 
@@ -190,9 +192,9 @@ public:
             s.revSendSlider.setTooltip("Global Reverb Send");
             s.revSendSlider.setPaintingIsUnclipped(true);
             s.revSendSlider.onValueChange = [this, i] {
-                engine.getPart(i).routing.reverbSend.store(
-                    static_cast<float>(strips[static_cast<size_t>(i)].revSendSlider.getValue()),
-                    std::memory_order_release);
+                auto& part = engine.getPart(i);
+                part.routing.reverbSend = static_cast<float>(strips[static_cast<size_t>(i)].revSendSlider.getValue());
+                part.syncRoutingToAudio();
             };
             addAndMakeVisible(s.revSendSlider);
 
@@ -221,13 +223,14 @@ public:
                 return static_cast<double>(std::clamp(t.getIntValue(), 0, 127));
             };
             s.lowKeySlider.onValueChange = [this, i] {
-                auto& r = engine.getPart(i).routing;
+                auto& part = engine.getPart(i);
+                auto& r = part.routing;
                 auto& strip = strips[static_cast<size_t>(i)];
-                const int highK = r.highKey.load(std::memory_order_acquire);
-                int lowK = std::clamp(static_cast<int>(strip.lowKeySlider.getValue()), 0, highK);
+                int lowK = std::clamp(static_cast<int>(strip.lowKeySlider.getValue()), 0, r.highKey);
                 if (lowK != static_cast<int>(strip.lowKeySlider.getValue()))
                     strip.lowKeySlider.setValue(lowK, juce::dontSendNotification);
-                r.lowKey.store(lowK, std::memory_order_release);
+                r.lowKey = lowK;
+                part.syncRoutingToAudio();
                 updateActivePartSummary();
                 repaint();
             };
@@ -241,13 +244,14 @@ public:
                 return static_cast<double>(std::clamp(t.getIntValue(), 0, 127));
             };
             s.highKeySlider.onValueChange = [this, i] {
-                auto& r = engine.getPart(i).routing;
+                auto& part = engine.getPart(i);
+                auto& r = part.routing;
                 auto& strip = strips[static_cast<size_t>(i)];
-                const int lowK = r.lowKey.load(std::memory_order_acquire);
-                int highK = std::clamp(static_cast<int>(strip.highKeySlider.getValue()), lowK, 127);
+                int highK = std::clamp(static_cast<int>(strip.highKeySlider.getValue()), r.lowKey, 127);
                 if (highK != static_cast<int>(strip.highKeySlider.getValue()))
                     strip.highKeySlider.setValue(highK, juce::dontSendNotification);
-                r.highKey.store(highK, std::memory_order_release);
+                r.highKey = highK;
+                part.syncRoutingToAudio();
                 updateActivePartSummary();
                 repaint();
             };
@@ -261,13 +265,14 @@ public:
                 return static_cast<double>(std::clamp(t.getIntValue(), 0, 127));
             };
             s.lowVelSlider.onValueChange = [this, i] {
-                auto& r = engine.getPart(i).routing;
+                auto& part = engine.getPart(i);
+                auto& r = part.routing;
                 auto& strip = strips[static_cast<size_t>(i)];
-                const int highV = r.highVelocity.load(std::memory_order_acquire);
-                int lowV = std::clamp(static_cast<int>(strip.lowVelSlider.getValue()), 0, highV);
+                int lowV = std::clamp(static_cast<int>(strip.lowVelSlider.getValue()), 0, r.highVelocity);
                 if (lowV != static_cast<int>(strip.lowVelSlider.getValue()))
                     strip.lowVelSlider.setValue(lowV, juce::dontSendNotification);
-                r.lowVelocity.store(lowV, std::memory_order_release);
+                r.lowVelocity = lowV;
+                part.syncRoutingToAudio();
                 updateActivePartSummary();
             };
             addAndMakeVisible(s.lowVelSlider);
@@ -280,13 +285,14 @@ public:
                 return static_cast<double>(std::clamp(t.getIntValue(), 0, 127));
             };
             s.highVelSlider.onValueChange = [this, i] {
-                auto& r = engine.getPart(i).routing;
+                auto& part = engine.getPart(i);
+                auto& r = part.routing;
                 auto& strip = strips[static_cast<size_t>(i)];
-                const int lowV = r.lowVelocity.load(std::memory_order_acquire);
-                int highV = std::clamp(static_cast<int>(strip.highVelSlider.getValue()), lowV, 127);
+                int highV = std::clamp(static_cast<int>(strip.highVelSlider.getValue()), r.lowVelocity, 127);
                 if (highV != static_cast<int>(strip.highVelSlider.getValue()))
                     strip.highVelSlider.setValue(highV, juce::dontSendNotification);
-                r.highVelocity.store(highV, std::memory_order_release);
+                r.highVelocity = highV;
+                part.syncRoutingToAudio();
                 updateActivePartSummary();
             };
             addAndMakeVisible(s.highVelSlider);
@@ -300,9 +306,10 @@ public:
                 return static_cast<double>(std::clamp(t.getIntValue(), -24, 24));
             };
             s.transposeSlider.onValueChange = [this, i] {
-                engine.getPart(i).routing.transposeSemitones.store(
-                    static_cast<int>(strips[static_cast<size_t>(i)].transposeSlider.getValue()),
-                    std::memory_order_release);
+                auto& part = engine.getPart(i);
+                part.routing.transposeSemitones =
+                    static_cast<int>(strips[static_cast<size_t>(i)].transposeSlider.getValue());
+                part.syncRoutingToAudio();
                 updateActivePartSummary();
             };
             addAndMakeVisible(s.transposeSlider);
@@ -360,19 +367,19 @@ public:
             const auto& r = part.routing;
             auto& s = strips[static_cast<size_t>(i)];
 
-            const bool enabled = r.enabled.load(std::memory_order_acquire);
-            const bool muted = r.muted.load(std::memory_order_acquire);
-            const bool solo = r.solo.load(std::memory_order_acquire);
-            const float vol = r.volume.load(std::memory_order_acquire);
-            const float pan = r.pan.load(std::memory_order_acquire);
-            const float revSend = r.reverbSend.load(std::memory_order_acquire);
-            const int midiCh = r.midiChannel.load(std::memory_order_acquire);
-            const int outBus = r.outputBusIndex.load(std::memory_order_acquire);
-            const int lowK = r.lowKey.load(std::memory_order_acquire);
-            const int highK = r.highKey.load(std::memory_order_acquire);
-            const int lowV = r.lowVelocity.load(std::memory_order_acquire);
-            const int highV = r.highVelocity.load(std::memory_order_acquire);
-            const int trans = r.transposeSemitones.load(std::memory_order_acquire);
+            const bool enabled = r.enabled;
+            const bool muted = r.muted;
+            const bool solo = r.solo;
+            const float vol = r.volume;
+            const float pan = r.pan;
+            const float revSend = r.reverbSend;
+            const int midiCh = r.midiChannel;
+            const int outBus = r.outputBusIndex;
+            const int lowK = r.lowKey;
+            const int highK = r.highKey;
+            const int lowV = r.lowVelocity;
+            const int highV = r.highVelocity;
+            const int trans = r.transposeSemitones;
 
             const bool effectivelyAudible = enabled && !muted && (!anySolo || solo);
 
@@ -381,8 +388,7 @@ public:
             const juce::String displayPatch = part.patchName.isNotEmpty() ? part.patchName : "Init Patch";
             s.patchBtn.setButtonText(displayPatch);
             s.patchBtn.setTooltip("Part " + juce::String(i + 1) + " Patch: " + displayPatch
-                                  + " [" + part.patchBank + "]
-Click to choose patch");
+                                  + " [" + part.patchBank + "]\nClick to choose patch");
             s.patchBtn.setColour(juce::TextButton::textColourOffId,
                 effectivelyAudible ? (i == activeIdx ? juce::Colours::white : pal.textPrimary)
                                    : pal.textMuted);
@@ -469,9 +475,9 @@ Click to choose patch");
             for (int r = 0; r < 8; ++r) {
                 const int partIdx = col * 8 + r;
                 const auto& routing = engine.getPart(partIdx).routing;
-                const bool enabled = routing.enabled.load(std::memory_order_acquire);
-                const bool muted = routing.muted.load(std::memory_order_acquire);
-                const bool solo = routing.solo.load(std::memory_order_acquire);
+                const bool enabled = routing.enabled;
+                const bool muted = routing.muted;
+                const bool solo = routing.solo;
                 const bool effectivelyAudible = enabled && !muted && (!anySolo || solo);
                 const bool isSelected = (partIdx == activeIdx);
 
@@ -555,10 +561,10 @@ Click to choose patch");
         const float mapRowH = std::max(1.6f, (scopeRect.getHeight() - 4.0f) / 16.0f);
         for (int p = 0; p < 16; ++p) {
             const auto& r = engine.getPart(p).routing;
-            if (!r.enabled.load(std::memory_order_acquire)) continue;
+            if (!r.enabled) continue;
 
-            const int lowK = r.lowKey.load(std::memory_order_acquire);
-            const int highK = r.highKey.load(std::memory_order_acquire);
+            const int lowK = r.lowKey;
+            const int highK = r.highKey;
             const float x0 = scopeRect.getX() + (static_cast<float>(lowK) / 127.0f) * w;
             const float x1 = scopeRect.getX() + (static_cast<float>(highK) / 127.0f) * w;
             const float y  = scopeRect.getY() + 2.0f + static_cast<float>(p) * mapRowH;
@@ -768,11 +774,11 @@ private:
             ? getMultiName()
             : juce::String("Init Multi");
 
-        const int lowK = activeRouting.lowKey.load(std::memory_order_acquire);
-        const int highK = activeRouting.highKey.load(std::memory_order_acquire);
-        const int lowV = activeRouting.lowVelocity.load(std::memory_order_acquire);
-        const int highV = activeRouting.highVelocity.load(std::memory_order_acquire);
-        const int trans = activeRouting.transposeSemitones.load(std::memory_order_acquire);
+        const int lowK = activeRouting.lowKey;
+        const int highK = activeRouting.highKey;
+        const int lowV = activeRouting.lowVelocity;
+        const int highV = activeRouting.highVelocity;
+        const int trans = activeRouting.transposeSemitones;
 
         activePartLabel.setText(
             "MULTI: " + multiTitle + "  |  P" + juce::String(activeIdx + 1).paddedLeft('0', 2)

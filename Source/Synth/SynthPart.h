@@ -12,59 +12,67 @@
 namespace Redtails::Synth {
 
 struct PartRoutingConfig {
-    PartRoutingConfig() = default;
-
-    PartRoutingConfig(const PartRoutingConfig& other) {
-        copyFrom(other);
-    }
-
-    PartRoutingConfig& operator=(const PartRoutingConfig& other) {
-        if (this != &other)
-            copyFrom(other);
-        return *this;
-    }
-
-    void copyFrom(const PartRoutingConfig& other) noexcept {
-        partName = other.partName;
-        enabled.store(other.enabled.load(std::memory_order_acquire), std::memory_order_release);
-        muted.store(other.muted.load(std::memory_order_acquire), std::memory_order_release);
-        solo.store(other.solo.load(std::memory_order_acquire), std::memory_order_release);
-
-        midiChannel.store(other.midiChannel.load(std::memory_order_acquire), std::memory_order_release);
-        lowKey.store(other.lowKey.load(std::memory_order_acquire), std::memory_order_release);
-        highKey.store(other.highKey.load(std::memory_order_acquire), std::memory_order_release);
-        lowVelocity.store(other.lowVelocity.load(std::memory_order_acquire), std::memory_order_release);
-        highVelocity.store(other.highVelocity.load(std::memory_order_acquire), std::memory_order_release);
-        transposeSemitones.store(other.transposeSemitones.load(std::memory_order_acquire), std::memory_order_release);
-        detuneCents.store(other.detuneCents.load(std::memory_order_acquire), std::memory_order_release);
-
-        volume.store(other.volume.load(std::memory_order_acquire), std::memory_order_release);
-        pan.store(other.pan.load(std::memory_order_acquire), std::memory_order_release);
-        reverbSend.store(other.reverbSend.load(std::memory_order_acquire), std::memory_order_release);
-        vocoderSend.store(other.vocoderSend.load(std::memory_order_acquire), std::memory_order_release);
-        outputBusIndex.store(other.outputBusIndex.load(std::memory_order_acquire), std::memory_order_release);
-        voiceCap.store(other.voiceCap.load(std::memory_order_acquire), std::memory_order_release);
-    }
-
     juce::String partName { "Init Part" };
+    bool enabled = true;
+    bool muted = false;
+    bool solo = false;
+
+    int midiChannel = 1;           // 1..16 (0 = Omni)
+    int lowKey = 0;                // 0..127
+    int highKey = 127;             // 0..127
+    int lowVelocity = 0;           // 0..127
+    int highVelocity = 127;        // 0..127
+    int transposeSemitones = 0;    // -24..+24
+    float detuneCents = 0.0f;      // -50..+50
+
+    float volume = 0.85f;          // 0.0..1.5 linear gain
+    float pan = 0.0f;              // -1.0 (L) .. +1.0 (R)
+    float reverbSend = 0.2f;       // 0.0..1.0 global reverb send
+    float vocoderSend = 0.0f;      // 0.0..1.0 global vocoder carrier send
+    int outputBusIndex = 0;        // 0..15 -> Out 1/2 .. Out 31/32
+    int voiceCap = 32;             // Max simultaneous voices for this part
+};
+
+struct AtomicRoutingSnapshot {
     std::atomic<bool> enabled { true };
     std::atomic<bool> muted { false };
     std::atomic<bool> solo { false };
 
-    std::atomic<int> midiChannel { 1 };           // 1..16 (0 = Omni)
-    std::atomic<int> lowKey { 0 };                // 0..127
-    std::atomic<int> highKey { 127 };             // 0..127
-    std::atomic<int> lowVelocity { 0 };           // 0..127
-    std::atomic<int> highVelocity { 127 };        // 0..127
-    std::atomic<int> transposeSemitones { 0 };    // -24..+24
-    std::atomic<float> detuneCents { 0.0f };      // -50..+50
+    std::atomic<int> midiChannel { 1 };
+    std::atomic<int> lowKey { 0 };
+    std::atomic<int> highKey { 127 };
+    std::atomic<int> lowVelocity { 0 };
+    std::atomic<int> highVelocity { 127 };
+    std::atomic<int> transposeSemitones { 0 };
+    std::atomic<float> detuneCents { 0.0f };
 
-    std::atomic<float> volume { 0.85f };          // 0.0..1.5 linear gain
-    std::atomic<float> pan { 0.0f };              // -1.0 (L) .. +1.0 (R)
-    std::atomic<float> reverbSend { 0.2f };       // 0.0..1.0 global reverb send
-    std::atomic<float> vocoderSend { 0.0f };      // 0.0..1.0 global vocoder carrier send
-    std::atomic<int> outputBusIndex { 0 };        // 0..15 -> Out 1/2 .. Out 31/32
-    std::atomic<int> voiceCap { 32 };             // Max simultaneous voices for this part
+    std::atomic<float> volume { 0.85f };
+    std::atomic<float> pan { 0.0f };
+    std::atomic<float> reverbSend { 0.2f };
+    std::atomic<float> vocoderSend { 0.0f };
+    std::atomic<int> outputBusIndex { 0 };
+    std::atomic<int> voiceCap { 32 };
+
+    void publishFrom(const PartRoutingConfig& cfg) noexcept {
+        enabled.store(cfg.enabled, std::memory_order_release);
+        muted.store(cfg.muted, std::memory_order_release);
+        solo.store(cfg.solo, std::memory_order_release);
+
+        midiChannel.store(cfg.midiChannel, std::memory_order_release);
+        lowKey.store(cfg.lowKey, std::memory_order_release);
+        highKey.store(cfg.highKey, std::memory_order_release);
+        lowVelocity.store(cfg.lowVelocity, std::memory_order_release);
+        highVelocity.store(cfg.highVelocity, std::memory_order_release);
+        transposeSemitones.store(cfg.transposeSemitones, std::memory_order_release);
+        detuneCents.store(cfg.detuneCents, std::memory_order_release);
+
+        volume.store(cfg.volume, std::memory_order_release);
+        pan.store(cfg.pan, std::memory_order_release);
+        reverbSend.store(cfg.reverbSend, std::memory_order_release);
+        vocoderSend.store(cfg.vocoderSend, std::memory_order_release);
+        outputBusIndex.store(cfg.outputBusIndex, std::memory_order_release);
+        voiceCap.store(cfg.voiceCap, std::memory_order_release);
+    }
 };
 
 // Self-contained single timbral slot (1 of 16) for HyperION16 Multi-Timbral Engine
@@ -75,21 +83,27 @@ public:
     void initialise(int index) {
         partIndex = std::clamp(index, 0, 15);
         routing.partName = "Part " + juce::String(partIndex + 1);
-        routing.midiChannel.store(partIndex + 1, std::memory_order_release);
-        routing.outputBusIndex.store(0, std::memory_order_release); // Default to Main Out 1/2
-        routing.enabled.store(partIndex == 0, std::memory_order_release); // Only Part 1 active by default
-        routing.volume.store(0.85f, std::memory_order_release);
-        routing.pan.store(0.0f, std::memory_order_release);
-        routing.reverbSend.store(0.2f, std::memory_order_release);
-        routing.transposeSemitones.store(0, std::memory_order_release);
+        routing.midiChannel = partIndex + 1;
+        routing.outputBusIndex = 0; // Default to Main Out 1/2
+        routing.enabled = (partIndex == 0); // Only Part 1 active by default
         patchState = juce::ValueTree("HyperION16Patch");
         patchId    = "factory::0";
         patchName  = "TI Cyber HyperSaw";
         patchBank  = "Factory";
+        syncRoutingToAudio();
+    }
+
+    void syncRoutingToAudio() noexcept {
+        audioRouting.publishFrom(routing);
+    }
+
+    const AtomicRoutingSnapshot& getAudioRouting() const noexcept {
+        return audioRouting;
     }
 
     void prepare(double newSampleRate, int maxBlockSize) {
         sampleRate = std::max(1.0, newSampleRate);
+        syncRoutingToAudio();
         arpeggiator.prepare(sampleRate);
         eqCharacter.prepare(sampleRate);
         freqShifter.prepare(sampleRate);
@@ -101,10 +115,9 @@ public:
         tailSilentSamples = 0;
         isSleeping = true;
 
-        // Initialize smoothed gains from current atomic routing values
-        const float initVol = std::clamp(routing.volume.load(std::memory_order_acquire), 0.0f, 1.5f);
-        const float initPan = std::clamp(routing.pan.load(std::memory_order_acquire), -1.0f, 1.0f);
-        const float initRev = std::clamp(routing.reverbSend.load(std::memory_order_acquire), 0.0f, 1.0f);
+        const float initVol = std::clamp(audioRouting.volume.load(std::memory_order_acquire), 0.0f, 1.5f);
+        const float initPan = std::clamp(audioRouting.pan.load(std::memory_order_acquire), -1.0f, 1.0f);
+        const float initRev = std::clamp(audioRouting.reverbSend.load(std::memory_order_acquire), 0.0f, 1.0f);
         const float panAngle = (initPan + 1.0f) * 0.78539816f;
 
         smoothedGainL.reset(sampleRate, 0.015);
@@ -117,6 +130,7 @@ public:
     }
 
     void reset() noexcept {
+        syncRoutingToAudio();
         arpeggiator.reset();
         eqCharacter.reset();
         freqShifter.reset();
@@ -126,9 +140,9 @@ public:
         tailSilentSamples = 0;
         isSleeping = true;
 
-        const float initVol = std::clamp(routing.volume.load(std::memory_order_acquire), 0.0f, 1.5f);
-        const float initPan = std::clamp(routing.pan.load(std::memory_order_acquire), -1.0f, 1.0f);
-        const float initRev = std::clamp(routing.reverbSend.load(std::memory_order_acquire), 0.0f, 1.0f);
+        const float initVol = std::clamp(audioRouting.volume.load(std::memory_order_acquire), 0.0f, 1.5f);
+        const float initPan = std::clamp(audioRouting.pan.load(std::memory_order_acquire), -1.0f, 1.0f);
+        const float initRev = std::clamp(audioRouting.reverbSend.load(std::memory_order_acquire), 0.0f, 1.0f);
         const float panAngle = (initPan + 1.0f) * 0.78539816f;
 
         smoothedGainL.setCurrentAndTargetValue(initVol * std::cos(panAngle) * 1.41421356f);
@@ -146,15 +160,15 @@ public:
                          bool hostIsPlaying) noexcept
     {
         partMidi.clear();
-        if (!routing.enabled.load(std::memory_order_acquire))
+        if (!audioRouting.enabled.load(std::memory_order_acquire))
             return;
 
-        const int midiCh = routing.midiChannel.load(std::memory_order_acquire);
-        const int lowK = routing.lowKey.load(std::memory_order_acquire);
-        const int highK = routing.highKey.load(std::memory_order_acquire);
-        const int lowV = routing.lowVelocity.load(std::memory_order_acquire);
-        const int highV = routing.highVelocity.load(std::memory_order_acquire);
-        const int transpose = routing.transposeSemitones.load(std::memory_order_acquire);
+        const int midiCh = audioRouting.midiChannel.load(std::memory_order_acquire);
+        const int lowK = audioRouting.lowKey.load(std::memory_order_acquire);
+        const int highK = audioRouting.highKey.load(std::memory_order_acquire);
+        const int lowV = audioRouting.lowVelocity.load(std::memory_order_acquire);
+        const int highV = audioRouting.highVelocity.load(std::memory_order_acquire);
+        const int transpose = audioRouting.transposeSemitones.load(std::memory_order_acquire);
 
         for (const auto meta : incomingMidi) {
             const auto msg = meta.getMessage();
@@ -204,7 +218,7 @@ public:
 
     // Processes per-part FX chain on `partBuffer` with automatic -96 dB idle sleep
     void processPartFX(int numSamples, int activeVoiceCountForPart) noexcept {
-        if (!routing.enabled.load(std::memory_order_acquire))
+        if (!audioRouting.enabled.load(std::memory_order_acquire))
             return;
 
         if (activeVoiceCountForPart > 0) {
@@ -243,12 +257,12 @@ public:
                       int numSamples,
                       bool anyPartSoloed) noexcept
     {
-        const bool isEnabled = routing.enabled.load(std::memory_order_acquire);
-        const bool isMuted = routing.muted.load(std::memory_order_acquire);
-        const bool isSolo = routing.solo.load(std::memory_order_acquire);
-        const float vol = std::clamp(routing.volume.load(std::memory_order_acquire), 0.0f, 1.5f);
-        const float pan = std::clamp(routing.pan.load(std::memory_order_acquire), -1.0f, 1.0f);
-        const float revSend = std::clamp(routing.reverbSend.load(std::memory_order_acquire), 0.0f, 1.0f);
+        const bool isEnabled = audioRouting.enabled.load(std::memory_order_acquire);
+        const bool isMuted = audioRouting.muted.load(std::memory_order_acquire);
+        const bool isSolo = audioRouting.solo.load(std::memory_order_acquire);
+        const float vol = std::clamp(audioRouting.volume.load(std::memory_order_acquire), 0.0f, 1.5f);
+        const float pan = std::clamp(audioRouting.pan.load(std::memory_order_acquire), -1.0f, 1.0f);
+        const float revSend = std::clamp(audioRouting.reverbSend.load(std::memory_order_acquire), 0.0f, 1.0f);
 
         const bool audible = isEnabled && !isSleeping && !isMuted && (!anyPartSoloed || isSolo) && (vol > 0.00001f);
         const float panAngle = (pan + 1.0f) * 0.78539816f; // 0..pi/2
@@ -273,7 +287,6 @@ public:
                 dstL[i] += srcL[i] * smoothedGainL.getNextValue();
                 dstR[i] += srcR[i] * smoothedGainR.getNextValue();
             }
-            // Advance revSend smoothed value if needed
             if (globalReverbSend.getNumChannels() >= 2) {
                 float* revL = globalReverbSend.getWritePointer(0);
                 float* revR = globalReverbSend.getWritePointer(1);
@@ -328,6 +341,7 @@ public:
 private:
     int partIndex = 0;
     double sampleRate = 44100.0;
+    AtomicRoutingSnapshot audioRouting {};
     juce::AudioBuffer<float> partBuffer;
     juce::MidiBuffer partMidi;
     std::array<int8_t, 128> activeTransposedNote = [] {

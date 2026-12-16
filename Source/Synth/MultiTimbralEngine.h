@@ -76,6 +76,11 @@ public:
         voicePool.reset();
     }
 
+    void syncAllRoutingToAudio() noexcept {
+        for (auto& part : parts)
+            part.syncRoutingToAudio();
+    }
+
     SynthPart& getPart(int index) noexcept {
         return parts[static_cast<size_t>(std::clamp(index, 0, kNumParts - 1))];
     }
@@ -94,8 +99,9 @@ public:
 
     bool isAnyPartSoloed() const noexcept {
         for (const auto& p : parts) {
-            if (p.routing.enabled.load(std::memory_order_acquire) &&
-                p.routing.solo.load(std::memory_order_acquire))
+            const auto& ar = p.getAudioRouting();
+            if (ar.enabled.load(std::memory_order_acquire) &&
+                ar.solo.load(std::memory_order_acquire))
                 return true;
         }
         return false;
@@ -108,6 +114,7 @@ public:
                           bool hostIsPlaying) noexcept
     {
         for (auto& part : parts) {
+            part.syncRoutingToAudio();
             part.clearAudioBuffer(numSamples);
             part.preparePartMidi(incomingMidi, numSamples, hostBpm, hostIsPlaying);
         }
@@ -138,11 +145,12 @@ public:
         for (int p = 0; p < kNumParts; ++p) {
             const auto pIdx = static_cast<size_t>(p);
             auto& part = parts[pIdx];
+            part.syncRoutingToAudio();
             const int activeVoices = activeVoiceCounts[pIdx];
             part.processPartFX(numSamples, activeVoices);
 
             // Resolve output bus (fallback to Main Out 1/2 if aux bus is disabled in DAW)
-            int busIdx = std::clamp(part.routing.outputBusIndex.load(std::memory_order_acquire),
+            int busIdx = std::clamp(part.getAudioRouting().outputBusIndex.load(std::memory_order_acquire),
                                      0, std::max(0, numOutBuses - 1));
             auto* busObj = processor.getBus(false, busIdx);
             if (busObj != nullptr && busObj->isEnabled()) {
