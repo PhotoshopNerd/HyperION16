@@ -76,6 +76,8 @@ public:
         voicePool.reset();
     }
 
+    // Call on the message thread after bulk routing edits or preset deserialization
+    // (e.g., MultiPerformanceSerializer / setStateInformation) to publish to the audio thread.
     void syncAllRoutingToAudio() noexcept {
         for (auto& part : parts)
             part.syncRoutingToAudio();
@@ -114,7 +116,6 @@ public:
                           bool hostIsPlaying) noexcept
     {
         for (auto& part : parts) {
-            part.syncRoutingToAudio();
             part.clearAudioBuffer(numSamples);
             part.preparePartMidi(incomingMidi, numSamples, hostBpm, hostIsPlaying);
         }
@@ -145,7 +146,6 @@ public:
         for (int p = 0; p < kNumParts; ++p) {
             const auto pIdx = static_cast<size_t>(p);
             auto& part = parts[pIdx];
-            part.syncRoutingToAudio();
             const int activeVoices = activeVoiceCounts[pIdx];
             part.processPartFX(numSamples, activeVoices);
 

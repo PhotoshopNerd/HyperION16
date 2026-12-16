@@ -130,7 +130,6 @@ public:
     }
 
     void reset() noexcept {
-        syncRoutingToAudio();
         arpeggiator.reset();
         eqCharacter.reset();
         freqShifter.reset();
@@ -283,21 +282,25 @@ public:
         if (targetBus.getNumChannels() >= 2) {
             float* dstL = targetBus.getWritePointer(0);
             float* dstR = targetBus.getWritePointer(1);
-            for (int i = 0; i < numSamples; ++i) {
-                dstL[i] += srcL[i] * smoothedGainL.getNextValue();
-                dstR[i] += srcR[i] * smoothedGainR.getNextValue();
-            }
             if (globalReverbSend.getNumChannels() >= 2) {
                 float* revL = globalReverbSend.getWritePointer(0);
                 float* revR = globalReverbSend.getWritePointer(1);
                 for (int i = 0; i < numSamples; ++i) {
-                    const float gL = smoothedGainL.getCurrentValue();
-                    const float gR = smoothedGainR.getCurrentValue();
+                    const float gL = smoothedGainL.getNextValue();
+                    const float gR = smoothedGainR.getNextValue();
                     const float rS = smoothedRevSend.getNextValue();
-                    revL[i] += srcL[i] * gL * rS;
-                    revR[i] += srcR[i] * gR * rS;
+                    const float outL = srcL[i] * gL;
+                    const float outR = srcR[i] * gR;
+                    dstL[i] += outL;
+                    dstR[i] += outR;
+                    revL[i] += outL * rS;
+                    revR[i] += outR * rS;
                 }
             } else {
+                for (int i = 0; i < numSamples; ++i) {
+                    dstL[i] += srcL[i] * smoothedGainL.getNextValue();
+                    dstR[i] += srcR[i] * smoothedGainR.getNextValue();
+                }
                 smoothedRevSend.skip(numSamples);
             }
         } else if (targetBus.getNumChannels() == 1) {
