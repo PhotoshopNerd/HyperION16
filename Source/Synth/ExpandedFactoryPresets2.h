@@ -6,11 +6,12 @@
 namespace Redtails::Synth {
 
 // =============================================================================
-// HyperION16 Second Factory Preset Expansion (+60 Presets -> 190 Total w/ Exp 1)
-//   Part A (130-144): 15 Classic Yamaha DX7 FM Icons
-//   Part B (145-159): 15 Classic Roland Jupiter-8 Analog Icons
-//   Part C (160-174): 15 Sequential Prophet-VS Vector Synthesis Icons
-//   Part D (175-189): 15 Cinematic SFX, Risers, Braams & Trailer Impacts
+// HyperION16 Second Factory Preset Expansion (+100 Presets -> 230 Total w/ Exp 1)
+//   Rebuilt Bank 2 + 10 New Iconic Presets per Section
+//   Part A (130-154): 25 Classic Yamaha DX7 FM Icons
+//   Part B (155-179): 25 Classic Roland Jupiter-8 Analog Icons
+//   Part C (180-204): 25 Sequential Prophet-VS Vector Synthesis Icons
+//   Part D (205-229): 25 Cinematic SFX, Risers, Braams & Trailer Impacts
 //
 // Mod Sources: 0=Off, 1=Env1, 2=Env2, 3=Env3, 4=LFO1, 5=LFO2, 6=LFO3,
 //              7=Vel, 8=ModWheel, 9=AT, 10=KeyTrack, 11=Anim1, 12=Anim2
@@ -23,28 +24,29 @@ namespace Redtails::Synth {
 
 inline void appendExpandedFactoryPresets2(std::vector<FactoryPreset>& presets)
 {
-    presets.reserve(presets.size() + 60);
+    presets.reserve(presets.size() + 100);
+
 
     // =========================================================================
-    // PART A: 15 CLASSIC YAMAHA DX7 FM ICONS
+    // PART A: 25 CLASSIC YAMAHA DX7 FM ICONS (15 Rebuilt + 10 New)
     // =========================================================================
 
     // 130: DX7 E.Piano 1 Full Tines
     presets.push_back({
         "DX7 E.Piano 1 Full Tines", "Keys", "Redtails Audio Lab",
         {
-            { "osc1Bank", 0.0f }, { "osc1Wave", 8.0f }, { "osc2Wave", 3.0f }, { "osc3Wave", 8.0f }, { "wavePos", 0.34f },
-            { "unisonVoices", 0.0f }, { "osc2Mix", 0.42f }, { "osc2Semi", 12.0f }, { "osc2Fine", 4.0f },
-            { "osc3Mix", 0.36f }, { "osc3_mode", 5.0f }, { "osc3Semi", 0.0f }, { "osc3Fine", -3.0f },
-            { "osc_fm_mode", 0.0f }, { "osc_fm_amount", 0.24f }, { "xmodOsc3Pitch", 0.16f },
-            { "filter1Model", 7.0f }, { "filter1Cutoff", 4600.0f }, { "filter1Res", 0.14f }, { "filter1EnvAmt", 0.38f },
-            { "env1A", 0.001f }, { "env1D", 1.850f }, { "env1S", 0.14f }, { "env1R", 0.950f },
-            { "env2A", 0.001f }, { "env2D", 0.320f }, { "env2S", 0.06f }, { "env2R", 0.350f },
-            { "mod1Src", 7.0f },  { "mod1Dst", 9.0f },  { "mod1Amt", 0.58f },
-            { "mod2Src", 7.0f },  { "mod2Dst", 2.0f },  { "mod2Amt", 0.36f },
-            { "mod3Src", 11.0f }, { "mod3Dst", 18.0f }, { "mod3Amt", 0.44f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 93.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.48f }, { "chorusRate", 0.62f }, { "delayMix", 0.16f }, { "reverbMix", 0.32f }, { "reverbDecay", 2.8f }
+            { "osc1Bank", 0.0f }, { "osc1Wave", 8.0f }, { "osc2Wave", 3.0f }, { "osc3Wave", 8.0f },
+            { "wavePos", 0.36f }, { "unisonVoices", 0.0f }, { "osc2Mix", 0.46f }, { "osc2Semi", 12.0f },
+            { "osc2Fine", 4.5f }, { "osc3Mix", 0.38f }, { "osc3_mode", 5.0f }, { "osc3Semi", 0.0f },
+            { "osc3Fine", -3.5f }, { "osc_fm_mode", 0.0f }, { "osc_fm_amount", 0.28f }, { "xmodOsc3Pitch", 0.14f },
+            { "filter1Model", 7.0f }, { "filter1Cutoff", 4900.0f }, { "filter1Res", 0.12f }, { "filter1EnvAmt", 0.42f },
+            { "env1A", 0.001f }, { "env1D", 2.1f }, { "env1S", 0.16f }, { "env1R", 1.05f },
+            { "env2A", 0.001f }, { "env2D", 0.28f }, { "env2S", 0.05f }, { "env2R", 0.32f },
+            { "mod1Src", 7.0f }, { "mod1Dst", 9.0f }, { "mod1Amt", 0.62f }, { "mod2Src", 7.0f },
+            { "mod2Dst", 2.0f }, { "mod2Amt", 0.4f }, { "mod3Src", 11.0f }, { "mod3Dst", 18.0f },
+            { "mod3Amt", 0.45f }, { "softKnob1Func", 40.0f }, { "softKnob2Func", 93.0f }, { "softKnob3Func", 91.0f },
+            { "chorusMix", 0.5f }, { "chorusRate", 0.58f }, { "delayMix", 0.16f }, { "delayTime", 340.0f },
+            { "reverbMix", 0.34f }, { "reverbDecay", 2.9f }
         }
     });
 
@@ -52,19 +54,19 @@ inline void appendExpandedFactoryPresets2(std::vector<FactoryPreset>& presets)
     presets.push_back({
         "DX7 Lately Bass", "Bass", "Redtails Audio Lab",
         {
-            { "osc1Bank", 3.0f }, { "osc1Wave", 8.0f }, { "osc2Wave", 4.0f }, { "osc3Wave", 4.0f }, { "wavePos", 0.46f },
-            { "unisonVoices", 0.0f }, { "osc2Mix", 0.68f }, { "osc2Semi", -12.0f }, { "osc2Fine", 3.0f },
-            { "osc3Mix", 0.44f }, { "osc3_mode", 5.0f }, { "osc3Semi", 0.0f },
-            { "osc_fm_mode", 1.0f }, { "osc_fm_amount", 0.46f }, { "xmodOsc3Pitch", 0.38f },
-            { "subMix", 0.58f }, { "subShape", 0.0f }, { "monoMode", 1.0f }, { "osc_punch", 0.62f }, { "osc_phase_init", 1.0f },
-            { "filter1Model", 9.0f }, { "filter1Cutoff", 580.0f }, { "filter1Res", 0.28f }, { "filter1EnvAmt", 0.72f }, { "filter1Drive", 0.34f },
-            { "env1A", 0.001f }, { "env1D", 0.290f }, { "env1S", 0.32f }, { "env1R", 0.095f },
-            { "env2A", 0.001f }, { "env2D", 0.145f }, { "env2S", 0.04f }, { "env2R", 0.080f },
-            { "mod1Src", 7.0f },  { "mod1Dst", 9.0f },  { "mod1Amt", 0.54f },
-            { "mod2Src", 2.0f },  { "mod2Dst", 2.0f },  { "mod2Amt", 0.42f },
-            { "mod3Src", 11.0f }, { "mod3Dst", 9.0f },  { "mod3Amt", 0.46f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f }, { "softKnob3Func", 12.0f },
-            { "chorusMix", 0.08f }, { "delayMix", 0.0f }, { "reverbMix", 0.06f }
+            { "osc1Bank", 3.0f }, { "osc1Wave", 8.0f }, { "osc2Wave", 4.0f }, { "osc3Wave", 4.0f },
+            { "wavePos", 0.48f }, { "unisonVoices", 0.0f }, { "osc2Mix", 0.72f }, { "osc2Semi", -12.0f },
+            { "osc2Fine", 2.5f }, { "osc3Mix", 0.48f }, { "osc3_mode", 5.0f }, { "osc3Semi", 0.0f },
+            { "osc3Fine", -2.0f }, { "osc_fm_mode", 1.0f }, { "osc_fm_amount", 0.5f }, { "xmodOsc3Pitch", 0.4f },
+            { "subMix", 0.62f }, { "subShape", 0.0f }, { "monoMode", 1.0f }, { "osc_punch", 0.68f },
+            { "osc_phase_init", 1.0f }, { "filter1Model", 9.0f }, { "filter1Cutoff", 540.0f }, { "filter1Res", 0.3f },
+            { "filter1EnvAmt", 0.76f }, { "filter1Drive", 0.38f }, { "env1A", 0.001f }, { "env1D", 0.27f },
+            { "env1S", 0.3f }, { "env1R", 0.085f }, { "env2A", 0.001f }, { "env2D", 0.135f },
+            { "env2S", 0.03f }, { "env2R", 0.07f }, { "mod1Src", 7.0f }, { "mod1Dst", 9.0f },
+            { "mod1Amt", 0.58f }, { "mod2Src", 2.0f }, { "mod2Dst", 2.0f }, { "mod2Amt", 0.46f },
+            { "mod3Src", 11.0f }, { "mod3Dst", 9.0f }, { "mod3Amt", 0.48f }, { "softKnob1Func", 40.0f },
+            { "softKnob2Func", 17.0f }, { "softKnob3Func", 12.0f }, { "chorusMix", 0.06f }, { "delayMix", 0.0f },
+            { "reverbMix", 0.05f }
         }
     });
 
@@ -72,18 +74,18 @@ inline void appendExpandedFactoryPresets2(std::vector<FactoryPreset>& presets)
     presets.push_back({
         "DX7 Solid Sub Bass", "Bass", "Redtails Audio Lab",
         {
-            { "osc1Bank", 3.0f }, { "osc1Wave", 4.0f }, { "osc2Wave", 8.0f }, { "osc3Wave", 4.0f }, { "wavePos", 0.38f },
-            { "unisonVoices", 0.0f }, { "osc2Mix", 0.52f }, { "osc2Semi", 0.0f }, { "osc2Fine", -4.0f },
-            { "osc3Mix", 0.40f }, { "osc3_mode", 5.0f }, { "osc3Semi", -12.0f },
-            { "osc_fm_mode", 0.0f }, { "osc_fm_amount", 0.38f }, { "xmodEnv2Pitch", 0.34f },
-            { "subMix", 0.64f }, { "subShape", 0.0f }, { "monoMode", 1.0f }, { "osc_punch", 0.55f },
-            { "filter1Model", 10.0f }, { "filter1Cutoff", 460.0f }, { "filter1Res", 0.22f }, { "filter1EnvAmt", 0.66f }, { "filter1Drive", 0.30f },
-            { "env1A", 0.001f }, { "env1D", 0.340f }, { "env1S", 0.42f }, { "env1R", 0.110f },
-            { "env2A", 0.001f }, { "env2D", 0.120f }, { "env2S", 0.02f }, { "env2R", 0.075f },
-            { "mod1Src", 7.0f },  { "mod1Dst", 9.0f },  { "mod1Amt", 0.50f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 9.0f },  { "mod2Amt", 0.48f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 12.0f }, { "softKnob3Func", 42.0f },
-            { "chorusMix", 0.0f }, { "delayMix", 0.0f }, { "reverbMix", 0.04f }
+            { "osc1Bank", 3.0f }, { "osc1Wave", 4.0f }, { "osc2Wave", 8.0f }, { "osc3Wave", 4.0f },
+            { "wavePos", 0.4f }, { "unisonVoices", 0.0f }, { "osc2Mix", 0.56f }, { "osc2Semi", 0.0f },
+            { "osc2Fine", -3.5f }, { "osc3Mix", 0.44f }, { "osc3_mode", 5.0f }, { "osc3Semi", -12.0f },
+            { "osc_fm_mode", 0.0f }, { "osc_fm_amount", 0.42f }, { "xmodEnv2Pitch", 0.38f }, { "subMix", 0.68f },
+            { "subShape", 0.0f }, { "monoMode", 1.0f }, { "osc_punch", 0.62f }, { "osc_phase_init", 1.0f },
+            { "filter1Model", 10.0f }, { "filter1Cutoff", 440.0f }, { "filter1Res", 0.24f }, { "filter1EnvAmt", 0.7f },
+            { "filter1Drive", 0.34f }, { "env1A", 0.001f }, { "env1D", 0.32f }, { "env1S", 0.4f },
+            { "env1R", 0.1f }, { "env2A", 0.001f }, { "env2D", 0.115f }, { "env2S", 0.02f },
+            { "env2R", 0.07f }, { "mod1Src", 7.0f }, { "mod1Dst", 9.0f }, { "mod1Amt", 0.54f },
+            { "mod2Src", 2.0f }, { "mod2Dst", 2.0f }, { "mod2Amt", 0.36f }, { "mod3Src", 11.0f },
+            { "mod3Dst", 9.0f }, { "mod3Amt", 0.5f }, { "softKnob1Func", 40.0f }, { "softKnob2Func", 12.0f },
+            { "softKnob3Func", 42.0f }, { "chorusMix", 0.0f }, { "delayMix", 0.0f }, { "reverbMix", 0.04f }
         }
     });
 
@@ -91,18 +93,19 @@ inline void appendExpandedFactoryPresets2(std::vector<FactoryPreset>& presets)
     presets.push_back({
         "DX7 Tubular Bells", "Pluck", "Redtails Audio Lab",
         {
-            { "osc1Bank", 0.0f }, { "osc1Wave", 8.0f }, { "osc2Wave", 12.0f }, { "osc3Wave", 8.0f }, { "wavePos", 0.52f },
-            { "unisonVoices", 1.0f }, { "unisonDetune", 0.12f }, { "unisonSpread", 0.76f },
-            { "osc2Mix", 0.62f }, { "osc2Semi", 19.0f }, { "osc2Fine", 11.0f },
-            { "osc3Mix", 0.45f }, { "osc3_mode", 5.0f }, { "osc3Semi", 12.0f },
-            { "osc_fm_mode", 1.0f }, { "osc_fm_amount", 0.52f }, { "ringModMix", 0.24f },
-            { "filter1Model", 10.0f }, { "filter1Cutoff", 6200.0f }, { "filter1Res", 0.20f }, { "filter1EnvAmt", 0.34f },
-            { "env1A", 0.002f }, { "env1D", 2.600f }, { "env1S", 0.04f }, { "env1R", 2.400f },
-            { "env2A", 0.001f }, { "env2D", 0.450f }, { "env2S", 0.0f },  { "env2R", 0.400f },
-            { "mod1Src", 7.0f },  { "mod1Dst", 9.0f },  { "mod1Amt", 0.46f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 2.0f },  { "mod2Amt", 0.48f },
-            { "softKnob1Func", 17.0f }, { "softKnob2Func", 91.0f }, { "softKnob3Func", 94.0f },
-            { "chorusMix", 0.34f }, { "delayMix", 0.32f }, { "delayTime", 410.0f }, { "reverbType", 3.0f }, { "reverbMix", 0.54f }, { "reverbDecay", 6.2f }
+            { "osc1Bank", 0.0f }, { "osc1Wave", 8.0f }, { "osc2Wave", 12.0f }, { "osc3Wave", 8.0f },
+            { "wavePos", 0.54f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.13f }, { "unisonSpread", 0.78f },
+            { "osc2Mix", 0.66f }, { "osc2Semi", 19.0f }, { "osc2Fine", 12.0f }, { "osc3Mix", 0.48f },
+            { "osc3_mode", 5.0f }, { "osc3Semi", 12.0f }, { "osc3Fine", -6.0f }, { "osc_fm_mode", 1.0f },
+            { "osc_fm_amount", 0.56f }, { "ringModMix", 0.28f }, { "filter1Model", 10.0f }, { "filter1Cutoff", 6600.0f },
+            { "filter1Res", 0.22f }, { "filter1EnvAmt", 0.36f }, { "env1A", 0.001f }, { "env1D", 2.8f },
+            { "env1S", 0.04f }, { "env1R", 2.6f }, { "env2A", 0.001f }, { "env2D", 0.42f },
+            { "env2S", 0.0f }, { "env2R", 0.38f }, { "mod1Src", 7.0f }, { "mod1Dst", 9.0f },
+            { "mod1Amt", 0.48f }, { "mod2Src", 2.0f }, { "mod2Dst", 2.0f }, { "mod2Amt", 0.34f },
+            { "mod3Src", 11.0f }, { "mod3Dst", 2.0f }, { "mod3Amt", 0.48f }, { "softKnob1Func", 17.0f },
+            { "softKnob2Func", 91.0f }, { "softKnob3Func", 94.0f }, { "chorusMix", 0.32f }, { "delayMix", 0.34f },
+            { "delayTime", 415.0f }, { "delayFeedback", 0.38f }, { "reverbType", 3.0f }, { "reverbMix", 0.56f },
+            { "reverbDecay", 6.6f }
         }
     });
 
@@ -110,17 +113,17 @@ inline void appendExpandedFactoryPresets2(std::vector<FactoryPreset>& presets)
     presets.push_back({
         "DX7 Marimba Wood", "Pluck", "Redtails Audio Lab",
         {
-            { "osc1Bank", 3.0f }, { "osc1Wave", 4.0f }, { "osc2Wave", 8.0f }, { "osc3Wave", 4.0f }, { "wavePos", 0.26f },
-            { "unisonVoices", 0.0f }, { "osc2Mix", 0.48f }, { "osc2Semi", 24.0f }, { "osc2Fine", 3.0f },
-            { "osc3Mix", 0.30f }, { "osc3_mode", 5.0f }, { "osc3Semi", 12.0f },
-            { "osc_fm_mode", 0.0f }, { "osc_fm_amount", 0.34f },
-            { "filter1Model", 11.0f }, { "filter1Cutoff", 2400.0f }, { "filter1Res", 0.32f }, { "filter1EnvAmt", 0.52f },
-            { "env1A", 0.001f }, { "env1D", 0.340f }, { "env1S", 0.0f }, { "env1R", 0.280f },
-            { "env2A", 0.001f }, { "env2D", 0.055f }, { "env2S", 0.0f }, { "env2R", 0.050f },
-            { "mod1Src", 7.0f },  { "mod1Dst", 9.0f },  { "mod1Amt", 0.56f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 19.0f }, { "mod2Amt", 0.38f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 94.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.16f }, { "delayMix", 0.26f }, { "delayTime", 275.0f }, { "reverbMix", 0.28f }
+            { "osc1Bank", 3.0f }, { "osc1Wave", 4.0f }, { "osc2Wave", 8.0f }, { "osc3Wave", 4.0f },
+            { "wavePos", 0.28f }, { "unisonVoices", 0.0f }, { "osc2Mix", 0.52f }, { "osc2Semi", 24.0f },
+            { "osc2Fine", 2.5f }, { "osc3Mix", 0.34f }, { "osc3_mode", 5.0f }, { "osc3Semi", 12.0f },
+            { "osc_fm_mode", 0.0f }, { "osc_fm_amount", 0.38f }, { "osc_punch", 0.48f }, { "filter1Model", 11.0f },
+            { "filter1Cutoff", 2300.0f }, { "filter1Res", 0.34f }, { "filter1EnvAmt", 0.56f }, { "env1A", 0.001f },
+            { "env1D", 0.32f }, { "env1S", 0.0f }, { "env1R", 0.26f }, { "env2A", 0.001f },
+            { "env2D", 0.048f }, { "env2S", 0.0f }, { "env2R", 0.045f }, { "mod1Src", 7.0f },
+            { "mod1Dst", 9.0f }, { "mod1Amt", 0.58f }, { "mod2Src", 2.0f }, { "mod2Dst", 2.0f },
+            { "mod2Amt", 0.4f }, { "mod3Src", 11.0f }, { "mod3Dst", 19.0f }, { "mod3Amt", 0.4f },
+            { "softKnob1Func", 40.0f }, { "softKnob2Func", 94.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.14f },
+            { "delayMix", 0.28f }, { "delayTime", 270.0f }, { "reverbMix", 0.28f }, { "reverbDecay", 2.4f }
         }
     });
 
@@ -128,18 +131,18 @@ inline void appendExpandedFactoryPresets2(std::vector<FactoryPreset>& presets)
     presets.push_back({
         "DX7 Brass 1 Fanfare", "Brass", "Redtails Audio Lab",
         {
-            { "osc1Bank", 0.0f }, { "osc1Wave", 3.0f }, { "osc2Wave", 4.0f }, { "osc3Wave", 3.0f }, { "wavePos", 0.42f },
-            { "unisonVoices", 1.0f }, { "unisonDetune", 0.18f }, { "unisonSpread", 0.64f },
-            { "osc2Mix", 0.72f }, { "osc2Semi", 0.0f }, { "osc2Fine", 9.0f },
-            { "osc3Mix", 0.38f }, { "osc3_mode", 5.0f }, { "osc3Semi", 12.0f },
-            { "osc_fm_mode", 1.0f }, { "osc_fm_amount", 0.36f },
-            { "filter1Model", 7.0f }, { "filter1Cutoff", 2600.0f }, { "filter1Res", 0.24f }, { "filter1EnvAmt", 0.54f },
-            { "env1A", 0.028f }, { "env1D", 0.460f }, { "env1S", 0.72f }, { "env1R", 0.260f },
-            { "env2A", 0.042f }, { "env2D", 0.380f }, { "env2S", 0.54f }, { "env2R", 0.220f },
-            { "mod1Src", 7.0f },  { "mod1Dst", 9.0f },  { "mod1Amt", 0.48f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 9.0f },  { "mod2Amt", 0.46f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.36f }, { "delayMix", 0.14f }, { "reverbMix", 0.28f }
+            { "osc1Bank", 0.0f }, { "osc1Wave", 3.0f }, { "osc2Wave", 4.0f }, { "osc3Wave", 3.0f },
+            { "wavePos", 0.44f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.19f }, { "unisonSpread", 0.66f },
+            { "osc2Mix", 0.74f }, { "osc2Semi", 0.0f }, { "osc2Fine", 8.5f }, { "osc3Mix", 0.42f },
+            { "osc3_mode", 5.0f }, { "osc3Semi", 12.0f }, { "osc3Fine", -4.0f }, { "osc_fm_mode", 1.0f },
+            { "osc_fm_amount", 0.4f }, { "filter1Model", 7.0f }, { "filter1Cutoff", 2500.0f }, { "filter1Res", 0.26f },
+            { "filter1EnvAmt", 0.58f }, { "filter1Drive", 0.22f }, { "env1A", 0.024f }, { "env1D", 0.44f },
+            { "env1S", 0.74f }, { "env1R", 0.25f }, { "env2A", 0.038f }, { "env2D", 0.36f },
+            { "env2S", 0.52f }, { "env2R", 0.21f }, { "mod1Src", 7.0f }, { "mod1Dst", 9.0f },
+            { "mod1Amt", 0.52f }, { "mod2Src", 9.0f }, { "mod2Dst", 2.0f }, { "mod2Amt", 0.32f },
+            { "mod3Src", 11.0f }, { "mod3Dst", 9.0f }, { "mod3Amt", 0.48f }, { "softKnob1Func", 40.0f },
+            { "softKnob2Func", 17.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.38f }, { "delayMix", 0.14f },
+            { "reverbMix", 0.3f }, { "reverbDecay", 2.8f }
         }
     });
 
@@ -147,18 +150,17 @@ inline void appendExpandedFactoryPresets2(std::vector<FactoryPreset>& presets)
     presets.push_back({
         "DX7 Jazz Organ Drawbars", "Keys", "Redtails Audio Lab",
         {
-            { "osc1Bank", 0.0f }, { "osc1Wave", 7.0f }, { "osc2Wave", 7.0f }, { "osc3Wave", 8.0f }, { "wavePos", 0.38f },
-            { "unisonVoices", 0.0f }, { "osc2Mix", 0.58f }, { "osc2Semi", 12.0f }, { "osc2Fine", 5.0f },
-            { "osc3Mix", 0.34f }, { "osc3_mode", 5.0f }, { "osc3Semi", 19.0f },
-            { "filter1Model", 10.0f }, { "filter1Cutoff", 5200.0f }, { "filter1Res", 0.16f }, { "filter1Drive", 0.28f },
-            { "lfo1Wave", 0.0f }, { "lfo1Rate", 5.8f },
-            { "env1A", 0.002f }, { "env1D", 0.120f }, { "env1S", 0.92f }, { "env1R", 0.090f },
-            { "env2A", 0.001f }, { "env2D", 0.045f }, { "env2S", 0.0f },  { "env2R", 0.030f },
-            { "mod1Src", 8.0f },  { "mod1Dst", 16.0f }, { "mod1Amt", 0.56f },
-            { "mod2Src", 4.0f },  { "mod2Dst", 1.0f },  { "mod2Amt", 0.07f },
-            { "mod3Src", 11.0f }, { "mod3Dst", 18.0f }, { "mod3Amt", 0.42f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 93.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.56f }, { "chorusRate", 1.4f }, { "reverbMix", 0.26f }
+            { "osc1Bank", 0.0f }, { "osc1Wave", 7.0f }, { "osc2Wave", 7.0f }, { "osc3Wave", 8.0f },
+            { "wavePos", 0.4f }, { "unisonVoices", 0.0f }, { "osc2Mix", 0.62f }, { "osc2Semi", 12.0f },
+            { "osc2Fine", 4.5f }, { "osc3Mix", 0.38f }, { "osc3_mode", 5.0f }, { "osc3Semi", 19.0f },
+            { "filter1Model", 10.0f }, { "filter1Cutoff", 5400.0f }, { "filter1Res", 0.18f }, { "filter1Drive", 0.32f },
+            { "lfo1Wave", 0.0f }, { "lfo1Rate", 6.0f }, { "env1A", 0.002f }, { "env1D", 0.11f },
+            { "env1S", 0.94f }, { "env1R", 0.08f }, { "env2A", 0.001f }, { "env2D", 0.038f },
+            { "env2S", 0.0f }, { "env2R", 0.028f }, { "mod1Src", 8.0f }, { "mod1Dst", 16.0f },
+            { "mod1Amt", 0.6f }, { "mod2Src", 4.0f }, { "mod2Dst", 1.0f }, { "mod2Amt", 0.08f },
+            { "mod3Src", 11.0f }, { "mod3Dst", 18.0f }, { "mod3Amt", 0.44f }, { "softKnob1Func", 40.0f },
+            { "softKnob2Func", 93.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.58f }, { "chorusRate", 1.55f },
+            { "reverbMix", 0.28f }, { "reverbDecay", 2.5f }
         }
     });
 
@@ -166,17 +168,17 @@ inline void appendExpandedFactoryPresets2(std::vector<FactoryPreset>& presets)
     presets.push_back({
         "DX7 Clavinet Funk", "Keys", "Redtails Audio Lab",
         {
-            { "osc1Bank", 3.0f }, { "osc1Wave", 8.0f }, { "osc2Wave", 1.0f }, { "osc3Wave", 8.0f }, { "wavePos", 0.64f },
-            { "unisonVoices", 0.0f }, { "osc2Mix", 0.54f }, { "osc2Semi", 0.0f }, { "osc2Fine", 4.0f },
-            { "osc3Mix", 0.32f }, { "osc3_mode", 3.0f }, { "osc3Semi", 12.0f },
-            { "osc_fm_mode", 1.0f }, { "osc_fm_amount", 0.42f },
-            { "filter1Model", 9.0f }, { "filter1Cutoff", 1450.0f }, { "filter1Res", 0.36f }, { "filter1EnvAmt", 0.64f }, { "filter1Drive", 0.34f },
-            { "env1A", 0.001f }, { "env1D", 0.280f }, { "env1S", 0.10f }, { "env1R", 0.110f },
-            { "env2A", 0.001f }, { "env2D", 0.180f }, { "env2S", 0.04f }, { "env2R", 0.090f },
-            { "mod1Src", 7.0f },  { "mod1Dst", 9.0f },  { "mod1Amt", 0.58f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 20.0f }, { "mod2Amt", 0.44f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f }, { "softKnob3Func", 12.0f },
-            { "phaserMix", 0.26f }, { "phaserRate", 0.48f }, { "reverbMix", 0.14f }
+            { "osc1Bank", 3.0f }, { "osc1Wave", 8.0f }, { "osc2Wave", 1.0f }, { "osc3Wave", 8.0f },
+            { "wavePos", 0.66f }, { "unisonVoices", 0.0f }, { "osc2Mix", 0.58f }, { "osc2Semi", 0.0f },
+            { "osc2Fine", 3.5f }, { "osc3Mix", 0.36f }, { "osc3_mode", 3.0f }, { "osc3Semi", 12.0f },
+            { "osc_fm_mode", 1.0f }, { "osc_fm_amount", 0.46f }, { "osc_punch", 0.54f }, { "filter1Model", 9.0f },
+            { "filter1Cutoff", 1400.0f }, { "filter1Res", 0.38f }, { "filter1EnvAmt", 0.68f }, { "filter1Drive", 0.38f },
+            { "env1A", 0.001f }, { "env1D", 0.26f }, { "env1S", 0.08f }, { "env1R", 0.1f },
+            { "env2A", 0.001f }, { "env2D", 0.165f }, { "env2S", 0.03f }, { "env2R", 0.085f },
+            { "mod1Src", 7.0f }, { "mod1Dst", 9.0f }, { "mod1Amt", 0.62f }, { "mod2Src", 2.0f },
+            { "mod2Dst", 2.0f }, { "mod2Amt", 0.36f }, { "mod3Src", 11.0f }, { "mod3Dst", 20.0f },
+            { "mod3Amt", 0.48f }, { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f }, { "softKnob3Func", 12.0f },
+            { "phaserMix", 0.3f }, { "phaserRate", 0.52f }, { "reverbMix", 0.14f }
         }
     });
 
@@ -184,16 +186,18 @@ inline void appendExpandedFactoryPresets2(std::vector<FactoryPreset>& presets)
     presets.push_back({
         "DX7 Harp Glissando", "Pluck", "Redtails Audio Lab",
         {
-            { "osc1Bank", 0.0f }, { "osc1Wave", 8.0f }, { "osc2Wave", 15.0f }, { "osc3Wave", 8.0f }, { "wavePos", 0.28f },
-            { "unisonVoices", 1.0f }, { "unisonDetune", 0.12f }, { "unisonSpread", 0.78f },
-            { "osc2Mix", 0.48f }, { "osc2Semi", 12.0f }, { "osc2Fine", 4.0f },
-            { "osc_fm_mode", 0.0f }, { "osc_fm_amount", 0.22f },
-            { "filter1Model", 10.0f }, { "filter1Cutoff", 4800.0f }, { "filter1Res", 0.16f }, { "filter1EnvAmt", 0.42f },
-            { "env1A", 0.002f }, { "env1D", 1.550f }, { "env1S", 0.04f }, { "env1R", 1.350f },
-            { "mod1Src", 7.0f },  { "mod1Dst", 9.0f },  { "mod1Amt", 0.48f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 19.0f }, { "mod2Amt", 0.36f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 94.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.30f }, { "delayMix", 0.34f }, { "delayTime", 340.0f }, { "reverbMix", 0.44f }, { "reverbDecay", 4.2f }
+            { "osc1Bank", 0.0f }, { "osc1Wave", 8.0f }, { "osc2Wave", 15.0f }, { "osc3Wave", 8.0f },
+            { "wavePos", 0.3f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.11f }, { "unisonSpread", 0.8f },
+            { "osc2Mix", 0.52f }, { "osc2Semi", 12.0f }, { "osc2Fine", 3.5f }, { "osc3Mix", 0.26f },
+            { "osc3_mode", 5.0f }, { "osc3Semi", 24.0f }, { "osc_fm_mode", 0.0f }, { "osc_fm_amount", 0.24f },
+            { "filter1Model", 10.0f }, { "filter1Cutoff", 5100.0f }, { "filter1Res", 0.16f }, { "filter1EnvAmt", 0.44f },
+            { "env1A", 0.002f }, { "env1D", 1.65f }, { "env1S", 0.04f }, { "env1R", 1.45f },
+            { "env2A", 0.001f }, { "env2D", 0.24f }, { "env2S", 0.02f }, { "env2R", 0.22f },
+            { "mod1Src", 7.0f }, { "mod1Dst", 9.0f }, { "mod1Amt", 0.5f }, { "mod2Src", 10.0f },
+            { "mod2Dst", 9.0f }, { "mod2Amt", 0.28f }, { "mod3Src", 11.0f }, { "mod3Dst", 19.0f },
+            { "mod3Amt", 0.38f }, { "softKnob1Func", 40.0f }, { "softKnob2Func", 94.0f }, { "softKnob3Func", 91.0f },
+            { "chorusMix", 0.32f }, { "delayMix", 0.36f }, { "delayTime", 345.0f }, { "delayFeedback", 0.34f },
+            { "reverbMix", 0.46f }, { "reverbDecay", 4.4f }
         }
     });
 
@@ -201,19 +205,17 @@ inline void appendExpandedFactoryPresets2(std::vector<FactoryPreset>& presets)
     presets.push_back({
         "DX7 Voice Ooh Choir", "Pad", "Redtails Audio Lab",
         {
-            { "osc1Bank", 0.0f }, { "osc1Wave", 1.0f }, { "osc2Wave", 6.0f }, { "osc3Wave", 13.0f }, { "wavePos", 0.44f },
-            { "wt_formant_shift", 0.12f },
-            { "unisonVoices", 2.0f }, { "unisonDetune", 0.18f }, { "unisonSpread", 0.84f },
-            { "osc2Mix", 0.62f }, { "osc2Semi", 0.0f }, { "osc2Fine", 7.0f },
-            { "noiseLevel", 0.08f }, { "noiseColor", 0.60f },
-            { "filter1Model", 7.0f }, { "filter1Cutoff", 2300.0f }, { "filter1Res", 0.22f }, { "filter1EnvAmt", 0.28f },
-            { "lfo1Wave", 0.0f }, { "lfo1Rate", 4.6f },
-            { "env1A", 0.340f }, { "env1D", 0.950f }, { "env1S", 0.84f }, { "env1R", 1.400f },
-            { "mod1Src", 4.0f },  { "mod1Dst", 1.0f },  { "mod1Amt", 0.05f },
-            { "mod2Src", 8.0f },  { "mod2Dst", 2.0f },  { "mod2Amt", 0.42f },
-            { "mod3Src", 11.0f }, { "mod3Dst", 9.0f },  { "mod3Amt", 0.44f },
-            { "softKnob1Func", 17.0f }, { "softKnob2Func", 40.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.46f }, { "reverbType", 3.0f }, { "reverbMix", 0.48f }, { "reverbDecay", 4.8f }
+            { "osc1Bank", 0.0f }, { "osc1Wave", 1.0f }, { "osc2Wave", 6.0f }, { "osc3Wave", 13.0f },
+            { "wavePos", 0.46f }, { "wt_formant_shift", 0.14f }, { "unisonVoices", 2.0f }, { "unisonDetune", 0.18f },
+            { "unisonSpread", 0.86f }, { "osc2Mix", 0.64f }, { "osc2Semi", 0.0f }, { "osc2Fine", 6.5f },
+            { "osc3Mix", 0.32f }, { "osc3_mode", 5.0f }, { "osc3Semi", 12.0f }, { "noiseLevel", 0.09f },
+            { "noiseColor", 0.62f }, { "filter1Model", 7.0f }, { "filter1Cutoff", 2200.0f }, { "filter1Res", 0.24f },
+            { "filter1EnvAmt", 0.3f }, { "lfo1Wave", 0.0f }, { "lfo1Rate", 4.7f }, { "env1A", 0.36f },
+            { "env1D", 0.98f }, { "env1S", 0.86f }, { "env1R", 1.5f }, { "mod1Src", 4.0f },
+            { "mod1Dst", 1.0f }, { "mod1Amt", 0.05f }, { "mod2Src", 8.0f }, { "mod2Dst", 2.0f },
+            { "mod2Amt", 0.46f }, { "mod3Src", 11.0f }, { "mod3Dst", 9.0f }, { "mod3Amt", 0.46f },
+            { "softKnob1Func", 17.0f }, { "softKnob2Func", 40.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.48f },
+            { "reverbType", 3.0f }, { "reverbMix", 0.5f }, { "reverbDecay", 5.0f }
         }
     });
 
@@ -221,17 +223,17 @@ inline void appendExpandedFactoryPresets2(std::vector<FactoryPreset>& presets)
     presets.push_back({
         "DX7 Harmonica Reed", "Lead", "Redtails Audio Lab",
         {
-            { "osc1Bank", 0.0f }, { "osc1Wave", 13.0f }, { "osc2Wave", 3.0f }, { "osc3Wave", 13.0f }, { "wavePos", 0.48f },
-            { "unisonVoices", 0.0f }, { "osc2Mix", 0.46f }, { "osc2Semi", 0.0f }, { "osc2Fine", 6.0f },
-            { "osc_fm_mode", 0.0f }, { "osc_fm_amount", 0.26f }, { "noiseLevel", 0.12f }, { "noiseColor", 0.54f },
-            { "monoMode", 1.0f }, { "portamentoTime", 0.09f },
-            { "filter1Model", 10.0f }, { "filter1Cutoff", 3400.0f }, { "filter1Res", 0.26f }, { "filter1EnvAmt", 0.36f },
-            { "lfo1Wave", 0.0f }, { "lfo1Rate", 5.4f },
-            { "env1A", 0.032f }, { "env1D", 0.350f }, { "env1S", 0.82f }, { "env1R", 0.220f },
-            { "mod1Src", 8.0f },  { "mod1Dst", 1.0f },  { "mod1Amt", 0.16f },
-            { "mod2Src", 7.0f },  { "mod2Dst", 9.0f },  { "mod2Amt", 0.42f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.24f }, { "delayMix", 0.20f }, { "reverbMix", 0.30f }
+            { "osc1Bank", 0.0f }, { "osc1Wave", 13.0f }, { "osc2Wave", 3.0f }, { "osc3Wave", 13.0f },
+            { "wavePos", 0.5f }, { "unisonVoices", 0.0f }, { "osc2Mix", 0.5f }, { "osc2Semi", 0.0f },
+            { "osc2Fine", 5.5f }, { "osc_fm_mode", 0.0f }, { "osc_fm_amount", 0.3f }, { "noiseLevel", 0.14f },
+            { "noiseColor", 0.56f }, { "monoMode", 1.0f }, { "portamentoTime", 0.08f }, { "filter1Model", 10.0f },
+            { "filter1Cutoff", 3300.0f }, { "filter1Res", 0.28f }, { "filter1EnvAmt", 0.38f }, { "filter1Drive", 0.2f },
+            { "lfo1Wave", 0.0f }, { "lfo1Rate", 5.6f }, { "env1A", 0.028f }, { "env1D", 0.34f },
+            { "env1S", 0.84f }, { "env1R", 0.2f }, { "mod1Src", 8.0f }, { "mod1Dst", 1.0f },
+            { "mod1Amt", 0.16f }, { "mod2Src", 7.0f }, { "mod2Dst", 9.0f }, { "mod2Amt", 0.46f },
+            { "mod3Src", 9.0f }, { "mod3Dst", 9.0f }, { "mod3Amt", 0.34f }, { "softKnob1Func", 40.0f },
+            { "softKnob2Func", 17.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.24f }, { "delayMix", 0.22f },
+            { "delayTime", 310.0f }, { "reverbMix", 0.3f }
         }
     });
 
@@ -239,16 +241,17 @@ inline void appendExpandedFactoryPresets2(std::vector<FactoryPreset>& presets)
     presets.push_back({
         "DX7 Koto Pluck", "Pluck", "Redtails Audio Lab",
         {
-            { "osc1Bank", 3.0f }, { "osc1Wave", 8.0f }, { "osc2Wave", 14.0f }, { "osc3Wave", 4.0f }, { "wavePos", 0.56f },
-            { "unisonVoices", 0.0f }, { "osc2Mix", 0.52f }, { "osc2Semi", 12.0f }, { "osc2Fine", 7.0f },
-            { "osc_fm_mode", 1.0f }, { "osc_fm_amount", 0.44f }, { "xmodEnv2Pitch", 0.24f },
-            { "filter1Model", 11.0f }, { "filter1Cutoff", 3200.0f }, { "filter1Res", 0.38f }, { "filter1EnvAmt", 0.54f },
-            { "env1A", 0.001f }, { "env1D", 0.560f }, { "env1S", 0.0f }, { "env1R", 0.420f },
-            { "env2A", 0.001f }, { "env2D", 0.065f }, { "env2S", 0.0f }, { "env2R", 0.050f },
-            { "mod1Src", 7.0f },  { "mod1Dst", 9.0f },  { "mod1Amt", 0.52f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 2.0f },  { "mod2Amt", 0.44f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f }, { "softKnob3Func", 91.0f },
-            { "delayMix", 0.28f }, { "delayTime", 310.0f }, { "reverbMix", 0.34f }
+            { "osc1Bank", 3.0f }, { "osc1Wave", 8.0f }, { "osc2Wave", 14.0f }, { "osc3Wave", 4.0f },
+            { "wavePos", 0.58f }, { "unisonVoices", 0.0f }, { "osc2Mix", 0.56f }, { "osc2Semi", 12.0f },
+            { "osc2Fine", 6.5f }, { "osc_fm_mode", 1.0f }, { "osc_fm_amount", 0.48f }, { "xmodEnv2Pitch", 0.26f },
+            { "osc_punch", 0.44f }, { "filter1Model", 11.0f }, { "filter1Cutoff", 3100.0f }, { "filter1Res", 0.4f },
+            { "filter1EnvAmt", 0.56f }, { "env1A", 0.001f }, { "env1D", 0.54f }, { "env1S", 0.0f },
+            { "env1R", 0.4f }, { "env2A", 0.001f }, { "env2D", 0.06f }, { "env2S", 0.0f },
+            { "env2R", 0.048f }, { "mod1Src", 7.0f }, { "mod1Dst", 9.0f }, { "mod1Amt", 0.54f },
+            { "mod2Src", 2.0f }, { "mod2Dst", 2.0f }, { "mod2Amt", 0.38f }, { "mod3Src", 11.0f },
+            { "mod3Dst", 2.0f }, { "mod3Amt", 0.44f }, { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f },
+            { "softKnob3Func", 91.0f }, { "delayMix", 0.3f }, { "delayTime", 315.0f }, { "delayFeedback", 0.32f },
+            { "reverbMix", 0.36f }, { "reverbDecay", 3.2f }
         }
     });
 
@@ -256,17 +259,17 @@ inline void appendExpandedFactoryPresets2(std::vector<FactoryPreset>& presets)
     presets.push_back({
         "DX7 Analog Brass 80s", "Brass", "Redtails Audio Lab",
         {
-            { "osc1Bank", 0.0f }, { "osc1Wave", 4.0f }, { "osc2Wave", 3.0f }, { "osc3Wave", 8.0f }, { "wavePos", 0.36f },
-            { "unisonVoices", 2.0f }, { "unisonDetune", 0.22f }, { "unisonSpread", 0.74f },
-            { "osc2Mix", 0.68f }, { "osc2Semi", 0.0f }, { "osc2Fine", 10.0f },
-            { "osc3Mix", 0.30f }, { "osc3_mode", 5.0f }, { "osc3Semi", 12.0f },
-            { "filter1Model", 7.0f }, { "filter1Cutoff", 2200.0f }, { "filter1Res", 0.22f }, { "filter1EnvAmt", 0.48f },
-            { "env1A", 0.045f }, { "env1D", 0.520f }, { "env1S", 0.76f }, { "env1R", 0.360f },
-            { "env2A", 0.055f }, { "env2D", 0.480f }, { "env2S", 0.58f }, { "env2R", 0.320f },
-            { "mod1Src", 11.0f }, { "mod1Dst", 9.0f },  { "mod1Amt", 0.48f },
-            { "mod2Src", 8.0f },  { "mod2Dst", 2.0f },  { "mod2Amt", 0.34f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 93.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.48f }, { "delayMix", 0.18f }, { "reverbMix", 0.34f }
+            { "osc1Bank", 0.0f }, { "osc1Wave", 4.0f }, { "osc2Wave", 3.0f }, { "osc3Wave", 8.0f },
+            { "wavePos", 0.38f }, { "unisonVoices", 2.0f }, { "unisonDetune", 0.22f }, { "unisonSpread", 0.76f },
+            { "osc2Mix", 0.72f }, { "osc2Semi", 0.0f }, { "osc2Fine", 9.5f }, { "osc3Mix", 0.34f },
+            { "osc3_mode", 5.0f }, { "osc3Semi", 12.0f }, { "osc_fm_mode", 0.0f }, { "osc_fm_amount", 0.22f },
+            { "filter1Model", 7.0f }, { "filter1Cutoff", 2100.0f }, { "filter1Res", 0.24f }, { "filter1EnvAmt", 0.52f },
+            { "env1A", 0.042f }, { "env1D", 0.5f }, { "env1S", 0.78f }, { "env1R", 0.38f },
+            { "env2A", 0.052f }, { "env2D", 0.46f }, { "env2S", 0.56f }, { "env2R", 0.3f },
+            { "mod1Src", 11.0f }, { "mod1Dst", 9.0f }, { "mod1Amt", 0.5f }, { "mod2Src", 8.0f },
+            { "mod2Dst", 2.0f }, { "mod2Amt", 0.36f }, { "mod3Src", 7.0f }, { "mod3Dst", 9.0f },
+            { "mod3Amt", 0.4f }, { "softKnob1Func", 40.0f }, { "softKnob2Func", 93.0f }, { "softKnob3Func", 91.0f },
+            { "chorusMix", 0.5f }, { "delayMix", 0.18f }, { "reverbMix", 0.36f }, { "reverbDecay", 3.4f }
         }
     });
 
@@ -274,17 +277,17 @@ inline void appendExpandedFactoryPresets2(std::vector<FactoryPreset>& presets)
     presets.push_back({
         "DX7 Synth Bass 2", "Bass", "Redtails Audio Lab",
         {
-            { "osc1Bank", 0.0f }, { "osc1Wave", 3.0f }, { "osc2Wave", 9.0f }, { "osc3Wave", 4.0f }, { "wavePos", 0.44f },
-            { "unisonVoices", 0.0f }, { "osc2Mix", 0.64f }, { "osc2Semi", -12.0f }, { "osc2Fine", 5.0f },
-            { "osc_fm_mode", 1.0f }, { "osc_fm_amount", 0.36f }, { "subMix", 0.50f }, { "subShape", 2.0f },
-            { "monoMode", 1.0f },
-            { "filter1Model", 6.0f }, { "filter1Cutoff", 640.0f }, { "filter1Res", 0.38f }, { "filter1EnvAmt", 0.66f }, { "filter1Drive", 0.36f },
-            { "env1A", 0.001f }, { "env1D", 0.260f }, { "env1S", 0.24f }, { "env1R", 0.090f },
-            { "env2A", 0.001f }, { "env2D", 0.180f }, { "env2S", 0.06f }, { "env2R", 0.080f },
-            { "mod1Src", 7.0f },  { "mod1Dst", 9.0f },  { "mod1Amt", 0.52f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 9.0f },  { "mod2Amt", 0.48f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 42.0f }, { "softKnob3Func", 12.0f },
-            { "chorusMix", 0.12f }, { "reverbMix", 0.08f }
+            { "osc1Bank", 0.0f }, { "osc1Wave", 3.0f }, { "osc2Wave", 9.0f }, { "osc3Wave", 4.0f },
+            { "wavePos", 0.46f }, { "unisonVoices", 0.0f }, { "osc2Mix", 0.68f }, { "osc2Semi", -12.0f },
+            { "osc2Fine", 4.5f }, { "osc_fm_mode", 1.0f }, { "osc_fm_amount", 0.4f }, { "subMix", 0.54f },
+            { "subShape", 2.0f }, { "monoMode", 1.0f }, { "osc_punch", 0.56f }, { "osc_phase_init", 1.0f },
+            { "filter1Model", 6.0f }, { "filter1Cutoff", 600.0f }, { "filter1Res", 0.4f }, { "filter1EnvAmt", 0.7f },
+            { "filter1Drive", 0.4f }, { "env1A", 0.001f }, { "env1D", 0.25f }, { "env1S", 0.24f },
+            { "env1R", 0.085f }, { "env2A", 0.001f }, { "env2D", 0.17f }, { "env2S", 0.05f },
+            { "env2R", 0.075f }, { "mod1Src", 7.0f }, { "mod1Dst", 9.0f }, { "mod1Amt", 0.54f },
+            { "mod2Src", 2.0f }, { "mod2Dst", 2.0f }, { "mod2Amt", 0.36f }, { "mod3Src", 11.0f },
+            { "mod3Dst", 9.0f }, { "mod3Amt", 0.5f }, { "softKnob1Func", 40.0f }, { "softKnob2Func", 42.0f },
+            { "softKnob3Func", 12.0f }, { "chorusMix", 0.1f }, { "reverbMix", 0.07f }
         }
     });
 
@@ -292,843 +295,1148 @@ inline void appendExpandedFactoryPresets2(std::vector<FactoryPreset>& presets)
     presets.push_back({
         "DX7 Celeste Music Box", "Keys", "Redtails Audio Lab",
         {
-            { "osc1Bank", 0.0f }, { "osc1Wave", 8.0f }, { "osc2Wave", 15.0f }, { "osc3Wave", 8.0f }, { "wavePos", 0.22f },
-            { "unisonVoices", 1.0f }, { "unisonDetune", 0.10f }, { "unisonSpread", 0.72f },
-            { "osc2Mix", 0.44f }, { "osc2Semi", 24.0f }, { "osc2Fine", 4.0f },
-            { "osc_fm_mode", 0.0f }, { "osc_fm_amount", 0.18f },
-            { "filter1Model", 10.0f }, { "filter1Cutoff", 5600.0f }, { "filter1Res", 0.14f }, { "filter1EnvAmt", 0.32f },
-            { "env1A", 0.002f }, { "env1D", 1.400f }, { "env1S", 0.04f }, { "env1R", 1.250f },
-            { "mod1Src", 7.0f },  { "mod1Dst", 9.0f },  { "mod1Amt", 0.42f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 21.0f }, { "mod2Amt", 0.34f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 94.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.28f }, { "delayMix", 0.30f }, { "delayTime", 360.0f }, { "reverbMix", 0.48f }, { "reverbDecay", 4.6f }
+            { "osc1Bank", 0.0f }, { "osc1Wave", 8.0f }, { "osc2Wave", 15.0f }, { "osc3Wave", 8.0f },
+            { "wavePos", 0.24f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.09f }, { "unisonSpread", 0.74f },
+            { "osc2Mix", 0.48f }, { "osc2Semi", 24.0f }, { "osc2Fine", 3.5f }, { "osc_fm_mode", 0.0f },
+            { "osc_fm_amount", 0.22f }, { "filter1Model", 10.0f }, { "filter1Cutoff", 5900.0f }, { "filter1Res", 0.14f },
+            { "filter1EnvAmt", 0.34f }, { "env1A", 0.001f }, { "env1D", 1.45f }, { "env1S", 0.04f },
+            { "env1R", 1.3f }, { "mod1Src", 7.0f }, { "mod1Dst", 9.0f }, { "mod1Amt", 0.44f },
+            { "mod2Src", 10.0f }, { "mod2Dst", 9.0f }, { "mod2Amt", 0.24f }, { "mod3Src", 11.0f },
+            { "mod3Dst", 21.0f }, { "mod3Amt", 0.36f }, { "softKnob1Func", 40.0f }, { "softKnob2Func", 94.0f },
+            { "softKnob3Func", 91.0f }, { "chorusMix", 0.28f }, { "delayMix", 0.32f }, { "delayTime", 365.0f },
+            { "reverbMix", 0.5f }, { "reverbDecay", 4.8f }
         }
     });
 
+    // 145: DX7 Bass 1 Slap
+    presets.push_back({
+        "DX7 Bass 1 Slap", "Bass", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 3.0f }, { "osc1Wave", 8.0f }, { "osc2Wave", 1.0f }, { "osc3Wave", 4.0f },
+            { "wavePos", 0.58f }, { "unisonVoices", 0.0f }, { "osc2Mix", 0.7f }, { "osc2Semi", 0.0f },
+            { "osc2Fine", 4.0f }, { "osc3Mix", 0.42f }, { "osc3_mode", 5.0f }, { "osc3Semi", 12.0f },
+            { "osc_fm_mode", 1.0f }, { "osc_fm_amount", 0.54f }, { "xmodEnv2Pitch", 0.22f }, { "subMix", 0.52f },
+            { "subShape", 0.0f }, { "monoMode", 1.0f }, { "osc_punch", 0.74f }, { "osc_phase_init", 1.0f },
+            { "filter1Model", 9.0f }, { "filter1Cutoff", 780.0f }, { "filter1Res", 0.36f }, { "filter1EnvAmt", 0.78f },
+            { "filter1Drive", 0.42f }, { "env1A", 0.001f }, { "env1D", 0.24f }, { "env1S", 0.22f },
+            { "env1R", 0.08f }, { "env2A", 0.001f }, { "env2D", 0.095f }, { "env2S", 0.02f },
+            { "env2R", 0.06f }, { "mod1Src", 7.0f }, { "mod1Dst", 9.0f }, { "mod1Amt", 0.64f },
+            { "mod2Src", 2.0f }, { "mod2Dst", 2.0f }, { "mod2Amt", 0.52f }, { "mod3Src", 11.0f },
+            { "mod3Dst", 11.0f }, { "mod3Amt", 0.42f }, { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f },
+            { "softKnob3Func", 12.0f }, { "chorusMix", 0.08f }, { "reverbMix", 0.08f }
+        }
+    });
+
+    // 146: DX7 Kalimba Thumb
+    presets.push_back({
+        "DX7 Kalimba Thumb", "Pluck", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 0.0f }, { "osc1Wave", 8.0f }, { "osc2Wave", 12.0f }, { "osc3Wave", 4.0f },
+            { "wavePos", 0.42f }, { "unisonVoices", 0.0f }, { "osc2Mix", 0.46f }, { "osc2Semi", 19.0f },
+            { "osc2Fine", 5.0f }, { "osc3Mix", 0.32f }, { "osc3_mode", 5.0f }, { "osc3Semi", 12.0f },
+            { "osc_fm_mode", 0.0f }, { "osc_fm_amount", 0.36f }, { "osc_punch", 0.52f }, { "filter1Model", 11.0f },
+            { "filter1Cutoff", 2900.0f }, { "filter1Res", 0.32f }, { "filter1EnvAmt", 0.48f }, { "env1A", 0.001f },
+            { "env1D", 0.62f }, { "env1S", 0.0f }, { "env1R", 0.48f }, { "env2A", 0.001f },
+            { "env2D", 0.075f }, { "env2S", 0.0f }, { "env2R", 0.06f }, { "mod1Src", 7.0f },
+            { "mod1Dst", 9.0f }, { "mod1Amt", 0.54f }, { "mod2Src", 2.0f }, { "mod2Dst", 2.0f },
+            { "mod2Amt", 0.38f }, { "mod3Src", 11.0f }, { "mod3Dst", 19.0f }, { "mod3Amt", 0.42f },
+            { "softKnob1Func", 40.0f }, { "softKnob2Func", 94.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.22f },
+            { "delayMix", 0.32f }, { "delayTime", 295.0f }, { "reverbMix", 0.36f }, { "reverbDecay", 3.4f }
+        }
+    });
+
+    // 147: DX7 Strings 1 Ensemble
+    presets.push_back({
+        "DX7 Strings 1 Ensemble", "Pad", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 0.0f }, { "osc1Wave", 3.0f }, { "osc2Wave", 4.0f }, { "osc3Wave", 8.0f },
+            { "wavePos", 0.34f }, { "unisonVoices", 2.0f }, { "unisonDetune", 0.2f }, { "unisonSpread", 0.84f },
+            { "osc2Mix", 0.68f }, { "osc2Semi", 0.0f }, { "osc2Fine", 8.0f }, { "osc3Mix", 0.36f },
+            { "osc3_mode", 5.0f }, { "osc3Semi", 12.0f }, { "osc3Fine", -5.0f }, { "osc_fm_mode", 0.0f },
+            { "osc_fm_amount", 0.2f }, { "filter1Model", 7.0f }, { "filter1Cutoff", 3200.0f }, { "filter1Res", 0.16f },
+            { "filter1EnvAmt", 0.28f }, { "lfo1Wave", 0.0f }, { "lfo1Rate", 4.8f }, { "env1A", 0.28f },
+            { "env1D", 0.85f }, { "env1S", 0.86f }, { "env1R", 1.15f }, { "mod1Src", 4.0f },
+            { "mod1Dst", 1.0f }, { "mod1Amt", 0.05f }, { "mod2Src", 8.0f }, { "mod2Dst", 9.0f },
+            { "mod2Amt", 0.38f }, { "mod3Src", 11.0f }, { "mod3Dst", 18.0f }, { "mod3Amt", 0.4f },
+            { "softKnob1Func", 40.0f }, { "softKnob2Func", 93.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.54f },
+            { "chorusRate", 0.65f }, { "reverbMix", 0.44f }, { "reverbDecay", 4.2f }
+        }
+    });
+
+    // 148: DX7 Flute 1 Breath
+    presets.push_back({
+        "DX7 Flute 1 Breath", "Lead", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 0.0f }, { "osc1Wave", 4.0f }, { "osc2Wave", 8.0f }, { "osc3Wave", 13.0f },
+            { "wavePos", 0.24f }, { "unisonVoices", 0.0f }, { "osc2Mix", 0.34f }, { "osc2Semi", 12.0f },
+            { "osc2Fine", 3.0f }, { "osc_fm_mode", 0.0f }, { "osc_fm_amount", 0.18f }, { "noiseLevel", 0.22f },
+            { "noiseColor", 0.72f }, { "monoMode", 1.0f }, { "portamentoTime", 0.09f }, { "filter1Model", 10.0f },
+            { "filter1Cutoff", 2600.0f }, { "filter1Res", 0.2f }, { "filter1EnvAmt", 0.32f }, { "lfo1Wave", 0.0f },
+            { "lfo1Rate", 5.2f }, { "env1A", 0.048f }, { "env1D", 0.32f }, { "env1S", 0.86f },
+            { "env1R", 0.26f }, { "env2A", 0.002f }, { "env2D", 0.065f }, { "env2S", 0.0f },
+            { "env2R", 0.05f }, { "mod1Src", 8.0f }, { "mod1Dst", 1.0f }, { "mod1Amt", 0.14f },
+            { "mod2Src", 7.0f }, { "mod2Dst", 9.0f }, { "mod2Amt", 0.42f }, { "mod3Src", 4.0f },
+            { "mod3Dst", 1.0f }, { "mod3Amt", 0.05f }, { "softKnob1Func", 40.0f }, { "softKnob2Func", 94.0f },
+            { "softKnob3Func", 91.0f }, { "chorusMix", 0.22f }, { "delayMix", 0.24f }, { "delayTime", 330.0f },
+            { "reverbMix", 0.4f }, { "reverbDecay", 3.8f }
+        }
+    });
+
+    // 149: DX7 Calliope Steam
+    presets.push_back({
+        "DX7 Calliope Steam", "Lead", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 0.0f }, { "osc1Wave", 8.0f }, { "osc2Wave", 7.0f }, { "osc3Wave", 13.0f },
+            { "wavePos", 0.4f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.14f }, { "unisonSpread", 0.62f },
+            { "osc2Mix", 0.48f }, { "osc2Semi", 12.0f }, { "osc2Fine", 7.0f }, { "osc_fm_mode", 0.0f },
+            { "osc_fm_amount", 0.28f }, { "noiseLevel", 0.18f }, { "noiseColor", 0.68f }, { "monoMode", 1.0f },
+            { "portamentoTime", 0.07f }, { "filter1Model", 10.0f }, { "filter1Cutoff", 4200.0f }, { "filter1Res", 0.26f },
+            { "filter1EnvAmt", 0.34f }, { "lfo1Wave", 0.0f }, { "lfo1Rate", 5.8f }, { "env1A", 0.018f },
+            { "env1D", 0.3f }, { "env1S", 0.88f }, { "env1R", 0.22f }, { "mod1Src", 4.0f },
+            { "mod1Dst", 1.0f }, { "mod1Amt", 0.07f }, { "mod2Src", 8.0f }, { "mod2Dst", 1.0f },
+            { "mod2Amt", 0.18f }, { "mod3Src", 11.0f }, { "mod3Dst", 9.0f }, { "mod3Amt", 0.44f },
+            { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f }, { "softKnob3Func", 94.0f }, { "chorusMix", 0.3f },
+            { "delayMix", 0.28f }, { "delayTime", 310.0f }, { "reverbMix", 0.36f }
+        }
+    });
+
+    // 150: DX7 Steel Drums Island
+    presets.push_back({
+        "DX7 Steel Drums Island", "Pluck", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 3.0f }, { "osc1Wave", 8.0f }, { "osc2Wave", 12.0f }, { "osc3Wave", 8.0f },
+            { "wavePos", 0.52f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.16f }, { "unisonSpread", 0.68f },
+            { "osc2Mix", 0.58f }, { "osc2Semi", 12.0f }, { "osc2Fine", 14.0f }, { "osc3Mix", 0.38f },
+            { "osc3_mode", 5.0f }, { "osc3Semi", 19.0f }, { "osc3Fine", -9.0f }, { "osc_fm_mode", 1.0f },
+            { "osc_fm_amount", 0.48f }, { "ringModMix", 0.2f }, { "filter1Model", 11.0f }, { "filter1Cutoff", 3800.0f },
+            { "filter1Res", 0.34f }, { "filter1EnvAmt", 0.48f }, { "env1A", 0.001f }, { "env1D", 0.48f },
+            { "env1S", 0.0f }, { "env1R", 0.36f }, { "env2A", 0.001f }, { "env2D", 0.14f },
+            { "env2S", 0.0f }, { "env2R", 0.11f }, { "mod1Src", 7.0f }, { "mod1Dst", 9.0f },
+            { "mod1Amt", 0.54f }, { "mod2Src", 2.0f }, { "mod2Dst", 2.0f }, { "mod2Amt", 0.42f },
+            { "mod3Src", 11.0f }, { "mod3Dst", 19.0f }, { "mod3Amt", 0.38f }, { "softKnob1Func", 40.0f },
+            { "softKnob2Func", 17.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.26f }, { "delayMix", 0.24f },
+            { "delayTime", 260.0f }, { "reverbMix", 0.32f }
+        }
+    });
+
+    // 151: DX7 Fretless Bass Mwah
+    presets.push_back({
+        "DX7 Fretless Bass Mwah", "Bass", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 0.0f }, { "osc1Wave", 4.0f }, { "osc2Wave", 8.0f }, { "osc3Wave", 4.0f },
+            { "wavePos", 0.32f }, { "unisonVoices", 0.0f }, { "osc2Mix", 0.48f }, { "osc2Semi", 0.0f },
+            { "osc2Fine", 5.0f }, { "osc_fm_mode", 0.0f }, { "osc_fm_amount", 0.3f }, { "subMix", 0.48f },
+            { "subShape", 0.0f }, { "monoMode", 1.0f }, { "portamentoTime", 0.11f }, { "filter1Model", 7.0f },
+            { "filter1Cutoff", 720.0f }, { "filter1Res", 0.46f }, { "filter1EnvAmt", 0.54f }, { "filter1Drive", 0.22f },
+            { "lfo1Wave", 0.0f }, { "lfo1Rate", 4.9f }, { "env1A", 0.014f }, { "env1D", 0.58f },
+            { "env1S", 0.56f }, { "env1R", 0.18f }, { "env2A", 0.032f }, { "env2D", 0.34f },
+            { "env2S", 0.18f }, { "env2R", 0.16f }, { "mod1Src", 7.0f }, { "mod1Dst", 9.0f },
+            { "mod1Amt", 0.52f }, { "mod2Src", 8.0f }, { "mod2Dst", 1.0f }, { "mod2Amt", 0.12f },
+            { "mod3Src", 11.0f }, { "mod3Dst", 10.0f }, { "mod3Amt", 0.3f }, { "softKnob1Func", 40.0f },
+            { "softKnob2Func", 42.0f }, { "softKnob3Func", 93.0f }, { "chorusMix", 0.34f }, { "chorusRate", 0.55f },
+            { "reverbMix", 0.18f }
+        }
+    });
+
+    // 152: DX7 Glockenspiel Sparkle
+    presets.push_back({
+        "DX7 Glockenspiel Sparkle", "Pluck", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 0.0f }, { "osc1Wave", 8.0f }, { "osc2Wave", 15.0f }, { "osc3Wave", 12.0f },
+            { "wavePos", 0.28f }, { "unisonVoices", 0.0f }, { "osc2Mix", 0.54f }, { "osc2Semi", 24.0f },
+            { "osc2Fine", 4.0f }, { "osc3Mix", 0.3f }, { "osc3_mode", 5.0f }, { "osc3Semi", 19.0f },
+            { "osc_fm_mode", 1.0f }, { "osc_fm_amount", 0.44f }, { "filter1Model", 10.0f }, { "filter1Cutoff", 7800.0f },
+            { "filter1Res", 0.18f }, { "filter1EnvAmt", 0.28f }, { "env1A", 0.001f }, { "env1D", 1.85f },
+            { "env1S", 0.0f }, { "env1R", 1.6f }, { "env2A", 0.001f }, { "env2D", 0.18f },
+            { "env2S", 0.0f }, { "env2R", 0.16f }, { "mod1Src", 7.0f }, { "mod1Dst", 9.0f },
+            { "mod1Amt", 0.44f }, { "mod2Src", 11.0f }, { "mod2Dst", 21.0f }, { "mod2Amt", 0.36f },
+            { "softKnob1Func", 17.0f }, { "softKnob2Func", 94.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.24f },
+            { "delayMix", 0.32f }, { "delayTime", 380.0f }, { "reverbType", 3.0f }, { "reverbMix", 0.5f },
+            { "reverbDecay", 5.2f }
+        }
+    });
+
+    // 153: DX7 Syn-Lead 1 Fusion
+    presets.push_back({
+        "DX7 Syn-Lead 1 Fusion", "Lead", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 3.0f }, { "osc1Wave", 8.0f }, { "osc2Wave", 3.0f }, { "osc3Wave", 4.0f },
+            { "wavePos", 0.54f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.14f }, { "unisonSpread", 0.58f },
+            { "osc2Mix", 0.64f }, { "osc2Semi", 0.0f }, { "osc2Fine", 6.0f }, { "osc3Mix", 0.34f },
+            { "osc3_mode", 5.0f }, { "osc3Semi", 12.0f }, { "osc_fm_mode", 1.0f }, { "osc_fm_amount", 0.46f },
+            { "monoMode", 1.0f }, { "portamentoTime", 0.08f }, { "filter1Model", 9.0f }, { "filter1Cutoff", 3100.0f },
+            { "filter1Res", 0.32f }, { "filter1EnvAmt", 0.52f }, { "filter1Drive", 0.34f }, { "lfo1Wave", 0.0f },
+            { "lfo1Rate", 5.8f }, { "env1A", 0.004f }, { "env1D", 0.34f }, { "env1S", 0.8f },
+            { "env1R", 0.22f }, { "env2A", 0.004f }, { "env2D", 0.24f }, { "env2S", 0.22f },
+            { "env2R", 0.18f }, { "mod1Src", 8.0f }, { "mod1Dst", 1.0f }, { "mod1Amt", 0.15f },
+            { "mod2Src", 7.0f }, { "mod2Dst", 9.0f }, { "mod2Amt", 0.5f }, { "mod3Src", 11.0f },
+            { "mod3Dst", 2.0f }, { "mod3Amt", 0.44f }, { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f },
+            { "softKnob3Func", 94.0f }, { "chorusMix", 0.28f }, { "delayMix", 0.3f }, { "delayTime", 325.0f },
+            { "reverbMix", 0.28f }
+        }
+    });
+
+    // 154: DX7 Sitar Drone Pluck
+    presets.push_back({
+        "DX7 Sitar Drone Pluck", "Pluck", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 3.0f }, { "osc1Wave", 14.0f }, { "osc2Wave", 8.0f }, { "osc3Wave", 12.0f },
+            { "wavePos", 0.64f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.18f }, { "unisonSpread", 0.72f },
+            { "osc2Mix", 0.6f }, { "osc2Semi", 7.0f }, { "osc2Fine", 11.0f }, { "osc_fm_mode", 1.0f },
+            { "osc_fm_amount", 0.52f }, { "ringModMix", 0.22f }, { "xmodEnv2Pitch", 0.2f }, { "filter1Model", 11.0f },
+            { "filter1Cutoff", 2700.0f }, { "filter1Res", 0.52f }, { "filter1EnvAmt", 0.5f }, { "filter1Drive", 0.28f },
+            { "env1A", 0.002f }, { "env1D", 1.15f }, { "env1S", 0.06f }, { "env1R", 0.85f },
+            { "env2A", 0.001f }, { "env2D", 0.16f }, { "env2S", 0.0f }, { "env2R", 0.12f },
+            { "mod1Src", 7.0f }, { "mod1Dst", 9.0f }, { "mod1Amt", 0.52f }, { "mod2Src", 11.0f },
+            { "mod2Dst", 2.0f }, { "mod2Amt", 0.46f }, { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f },
+            { "softKnob3Func", 91.0f }, { "phaserMix", 0.22f }, { "phaserRate", 0.32f }, { "delayMix", 0.3f },
+            { "delayTime", 355.0f }, { "reverbMix", 0.42f }, { "reverbDecay", 4.2f }
+        }
+    });
+
+
     // =========================================================================
-    // PART B: 15 CLASSIC ROLAND JUPITER-8 ANALOG ICONS
+    // PART B: 25 CLASSIC ROLAND JUPITER-8 ANALOG ICONS (15 Rebuilt + 10 New)
     // =========================================================================
 
-    // 145: JP-8 Rio Arpeggiator
+    // 155: JP-8 Rio Arpeggiator
     presets.push_back({
         "JP-8 Rio Arpeggiator", "Arp / Seq", "Redtails Audio Lab",
         {
-            { "osc1Bank", 1.0f }, { "osc1Wave", 0.0f }, { "osc2Wave", 1.0f }, { "osc3Wave", 13.0f }, { "wavePos", 0.32f },
-            { "unisonVoices", 1.0f }, { "unisonDetune", 0.16f }, { "unisonSpread", 0.62f },
-            { "osc2Mix", 0.68f }, { "osc2Semi", 0.0f }, { "osc2Fine", 8.0f },
-            { "osc3Mix", 0.26f }, { "osc3_mode", 2.0f }, { "osc3Semi", 12.0f },
-            { "vintageDrift", 0.42f },
-            { "filter1Model", 0.0f }, { "filter1Cutoff", 1450.0f }, { "filter1Res", 0.34f }, { "filter1EnvAmt", 0.62f },
-            { "arpMode", 1.0f }, { "arpRate", 4.0f }, { "arpOctaves", 2.0f }, { "arpNoteLength", 0.46f },
-            { "env1A", 0.001f }, { "env1D", 0.210f }, { "env1S", 0.12f }, { "env1R", 0.120f },
-            { "env2A", 0.001f }, { "env2D", 0.180f }, { "env2S", 0.06f }, { "env2R", 0.100f },
-            { "mod1Src", 11.0f }, { "mod1Dst", 9.0f },  { "mod1Amt", 0.52f },
-            { "mod2Src", 7.0f },  { "mod2Dst", 9.0f },  { "mod2Amt", 0.40f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 42.0f }, { "softKnob3Func", 94.0f },
-            { "chorusMix", 0.34f }, { "delayMix", 0.30f }, { "delayTime", 290.0f }, { "reverbMix", 0.24f }
+            { "osc1Bank", 1.0f }, { "osc1Wave", 0.0f }, { "osc2Wave", 1.0f }, { "osc3Wave", 13.0f },
+            { "wavePos", 0.34f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.16f }, { "unisonSpread", 0.64f },
+            { "osc2Mix", 0.72f }, { "osc2Semi", 0.0f }, { "osc2Fine", 7.5f }, { "osc3Mix", 0.28f },
+            { "osc3_mode", 2.0f }, { "osc3Semi", 12.0f }, { "vintageDrift", 0.44f }, { "voiceSpread", 0.62f },
+            { "filter1Model", 0.0f }, { "filter1Cutoff", 1380.0f }, { "filter1Res", 0.36f }, { "filter1EnvAmt", 0.66f },
+            { "filter1Drive", 0.18f }, { "arpMode", 1.0f }, { "arpRate", 4.0f }, { "arpOctaves", 2.0f },
+            { "arpNoteLength", 0.44f }, { "env1A", 0.001f }, { "env1D", 0.2f }, { "env1S", 0.1f },
+            { "env1R", 0.115f }, { "env2A", 0.001f }, { "env2D", 0.17f }, { "env2S", 0.05f },
+            { "env2R", 0.095f }, { "mod1Src", 11.0f }, { "mod1Dst", 9.0f }, { "mod1Amt", 0.54f },
+            { "mod2Src", 7.0f }, { "mod2Dst", 9.0f }, { "mod2Amt", 0.42f }, { "mod3Src", 8.0f },
+            { "mod3Dst", 10.0f }, { "mod3Amt", 0.28f }, { "softKnob1Func", 40.0f }, { "softKnob2Func", 42.0f },
+            { "softKnob3Func", 94.0f }, { "chorusMix", 0.36f }, { "delayMix", 0.32f }, { "delayTime", 288.0f },
+            { "delayFeedback", 0.36f }, { "reverbMix", 0.26f }
         }
     });
 
-    // 146: JP-8 Silk Brass Pad
+    // 156: JP-8 Silk Brass Pad
     presets.push_back({
         "JP-8 Silk Brass Pad", "Brass", "Redtails Audio Lab",
         {
-            { "osc1Bank", 1.0f }, { "osc1Wave", 15.0f }, { "osc2Wave", 0.0f }, { "osc3Wave", 7.0f }, { "wavePos", 0.28f },
-            { "unisonVoices", 1.0f }, { "unisonDetune", 0.20f }, { "unisonSpread", 0.76f },
-            { "osc2Mix", 0.80f }, { "osc2Semi", 0.0f }, { "osc2Fine", 11.0f },
-            { "vintageDrift", 0.50f }, { "voiceSpread", 0.72f },
-            { "filter1Model", 0.0f }, { "filter1Cutoff", 1550.0f }, { "filter1Res", 0.24f }, { "filter1EnvAmt", 0.52f }, { "filter1Drive", 0.22f },
-            { "env1A", 0.065f }, { "env1D", 0.680f }, { "env1S", 0.78f }, { "env1R", 0.440f },
-            { "env2A", 0.085f }, { "env2D", 0.620f }, { "env2S", 0.60f }, { "env2R", 0.380f },
-            { "mod1Src", 11.0f }, { "mod1Dst", 9.0f },  { "mod1Amt", 0.48f },
-            { "mod2Src", 7.0f },  { "mod2Dst", 9.0f },  { "mod2Amt", 0.36f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 93.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.44f }, { "delayMix", 0.16f }, { "reverbMix", 0.34f }, { "reverbDecay", 3.2f }
+            { "osc1Bank", 1.0f }, { "osc1Wave", 15.0f }, { "osc2Wave", 0.0f }, { "osc3Wave", 7.0f },
+            { "wavePos", 0.3f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.21f }, { "unisonSpread", 0.78f },
+            { "osc2Mix", 0.82f }, { "osc2Semi", 0.0f }, { "osc2Fine", 10.5f }, { "vintageDrift", 0.52f },
+            { "voiceSpread", 0.74f }, { "filter1Model", 0.0f }, { "filter1Cutoff", 1480.0f }, { "filter1Res", 0.26f },
+            { "filter1EnvAmt", 0.56f }, { "filter1Drive", 0.24f }, { "env1A", 0.06f }, { "env1D", 0.66f },
+            { "env1S", 0.8f }, { "env1R", 0.46f }, { "env2A", 0.08f }, { "env2D", 0.6f },
+            { "env2S", 0.58f }, { "env2R", 0.38f }, { "mod1Src", 11.0f }, { "mod1Dst", 9.0f },
+            { "mod1Amt", 0.5f }, { "mod2Src", 7.0f }, { "mod2Dst", 9.0f }, { "mod2Amt", 0.4f },
+            { "mod3Src", 9.0f }, { "mod3Dst", 9.0f }, { "mod3Amt", 0.32f }, { "softKnob1Func", 40.0f },
+            { "softKnob2Func", 93.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.46f }, { "delayMix", 0.18f },
+            { "reverbMix", 0.36f }, { "reverbDecay", 3.4f }
         }
     });
 
-    // 147: JP-8 Hollow PWM Strings
+    // 157: JP-8 Hollow PWM Strings
     presets.push_back({
         "JP-8 Hollow PWM Strings", "Pad", "Redtails Audio Lab",
         {
-            { "osc1Bank", 1.0f }, { "osc1Wave", 1.0f }, { "osc2Wave", 1.0f }, { "osc3Wave", 12.0f }, { "wavePos", 0.44f },
-            { "unisonVoices", 2.0f }, { "unisonDetune", 0.22f }, { "unisonSpread", 0.86f },
-            { "osc2Mix", 0.76f }, { "osc2Semi", 0.0f }, { "osc2Fine", -9.0f },
-            { "vintageDrift", 0.46f },
-            { "filter1Model", 1.0f }, { "filter1Cutoff", 2400.0f }, { "filter1Res", 0.18f }, { "filter1EnvAmt", 0.28f },
-            { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.48f },
-            { "env1A", 0.360f }, { "env1D", 1.100f }, { "env1S", 0.84f }, { "env1R", 1.250f },
-            { "mod1Src", 4.0f },  { "mod1Dst", 2.0f },  { "mod1Amt", 0.56f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 9.0f },  { "mod2Amt", 0.44f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.52f }, { "reverbMix", 0.42f }, { "reverbDecay", 4.0f }
+            { "osc1Bank", 1.0f }, { "osc1Wave", 1.0f }, { "osc2Wave", 1.0f }, { "osc3Wave", 12.0f },
+            { "wavePos", 0.46f }, { "unisonVoices", 2.0f }, { "unisonDetune", 0.22f }, { "unisonSpread", 0.88f },
+            { "osc2Mix", 0.78f }, { "osc2Semi", 0.0f }, { "osc2Fine", -8.5f }, { "vintageDrift", 0.48f },
+            { "voiceSpread", 0.78f }, { "filter1Model", 1.0f }, { "filter1Cutoff", 2300.0f }, { "filter1Res", 0.2f },
+            { "filter1EnvAmt", 0.3f }, { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.44f }, { "env1A", 0.38f },
+            { "env1D", 1.15f }, { "env1S", 0.86f }, { "env1R", 1.35f }, { "mod1Src", 4.0f },
+            { "mod1Dst", 2.0f }, { "mod1Amt", 0.6f }, { "mod2Src", 11.0f }, { "mod2Dst", 9.0f },
+            { "mod2Amt", 0.46f }, { "mod3Src", 8.0f }, { "mod3Dst", 18.0f }, { "mod3Amt", 0.34f },
+            { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.54f },
+            { "chorusRate", 0.52f }, { "reverbMix", 0.44f }, { "reverbDecay", 4.2f }
         }
     });
 
-    // 148: JP-8 Sync Lead Screamer
+    // 158: JP-8 Sync Lead Screamer
     presets.push_back({
         "JP-8 Sync Lead Screamer", "Lead", "Redtails Audio Lab",
         {
-            { "osc1Bank", 1.0f }, { "osc1Wave", 11.0f }, { "osc2Wave", 0.0f }, { "osc3Wave", 13.0f }, { "wavePos", 0.48f },
-            { "oscSync", 1.0f }, { "osc2Mix", 0.62f }, { "osc2Semi", 12.0f }, { "osc2Fine", 5.0f },
-            { "xmodEnv2Pitch", 0.52f }, { "monoMode", 1.0f }, { "portamentoTime", 0.12f },
-            { "filter1Model", 0.0f }, { "filter1Cutoff", 4200.0f }, { "filter1Res", 0.34f }, { "filter1EnvAmt", 0.48f }, { "filter1Drive", 0.36f },
-            { "env1A", 0.003f }, { "env1D", 0.320f }, { "env1S", 0.80f }, { "env1R", 0.220f },
-            { "env2A", 0.003f }, { "env2D", 0.280f }, { "env2S", 0.14f }, { "env2R", 0.180f },
-            { "mod1Src", 8.0f },  { "mod1Dst", 3.0f },  { "mod1Amt", 0.54f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 9.0f },  { "mod2Amt", 0.44f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f }, { "softKnob3Func", 94.0f },
-            { "delayMix", 0.28f }, { "delayTime", 320.0f }, { "reverbMix", 0.24f }
+            { "osc1Bank", 1.0f }, { "osc1Wave", 11.0f }, { "osc2Wave", 0.0f }, { "osc3Wave", 13.0f },
+            { "wavePos", 0.5f }, { "oscSync", 1.0f }, { "osc2Mix", 0.66f }, { "osc2Semi", 12.0f },
+            { "osc2Fine", 5.0f }, { "xmodEnv2Pitch", 0.56f }, { "monoMode", 1.0f }, { "portamentoTime", 0.11f },
+            { "filter1Model", 0.0f }, { "filter1Cutoff", 4000.0f }, { "filter1Res", 0.36f }, { "filter1EnvAmt", 0.52f },
+            { "filter1Drive", 0.4f }, { "env1A", 0.002f }, { "env1D", 0.32f }, { "env1S", 0.82f },
+            { "env1R", 0.22f }, { "env2A", 0.002f }, { "env2D", 0.27f }, { "env2S", 0.14f },
+            { "env2R", 0.18f }, { "mod1Src", 8.0f }, { "mod1Dst", 3.0f }, { "mod1Amt", 0.58f },
+            { "mod2Src", 11.0f }, { "mod2Dst", 9.0f }, { "mod2Amt", 0.46f }, { "mod3Src", 9.0f },
+            { "mod3Dst", 3.0f }, { "mod3Amt", 0.32f }, { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f },
+            { "softKnob3Func", 94.0f }, { "delayMix", 0.3f }, { "delayTime", 320.0f }, { "delayFeedback", 0.36f },
+            { "reverbMix", 0.26f }
         }
     });
 
-    // 149: JP-8 Cross-Mod Bell Pad
+    // 159: JP-8 Cross-Mod Bell Pad
     presets.push_back({
         "JP-8 Cross-Mod Bell Pad", "Pad", "Redtails Audio Lab",
         {
-            { "osc1Bank", 1.0f }, { "osc1Wave", 9.0f }, { "osc2Wave", 10.0f }, { "osc3Wave", 2.0f }, { "wavePos", 0.42f },
-            { "unisonVoices", 2.0f }, { "unisonDetune", 0.20f }, { "unisonSpread", 0.84f },
-            { "osc2Mix", 0.64f }, { "osc2Semi", 12.0f }, { "osc2Fine", 6.0f },
-            { "xmodOsc3Pitch", 0.24f }, { "vintageDrift", 0.44f },
-            { "filter1Model", 1.0f }, { "filter1Cutoff", 2600.0f }, { "filter1Res", 0.26f }, { "filter1EnvAmt", 0.36f },
-            { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.24f },
-            { "env1A", 0.440f }, { "env1D", 1.400f }, { "env1S", 0.78f }, { "env1R", 1.800f },
-            { "mod1Src", 4.0f },  { "mod1Dst", 2.0f },  { "mod1Amt", 0.44f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 9.0f },  { "mod2Amt", 0.46f },
-            { "softKnob1Func", 17.0f }, { "softKnob2Func", 40.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.44f }, { "delayMix", 0.30f }, { "reverbMix", 0.46f }, { "reverbDecay", 5.0f }
+            { "osc1Bank", 1.0f }, { "osc1Wave", 9.0f }, { "osc2Wave", 10.0f }, { "osc3Wave", 2.0f },
+            { "wavePos", 0.44f }, { "unisonVoices", 2.0f }, { "unisonDetune", 0.2f }, { "unisonSpread", 0.86f },
+            { "osc2Mix", 0.68f }, { "osc2Semi", 12.0f }, { "osc2Fine", 6.0f }, { "xmodOsc3Pitch", 0.28f },
+            { "vintageDrift", 0.46f }, { "filter1Model", 1.0f }, { "filter1Cutoff", 2500.0f }, { "filter1Res", 0.28f },
+            { "filter1EnvAmt", 0.38f }, { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.22f }, { "env1A", 0.46f },
+            { "env1D", 1.45f }, { "env1S", 0.8f }, { "env1R", 1.9f }, { "mod1Src", 4.0f },
+            { "mod1Dst", 2.0f }, { "mod1Amt", 0.48f }, { "mod2Src", 11.0f }, { "mod2Dst", 9.0f },
+            { "mod2Amt", 0.48f }, { "mod3Src", 8.0f }, { "mod3Dst", 9.0f }, { "mod3Amt", 0.36f },
+            { "softKnob1Func", 17.0f }, { "softKnob2Func", 40.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.46f },
+            { "delayMix", 0.32f }, { "delayTime", 390.0f }, { "reverbMix", 0.48f }, { "reverbDecay", 5.2f }
         }
     });
 
-    // 150: JP-8 Fat Unison Bass
+    // 160: JP-8 Fat Unison Bass
     presets.push_back({
         "JP-8 Fat Unison Bass", "Bass", "Redtails Audio Lab",
         {
-            { "osc1Bank", 1.0f }, { "osc1Wave", 3.0f }, { "osc2Wave", 12.0f }, { "osc3Wave", 14.0f }, { "wavePos", 0.24f },
-            { "unisonVoices", 2.0f }, { "unisonDetune", 0.24f }, { "unisonSpread", 0.42f },
-            { "osc2Mix", 0.72f }, { "osc2Semi", 0.0f }, { "osc2Fine", 7.0f },
-            { "subMix", 0.62f }, { "subShape", 2.0f }, { "monoMode", 1.0f }, { "osc_punch", 0.52f },
-            { "filter1Model", 0.0f }, { "filter1Cutoff", 420.0f }, { "filter1Res", 0.46f }, { "filter1EnvAmt", 0.68f }, { "filter1Drive", 0.36f },
-            { "env1A", 0.002f }, { "env1D", 0.300f }, { "env1S", 0.34f }, { "env1R", 0.100f },
-            { "env2A", 0.002f }, { "env2D", 0.220f }, { "env2S", 0.10f }, { "env2R", 0.090f },
-            { "mod1Src", 7.0f },  { "mod1Dst", 9.0f },  { "mod1Amt", 0.48f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 9.0f },  { "mod2Amt", 0.50f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 42.0f }, { "softKnob3Func", 12.0f },
-            { "chorusMix", 0.06f }, { "reverbMix", 0.06f }
+            { "osc1Bank", 1.0f }, { "osc1Wave", 3.0f }, { "osc2Wave", 12.0f }, { "osc3Wave", 14.0f },
+            { "wavePos", 0.26f }, { "unisonVoices", 2.0f }, { "unisonDetune", 0.24f }, { "unisonSpread", 0.4f },
+            { "osc2Mix", 0.76f }, { "osc2Semi", 0.0f }, { "osc2Fine", 7.0f }, { "subMix", 0.66f },
+            { "subShape", 2.0f }, { "monoMode", 1.0f }, { "osc_punch", 0.58f }, { "osc_phase_init", 1.0f },
+            { "filter1Model", 0.0f }, { "filter1Cutoff", 390.0f }, { "filter1Res", 0.48f }, { "filter1EnvAmt", 0.72f },
+            { "filter1Drive", 0.4f }, { "env1A", 0.001f }, { "env1D", 0.29f }, { "env1S", 0.34f },
+            { "env1R", 0.095f }, { "env2A", 0.001f }, { "env2D", 0.21f }, { "env2S", 0.09f },
+            { "env2R", 0.085f }, { "mod1Src", 7.0f }, { "mod1Dst", 9.0f }, { "mod1Amt", 0.52f },
+            { "mod2Src", 11.0f }, { "mod2Dst", 9.0f }, { "mod2Amt", 0.52f }, { "softKnob1Func", 40.0f },
+            { "softKnob2Func", 42.0f }, { "softKnob3Func", 12.0f }, { "chorusMix", 0.05f }, { "reverbMix", 0.05f }
         }
     });
 
-    // 151: JP-8 Warm Analog Poly
+    // 161: JP-8 Warm Analog Poly
     presets.push_back({
         "JP-8 Warm Analog Poly", "Keys", "Redtails Audio Lab",
         {
-            { "osc1Bank", 1.0f }, { "osc1Wave", 7.0f }, { "osc2Wave", 8.0f }, { "osc3Wave", 2.0f }, { "wavePos", 0.36f },
-            { "unisonVoices", 1.0f }, { "unisonDetune", 0.14f }, { "unisonSpread", 0.68f },
-            { "osc2Mix", 0.62f }, { "osc2Semi", 0.0f }, { "osc2Fine", 6.0f },
-            { "vintageDrift", 0.54f }, { "voiceSpread", 0.66f },
-            { "filter1Model", 1.0f }, { "filter1Cutoff", 1900.0f }, { "filter1Res", 0.20f }, { "filter1EnvAmt", 0.42f },
-            { "env1A", 0.006f }, { "env1D", 0.780f }, { "env1S", 0.44f }, { "env1R", 0.520f },
-            { "env2A", 0.008f }, { "env2D", 0.620f }, { "env2S", 0.32f }, { "env2R", 0.460f },
-            { "mod1Src", 7.0f },  { "mod1Dst", 9.0f },  { "mod1Amt", 0.44f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 9.0f },  { "mod2Amt", 0.46f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 93.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.38f }, { "delayMix", 0.22f }, { "reverbMix", 0.32f }
+            { "osc1Bank", 1.0f }, { "osc1Wave", 7.0f }, { "osc2Wave", 8.0f }, { "osc3Wave", 2.0f },
+            { "wavePos", 0.38f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.14f }, { "unisonSpread", 0.7f },
+            { "osc2Mix", 0.66f }, { "osc2Semi", 0.0f }, { "osc2Fine", 6.0f }, { "vintageDrift", 0.56f },
+            { "voiceSpread", 0.68f }, { "filter1Model", 1.0f }, { "filter1Cutoff", 1850.0f }, { "filter1Res", 0.22f },
+            { "filter1EnvAmt", 0.46f }, { "env1A", 0.005f }, { "env1D", 0.8f }, { "env1S", 0.46f },
+            { "env1R", 0.54f }, { "env2A", 0.006f }, { "env2D", 0.6f }, { "env2S", 0.3f },
+            { "env2R", 0.44f }, { "mod1Src", 7.0f }, { "mod1Dst", 9.0f }, { "mod1Amt", 0.48f },
+            { "mod2Src", 11.0f }, { "mod2Dst", 9.0f }, { "mod2Amt", 0.48f }, { "softKnob1Func", 40.0f },
+            { "softKnob2Func", 93.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.4f }, { "delayMix", 0.24f },
+            { "delayTime", 350.0f }, { "reverbMix", 0.34f }, { "reverbDecay", 3.2f }
         }
     });
 
-    // 152: JP-8 Detuned Octaves
+    // 162: JP-8 Detuned Octaves
     presets.push_back({
         "JP-8 Detuned Octaves", "Lead", "Redtails Audio Lab",
         {
-            { "osc1Bank", 1.0f }, { "osc1Wave", 12.0f }, { "osc2Wave", 13.0f }, { "osc3Wave", 0.0f }, { "wavePos", 0.30f },
-            { "unisonVoices", 2.0f }, { "unisonDetune", 0.24f }, { "unisonSpread", 0.78f },
-            { "osc2Mix", 0.74f }, { "osc2Semi", 12.0f }, { "osc2Fine", 9.0f },
-            { "vintageDrift", 0.44f },
-            { "filter1Model", 0.0f }, { "filter1Cutoff", 3800.0f }, { "filter1Res", 0.24f }, { "filter1EnvAmt", 0.40f },
-            { "env1A", 0.005f }, { "env1D", 0.360f }, { "env1S", 0.74f }, { "env1R", 0.240f },
-            { "mod1Src", 11.0f }, { "mod1Dst", 9.0f },  { "mod1Amt", 0.46f },
-            { "mod2Src", 8.0f },  { "mod2Dst", 1.0f },  { "mod2Amt", 0.14f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 68.0f }, { "softKnob3Func", 94.0f },
-            { "chorusMix", 0.36f }, { "delayMix", 0.26f }, { "reverbMix", 0.28f }
+            { "osc1Bank", 1.0f }, { "osc1Wave", 12.0f }, { "osc2Wave", 13.0f }, { "osc3Wave", 0.0f },
+            { "wavePos", 0.32f }, { "unisonVoices", 2.0f }, { "unisonDetune", 0.24f }, { "unisonSpread", 0.8f },
+            { "osc2Mix", 0.76f }, { "osc2Semi", 12.0f }, { "osc2Fine", 9.0f }, { "vintageDrift", 0.46f },
+            { "filter1Model", 0.0f }, { "filter1Cutoff", 3600.0f }, { "filter1Res", 0.26f }, { "filter1EnvAmt", 0.44f },
+            { "filter1Drive", 0.24f }, { "lfo1Wave", 0.0f }, { "lfo1Rate", 5.2f }, { "env1A", 0.004f },
+            { "env1D", 0.36f }, { "env1S", 0.76f }, { "env1R", 0.24f }, { "mod1Src", 11.0f },
+            { "mod1Dst", 9.0f }, { "mod1Amt", 0.48f }, { "mod2Src", 8.0f }, { "mod2Dst", 1.0f },
+            { "mod2Amt", 0.15f }, { "mod3Src", 7.0f }, { "mod3Dst", 9.0f }, { "mod3Amt", 0.36f },
+            { "softKnob1Func", 40.0f }, { "softKnob2Func", 68.0f }, { "softKnob3Func", 94.0f }, { "chorusMix", 0.38f },
+            { "delayMix", 0.28f }, { "delayTime", 315.0f }, { "reverbMix", 0.28f }
         }
     });
 
-    // 153: JP-8 Triangle Sub Flute
+    // 163: JP-8 Triangle Sub Flute
     presets.push_back({
         "JP-8 Triangle Sub Flute", "Lead", "Redtails Audio Lab",
         {
-            { "osc1Bank", 1.0f }, { "osc1Wave", 2.0f }, { "osc2Wave", 4.0f }, { "osc3Wave", 2.0f }, { "wavePos", 0.20f },
-            { "unisonVoices", 0.0f }, { "osc2Mix", 0.38f }, { "osc2Semi", 12.0f }, { "osc2Fine", 3.0f },
-            { "noiseLevel", 0.14f }, { "noiseColor", 0.46f }, { "monoMode", 1.0f }, { "portamentoTime", 0.11f },
-            { "filter1Model", 1.0f }, { "filter1Cutoff", 1850.0f }, { "filter1Res", 0.22f }, { "filter1EnvAmt", 0.26f },
-            { "lfo1Wave", 0.0f }, { "lfo1Rate", 4.9f },
-            { "env1A", 0.055f }, { "env1D", 0.420f }, { "env1S", 0.84f }, { "env1R", 0.340f },
-            { "mod1Src", 4.0f },  { "mod1Dst", 1.0f },  { "mod1Amt", 0.07f },
-            { "mod2Src", 8.0f },  { "mod2Dst", 1.0f },  { "mod2Amt", 0.15f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 94.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.28f }, { "delayMix", 0.28f }, { "reverbMix", 0.38f }, { "reverbDecay", 3.6f }
+            { "osc1Bank", 1.0f }, { "osc1Wave", 2.0f }, { "osc2Wave", 4.0f }, { "osc3Wave", 2.0f },
+            { "wavePos", 0.22f }, { "unisonVoices", 0.0f }, { "osc2Mix", 0.4f }, { "osc2Semi", 12.0f },
+            { "osc2Fine", 3.0f }, { "noiseLevel", 0.16f }, { "noiseColor", 0.48f }, { "monoMode", 1.0f },
+            { "portamentoTime", 0.1f }, { "filter1Model", 1.0f }, { "filter1Cutoff", 1800.0f }, { "filter1Res", 0.24f },
+            { "filter1EnvAmt", 0.28f }, { "lfo1Wave", 0.0f }, { "lfo1Rate", 5.0f }, { "env1A", 0.052f },
+            { "env1D", 0.42f }, { "env1S", 0.86f }, { "env1R", 0.34f }, { "mod1Src", 4.0f },
+            { "mod1Dst", 1.0f }, { "mod1Amt", 0.06f }, { "mod2Src", 8.0f }, { "mod2Dst", 1.0f },
+            { "mod2Amt", 0.16f }, { "mod3Src", 7.0f }, { "mod3Dst", 9.0f }, { "mod3Amt", 0.34f },
+            { "softKnob1Func", 40.0f }, { "softKnob2Func", 94.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.28f },
+            { "delayMix", 0.28f }, { "delayTime", 340.0f }, { "reverbMix", 0.4f }, { "reverbDecay", 3.8f }
         }
     });
 
-    // 154: JP-8 Sweep Reso Pad
+    // 164: JP-8 Sweep Reso Pad
     presets.push_back({
         "JP-8 Sweep Reso Pad", "Pad", "Redtails Audio Lab",
         {
-            { "osc1Bank", 1.0f }, { "osc1Wave", 0.0f }, { "osc2Wave", 8.0f }, { "osc3Wave", 12.0f }, { "wavePos", 0.36f },
-            { "unisonVoices", 2.0f }, { "unisonDetune", 0.24f }, { "unisonSpread", 0.84f },
-            { "osc2Mix", 0.74f }, { "osc2Semi", 0.0f }, { "osc2Fine", 8.0f },
-            { "filter1Model", 0.0f }, { "filter1Cutoff", 1100.0f }, { "filter1Res", 0.56f }, { "filter1EnvAmt", 0.34f },
-            { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.16f },
-            { "env1A", 0.520f }, { "env1D", 1.500f }, { "env1S", 0.82f }, { "env1R", 1.900f },
-            { "mod1Src", 4.0f },  { "mod1Dst", 9.0f },  { "mod1Amt", 0.54f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 10.0f }, { "mod2Amt", 0.32f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 42.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.48f }, { "delayMix", 0.24f }, { "reverbMix", 0.44f }, { "reverbDecay", 4.6f }
+            { "osc1Bank", 1.0f }, { "osc1Wave", 0.0f }, { "osc2Wave", 8.0f }, { "osc3Wave", 12.0f },
+            { "wavePos", 0.38f }, { "unisonVoices", 2.0f }, { "unisonDetune", 0.24f }, { "unisonSpread", 0.86f },
+            { "osc2Mix", 0.76f }, { "osc2Semi", 0.0f }, { "osc2Fine", 8.0f }, { "vintageDrift", 0.46f },
+            { "filter1Model", 0.0f }, { "filter1Cutoff", 1050.0f }, { "filter1Res", 0.58f }, { "filter1EnvAmt", 0.36f },
+            { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.15f }, { "env1A", 0.54f }, { "env1D", 1.55f },
+            { "env1S", 0.84f }, { "env1R", 2.0f }, { "mod1Src", 4.0f }, { "mod1Dst", 9.0f },
+            { "mod1Amt", 0.58f }, { "mod2Src", 11.0f }, { "mod2Dst", 10.0f }, { "mod2Amt", 0.34f },
+            { "softKnob1Func", 40.0f }, { "softKnob2Func", 42.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.5f },
+            { "delayMix", 0.26f }, { "reverbMix", 0.46f }, { "reverbDecay", 4.8f }
         }
     });
 
-    // 155: JP-8 Arpeggio Pluck 1982
+    // 165: JP-8 Arpeggio Pluck 1982
     presets.push_back({
         "JP-8 Arpeggio Pluck 1982", "Pluck", "Redtails Audio Lab",
         {
-            { "osc1Bank", 1.0f }, { "osc1Wave", 8.0f }, { "osc2Wave", 0.0f }, { "osc3Wave", 5.0f }, { "wavePos", 0.30f },
-            { "unisonVoices", 1.0f }, { "unisonDetune", 0.14f }, { "unisonSpread", 0.68f },
-            { "osc2Mix", 0.64f }, { "osc2Semi", 0.0f }, { "osc2Fine", 6.0f },
-            { "vintageDrift", 0.42f },
-            { "filter1Model", 0.0f }, { "filter1Cutoff", 1250.0f }, { "filter1Res", 0.32f }, { "filter1EnvAmt", 0.60f },
-            { "env1A", 0.002f }, { "env1D", 0.340f }, { "env1S", 0.06f }, { "env1R", 0.320f },
-            { "env2A", 0.002f }, { "env2D", 0.260f }, { "env2S", 0.02f }, { "env2R", 0.240f },
-            { "mod1Src", 7.0f },  { "mod1Dst", 9.0f },  { "mod1Amt", 0.48f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 9.0f },  { "mod2Amt", 0.46f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 94.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.36f }, { "delayMix", 0.34f }, { "delayTime", 335.0f }, { "reverbMix", 0.34f }
+            { "osc1Bank", 1.0f }, { "osc1Wave", 8.0f }, { "osc2Wave", 0.0f }, { "osc3Wave", 5.0f },
+            { "wavePos", 0.32f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.14f }, { "unisonSpread", 0.7f },
+            { "osc2Mix", 0.68f }, { "osc2Semi", 0.0f }, { "osc2Fine", 6.0f }, { "vintageDrift", 0.44f },
+            { "filter1Model", 0.0f }, { "filter1Cutoff", 1200.0f }, { "filter1Res", 0.34f }, { "filter1EnvAmt", 0.64f },
+            { "env1A", 0.001f }, { "env1D", 0.32f }, { "env1S", 0.06f }, { "env1R", 0.3f },
+            { "env2A", 0.001f }, { "env2D", 0.24f }, { "env2S", 0.02f }, { "env2R", 0.22f },
+            { "mod1Src", 7.0f }, { "mod1Dst", 9.0f }, { "mod1Amt", 0.52f }, { "mod2Src", 11.0f },
+            { "mod2Dst", 9.0f }, { "mod2Amt", 0.48f }, { "softKnob1Func", 40.0f }, { "softKnob2Func", 94.0f },
+            { "softKnob3Func", 91.0f }, { "chorusMix", 0.38f }, { "delayMix", 0.36f }, { "delayTime", 335.0f },
+            { "delayFeedback", 0.38f }, { "reverbMix", 0.34f }
         }
     });
 
-    // 156: JP-8 Dark Choir Ensemble
+    // 166: JP-8 Dark Choir Ensemble
     presets.push_back({
         "JP-8 Dark Choir Ensemble", "Pad", "Redtails Audio Lab",
         {
-            { "osc1Bank", 1.0f }, { "osc1Wave", 7.0f }, { "osc2Wave", 1.0f }, { "osc3Wave", 2.0f }, { "wavePos", 0.34f },
-            { "unisonVoices", 2.0f }, { "unisonDetune", 0.20f }, { "unisonSpread", 0.82f },
-            { "osc2Mix", 0.66f }, { "osc2Semi", 0.0f }, { "osc2Fine", -7.0f },
-            { "vintageDrift", 0.52f },
-            { "filter1Model", 1.0f }, { "filter1Cutoff", 1350.0f }, { "filter1Res", 0.22f }, { "filter1EnvAmt", 0.26f },
-            { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.32f },
-            { "env1A", 0.480f }, { "env1D", 1.300f }, { "env1S", 0.84f }, { "env1R", 1.600f },
-            { "mod1Src", 4.0f },  { "mod1Dst", 2.0f },  { "mod1Amt", 0.38f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 9.0f },  { "mod2Amt", 0.44f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 93.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.54f }, { "reverbMix", 0.46f }, { "reverbDecay", 4.8f }
+            { "osc1Bank", 1.0f }, { "osc1Wave", 7.0f }, { "osc2Wave", 1.0f }, { "osc3Wave", 2.0f },
+            { "wavePos", 0.36f }, { "unisonVoices", 2.0f }, { "unisonDetune", 0.21f }, { "unisonSpread", 0.84f },
+            { "osc2Mix", 0.68f }, { "osc2Semi", 0.0f }, { "osc2Fine", -7.5f }, { "vintageDrift", 0.54f },
+            { "filter1Model", 1.0f }, { "filter1Cutoff", 1300.0f }, { "filter1Res", 0.24f }, { "filter1EnvAmt", 0.28f },
+            { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.3f }, { "env1A", 0.5f }, { "env1D", 1.35f },
+            { "env1S", 0.86f }, { "env1R", 1.7f }, { "mod1Src", 4.0f }, { "mod1Dst", 2.0f },
+            { "mod1Amt", 0.4f }, { "mod2Src", 11.0f }, { "mod2Dst", 9.0f }, { "mod2Amt", 0.46f },
+            { "softKnob1Func", 40.0f }, { "softKnob2Func", 93.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.56f },
+            { "reverbMix", 0.48f }, { "reverbDecay", 5.0f }
         }
     });
 
-    // 157: JP-8 Fifths Power Lead
+    // 167: JP-8 Fifths Power Lead
     presets.push_back({
         "JP-8 Fifths Power Lead", "Lead", "Redtails Audio Lab",
         {
-            { "osc1Bank", 1.0f }, { "osc1Wave", 0.0f }, { "osc2Wave", 0.0f }, { "osc3Wave", 5.0f }, { "wavePos", 0.26f },
-            { "unisonVoices", 1.0f }, { "unisonDetune", 0.18f }, { "unisonSpread", 0.64f },
-            { "osc2Mix", 0.74f }, { "osc2Semi", 7.0f }, { "osc2Fine", 6.0f },
-            { "filter1Model", 0.0f }, { "filter1Cutoff", 3400.0f }, { "filter1Res", 0.28f }, { "filter1EnvAmt", 0.44f }, { "filter1Drive", 0.28f },
-            { "env1A", 0.004f }, { "env1D", 0.320f }, { "env1S", 0.78f }, { "env1R", 0.220f },
-            { "mod1Src", 11.0f }, { "mod1Dst", 9.0f },  { "mod1Amt", 0.46f },
-            { "mod2Src", 8.0f },  { "mod2Dst", 1.0f },  { "mod2Amt", 0.14f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 42.0f }, { "softKnob3Func", 94.0f },
-            { "chorusMix", 0.28f }, { "delayMix", 0.26f }, { "reverbMix", 0.24f }
+            { "osc1Bank", 1.0f }, { "osc1Wave", 0.0f }, { "osc2Wave", 0.0f }, { "osc3Wave", 5.0f },
+            { "wavePos", 0.28f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.18f }, { "unisonSpread", 0.66f },
+            { "osc2Mix", 0.76f }, { "osc2Semi", 7.0f }, { "osc2Fine", 6.0f }, { "filter1Model", 0.0f },
+            { "filter1Cutoff", 3300.0f }, { "filter1Res", 0.3f }, { "filter1EnvAmt", 0.48f }, { "filter1Drive", 0.32f },
+            { "lfo1Wave", 0.0f }, { "lfo1Rate", 5.4f }, { "env1A", 0.003f }, { "env1D", 0.32f },
+            { "env1S", 0.8f }, { "env1R", 0.22f }, { "mod1Src", 11.0f }, { "mod1Dst", 9.0f },
+            { "mod1Amt", 0.48f }, { "mod2Src", 8.0f }, { "mod2Dst", 1.0f }, { "mod2Amt", 0.14f },
+            { "softKnob1Func", 40.0f }, { "softKnob2Func", 42.0f }, { "softKnob3Func", 94.0f }, { "chorusMix", 0.3f },
+            { "delayMix", 0.28f }, { "delayTime", 310.0f }, { "reverbMix", 0.26f }
         }
     });
 
-    // 158: JP-8 Sub Square Punch
+    // 168: JP-8 Sub Square Punch
     presets.push_back({
         "JP-8 Sub Square Punch", "Bass", "Redtails Audio Lab",
         {
-            { "osc1Bank", 1.0f }, { "osc1Wave", 5.0f }, { "osc2Wave", 14.0f }, { "osc3Wave", 2.0f }, { "wavePos", 0.20f },
-            { "unisonVoices", 0.0f }, { "osc2Mix", 0.66f }, { "osc2Semi", -12.0f }, { "osc2Fine", 4.0f },
-            { "subMix", 0.58f }, { "subShape", 2.0f }, { "monoMode", 1.0f }, { "osc_punch", 0.56f },
-            { "filter1Model", 0.0f }, { "filter1Cutoff", 480.0f }, { "filter1Res", 0.44f }, { "filter1EnvAmt", 0.66f }, { "filter1Drive", 0.32f },
-            { "env1A", 0.001f }, { "env1D", 0.250f }, { "env1S", 0.26f }, { "env1R", 0.090f },
-            { "env2A", 0.001f }, { "env2D", 0.190f }, { "env2S", 0.08f }, { "env2R", 0.080f },
-            { "mod1Src", 7.0f },  { "mod1Dst", 9.0f },  { "mod1Amt", 0.48f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 9.0f },  { "mod2Amt", 0.48f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 42.0f }, { "softKnob3Func", 12.0f },
-            { "chorusMix", 0.0f }, { "reverbMix", 0.06f }
+            { "osc1Bank", 1.0f }, { "osc1Wave", 5.0f }, { "osc2Wave", 14.0f }, { "osc3Wave", 2.0f },
+            { "wavePos", 0.22f }, { "unisonVoices", 0.0f }, { "osc2Mix", 0.7f }, { "osc2Semi", -12.0f },
+            { "osc2Fine", 3.5f }, { "subMix", 0.62f }, { "subShape", 2.0f }, { "monoMode", 1.0f },
+            { "osc_punch", 0.62f }, { "osc_phase_init", 1.0f }, { "filter1Model", 0.0f }, { "filter1Cutoff", 450.0f },
+            { "filter1Res", 0.46f }, { "filter1EnvAmt", 0.7f }, { "filter1Drive", 0.36f }, { "env1A", 0.001f },
+            { "env1D", 0.24f }, { "env1S", 0.26f }, { "env1R", 0.085f }, { "env2A", 0.001f },
+            { "env2D", 0.18f }, { "env2S", 0.07f }, { "env2R", 0.075f }, { "mod1Src", 7.0f },
+            { "mod1Dst", 9.0f }, { "mod1Amt", 0.52f }, { "mod2Src", 11.0f }, { "mod2Dst", 9.0f },
+            { "mod2Amt", 0.5f }, { "softKnob1Func", 40.0f }, { "softKnob2Func", 42.0f }, { "softKnob3Func", 12.0f },
+            { "chorusMix", 0.0f }, { "reverbMix", 0.05f }
         }
     });
 
-    // 159: JP-8 Velvet Sunset Keys
+    // 169: JP-8 Velvet Sunset Keys
     presets.push_back({
         "JP-8 Velvet Sunset Keys", "Keys", "Redtails Audio Lab",
         {
-            { "osc1Bank", 1.0f }, { "osc1Wave", 7.0f }, { "osc2Wave", 2.0f }, { "osc3Wave", 1.0f }, { "wavePos", 0.34f },
-            { "unisonVoices", 1.0f }, { "unisonDetune", 0.15f }, { "unisonSpread", 0.72f },
-            { "osc2Mix", 0.54f }, { "osc2Semi", 0.0f }, { "osc2Fine", -6.0f },
-            { "vintageDrift", 0.56f }, { "voiceSpread", 0.68f },
-            { "filter1Model", 1.0f }, { "filter1Cutoff", 1650.0f }, { "filter1Res", 0.18f }, { "filter1EnvAmt", 0.38f },
-            { "env1A", 0.010f }, { "env1D", 0.880f }, { "env1S", 0.38f }, { "env1R", 0.680f },
-            { "mod1Src", 7.0f },  { "mod1Dst", 9.0f },  { "mod1Amt", 0.42f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 9.0f },  { "mod2Amt", 0.44f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 93.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.42f }, { "delayMix", 0.26f }, { "delayTime", 370.0f }, { "reverbMix", 0.38f }, { "reverbDecay", 3.6f }
+            { "osc1Bank", 1.0f }, { "osc1Wave", 7.0f }, { "osc2Wave", 2.0f }, { "osc3Wave", 1.0f },
+            { "wavePos", 0.36f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.15f }, { "unisonSpread", 0.74f },
+            { "osc2Mix", 0.58f }, { "osc2Semi", 0.0f }, { "osc2Fine", -6.0f }, { "vintageDrift", 0.58f },
+            { "voiceSpread", 0.7f }, { "filter1Model", 1.0f }, { "filter1Cutoff", 1600.0f }, { "filter1Res", 0.2f },
+            { "filter1EnvAmt", 0.42f }, { "env1A", 0.008f }, { "env1D", 0.9f }, { "env1S", 0.4f },
+            { "env1R", 0.72f }, { "mod1Src", 7.0f }, { "mod1Dst", 9.0f }, { "mod1Amt", 0.46f },
+            { "mod2Src", 11.0f }, { "mod2Dst", 9.0f }, { "mod2Amt", 0.46f }, { "softKnob1Func", 40.0f },
+            { "softKnob2Func", 93.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.44f }, { "delayMix", 0.28f },
+            { "delayTime", 370.0f }, { "reverbMix", 0.4f }, { "reverbDecay", 3.8f }
         }
     });
 
+    // 170: JP-8 Thriller Brass Stab
+    presets.push_back({
+        "JP-8 Thriller Brass Stab", "Brass", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 1.0f }, { "osc1Wave", 0.0f }, { "osc2Wave", 0.0f }, { "osc3Wave", 5.0f },
+            { "wavePos", 0.28f }, { "unisonVoices", 2.0f }, { "unisonDetune", 0.2f }, { "unisonSpread", 0.74f },
+            { "osc2Mix", 0.84f }, { "osc2Semi", 0.0f }, { "osc2Fine", 11.0f }, { "osc3Mix", 0.32f },
+            { "osc3_mode", 2.0f }, { "osc3Semi", 12.0f }, { "vintageDrift", 0.48f }, { "osc_punch", 0.5f },
+            { "filter1Model", 0.0f }, { "filter1Cutoff", 1650.0f }, { "filter1Res", 0.28f }, { "filter1EnvAmt", 0.68f },
+            { "filter1Drive", 0.3f }, { "env1A", 0.012f }, { "env1D", 0.38f }, { "env1S", 0.62f },
+            { "env1R", 0.24f }, { "env2A", 0.014f }, { "env2D", 0.29f }, { "env2S", 0.32f },
+            { "env2R", 0.2f }, { "mod1Src", 7.0f }, { "mod1Dst", 9.0f }, { "mod1Amt", 0.54f },
+            { "mod2Src", 11.0f }, { "mod2Dst", 9.0f }, { "mod2Amt", 0.48f }, { "softKnob1Func", 40.0f },
+            { "softKnob2Func", 12.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.36f }, { "delayMix", 0.14f },
+            { "reverbMix", 0.3f }, { "reverbDecay", 2.6f }
+        }
+    });
+
+    // 171: JP-8 Blade Strings 1982
+    presets.push_back({
+        "JP-8 Blade Strings 1982", "Pad", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 1.0f }, { "osc1Wave", 0.0f }, { "osc2Wave", 15.0f }, { "osc3Wave", 1.0f },
+            { "wavePos", 0.34f }, { "unisonVoices", 2.0f }, { "unisonDetune", 0.26f }, { "unisonSpread", 0.9f },
+            { "osc2Mix", 0.8f }, { "osc2Semi", 0.0f }, { "osc2Fine", -10.0f }, { "vintageDrift", 0.62f },
+            { "voiceSpread", 0.84f }, { "filter1Model", 1.0f }, { "filter1Cutoff", 1750.0f }, { "filter1Res", 0.24f },
+            { "filter1EnvAmt", 0.38f }, { "lfo1Wave", 0.0f }, { "lfo1Rate", 4.4f }, { "env1A", 0.62f },
+            { "env1D", 1.8f }, { "env1S", 0.84f }, { "env1R", 2.6f }, { "mod1Src", 8.0f },
+            { "mod1Dst", 9.0f }, { "mod1Amt", 0.52f }, { "mod2Src", 9.0f }, { "mod2Dst", 1.0f },
+            { "mod2Amt", 0.14f }, { "mod3Src", 11.0f }, { "mod3Dst", 9.0f }, { "mod3Amt", 0.46f },
+            { "softKnob1Func", 40.0f }, { "softKnob2Func", 91.0f }, { "softKnob3Func", 93.0f }, { "chorusMix", 0.5f },
+            { "reverbType", 3.0f }, { "reverbMix", 0.62f }, { "reverbDecay", 8.8f }, { "reverbSize", 2.0f }
+        }
+    });
+
+    // 172: JP-8 Jump Arena Saw
+    presets.push_back({
+        "JP-8 Jump Arena Saw", "Brass", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 1.0f }, { "osc1Wave", 0.0f }, { "osc2Wave", 12.0f }, { "osc3Wave", 0.0f },
+            { "wavePos", 0.24f }, { "unisonVoices", 2.0f }, { "unisonDetune", 0.26f }, { "unisonSpread", 0.82f },
+            { "osc2Mix", 0.86f }, { "osc2Semi", 0.0f }, { "osc2Fine", 12.0f }, { "vintageDrift", 0.46f },
+            { "voiceSpread", 0.78f }, { "filter1Model", 1.0f }, { "filter1Cutoff", 4200.0f }, { "filter1Res", 0.16f },
+            { "filter1EnvAmt", 0.36f }, { "filter1Drive", 0.28f }, { "env1A", 0.008f }, { "env1D", 0.52f },
+            { "env1S", 0.82f }, { "env1R", 0.32f }, { "env2A", 0.01f }, { "env2D", 0.4f },
+            { "env2S", 0.58f }, { "env2R", 0.28f }, { "mod1Src", 7.0f }, { "mod1Dst", 9.0f },
+            { "mod1Amt", 0.42f }, { "mod2Src", 11.0f }, { "mod2Dst", 5.0f }, { "mod2Amt", 0.38f },
+            { "softKnob1Func", 40.0f }, { "softKnob2Func", 68.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.44f },
+            { "reverbMix", 0.34f }, { "reverbDecay", 3.0f }
+        }
+    });
+
+    // 173: JP-8 Funk Clavinet Saw
+    presets.push_back({
+        "JP-8 Funk Clavinet Saw", "Keys", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 1.0f }, { "osc1Wave", 1.0f }, { "osc2Wave", 0.0f }, { "osc3Wave", 5.0f },
+            { "wavePos", 0.56f }, { "unisonVoices", 0.0f }, { "osc2Mix", 0.64f }, { "osc2Semi", 0.0f },
+            { "osc2Fine", 5.0f }, { "osc_punch", 0.58f }, { "filter1Model", 0.0f }, { "filter1Cutoff", 1150.0f },
+            { "filter1Res", 0.44f }, { "filter1EnvAmt", 0.72f }, { "filter1Drive", 0.34f }, { "env1A", 0.001f },
+            { "env1D", 0.24f }, { "env1S", 0.08f }, { "env1R", 0.095f }, { "env2A", 0.001f },
+            { "env2D", 0.16f }, { "env2S", 0.04f }, { "env2R", 0.08f }, { "mod1Src", 7.0f },
+            { "mod1Dst", 9.0f }, { "mod1Amt", 0.6f }, { "mod2Src", 11.0f }, { "mod2Dst", 20.0f },
+            { "mod2Amt", 0.44f }, { "softKnob1Func", 40.0f }, { "softKnob2Func", 42.0f }, { "softKnob3Func", 12.0f },
+            { "phaserMix", 0.28f }, { "phaserRate", 0.46f }, { "reverbMix", 0.14f }
+        }
+    });
+
+    // 174: JP-8 Laser Harp Lead
+    presets.push_back({
+        "JP-8 Laser Harp Lead", "Lead", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 1.0f }, { "osc1Wave", 11.0f }, { "osc2Wave", 0.0f }, { "osc3Wave", 13.0f },
+            { "wavePos", 0.42f }, { "oscSync", 1.0f }, { "osc2Mix", 0.72f }, { "osc2Semi", 12.0f },
+            { "osc2Fine", 7.0f }, { "xmodEnv2Pitch", 0.38f }, { "monoMode", 1.0f }, { "portamentoTime", 0.06f },
+            { "filter1Model", 0.0f }, { "filter1Cutoff", 2600.0f }, { "filter1Res", 0.64f }, { "filter1EnvAmt", 0.64f },
+            { "filter1Drive", 0.36f }, { "env1A", 0.002f }, { "env1D", 0.48f }, { "env1S", 0.64f },
+            { "env1R", 0.38f }, { "env2A", 0.002f }, { "env2D", 0.22f }, { "env2S", 0.1f },
+            { "env2R", 0.18f }, { "mod1Src", 8.0f }, { "mod1Dst", 9.0f }, { "mod1Amt", 0.54f },
+            { "mod2Src", 11.0f }, { "mod2Dst", 10.0f }, { "mod2Amt", 0.34f }, { "softKnob1Func", 40.0f },
+            { "softKnob2Func", 42.0f }, { "softKnob3Func", 94.0f }, { "phaserMix", 0.32f }, { "phaserRate", 0.38f },
+            { "delayMix", 0.4f }, { "delayTime", 360.0f }, { "delayFeedback", 0.46f }, { "reverbType", 3.0f },
+            { "reverbMix", 0.46f }, { "reverbDecay", 5.4f }
+        }
+    });
+
+    // 175: JP-8 Acid X-Mod Bass
+    presets.push_back({
+        "JP-8 Acid X-Mod Bass", "Bass", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 1.0f }, { "osc1Wave", 0.0f }, { "osc2Wave", 5.0f }, { "osc3Wave", 14.0f },
+            { "wavePos", 0.4f }, { "unisonVoices", 0.0f }, { "osc2Mix", 0.68f }, { "osc2Semi", -12.0f },
+            { "osc2Fine", 6.0f }, { "xmodOsc3Pitch", 0.34f }, { "subMix", 0.54f }, { "subShape", 2.0f },
+            { "monoMode", 1.0f }, { "osc_punch", 0.6f }, { "filter1Model", 0.0f }, { "filter1Cutoff", 420.0f },
+            { "filter1Res", 0.68f }, { "filter1EnvAmt", 0.76f }, { "filter1Drive", 0.48f }, { "env1A", 0.001f },
+            { "env1D", 0.26f }, { "env1S", 0.22f }, { "env1R", 0.085f }, { "env2A", 0.001f },
+            { "env2D", 0.175f }, { "env2S", 0.06f }, { "env2R", 0.075f }, { "mod1Src", 7.0f },
+            { "mod1Dst", 9.0f }, { "mod1Amt", 0.56f }, { "mod2Src", 11.0f }, { "mod2Dst", 10.0f },
+            { "mod2Amt", 0.38f }, { "softKnob1Func", 40.0f }, { "softKnob2Func", 42.0f }, { "softKnob3Func", 12.0f },
+            { "delayMix", 0.16f }, { "delayTime", 270.0f }, { "reverbMix", 0.08f }
+        }
+    });
+
+    // 176: JP-8 Dreamy Bell Keys
+    presets.push_back({
+        "JP-8 Dreamy Bell Keys", "Keys", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 1.0f }, { "osc1Wave", 9.0f }, { "osc2Wave", 2.0f }, { "osc3Wave", 10.0f },
+            { "wavePos", 0.38f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.14f }, { "unisonSpread", 0.76f },
+            { "osc2Mix", 0.56f }, { "osc2Semi", 12.0f }, { "osc2Fine", 5.0f }, { "xmodOsc3Pitch", 0.2f },
+            { "vintageDrift", 0.5f }, { "filter1Model", 1.0f }, { "filter1Cutoff", 2900.0f }, { "filter1Res", 0.22f },
+            { "filter1EnvAmt", 0.44f }, { "env1A", 0.004f }, { "env1D", 1.25f }, { "env1S", 0.18f },
+            { "env1R", 1.05f }, { "env2A", 0.003f }, { "env2D", 0.42f }, { "env2S", 0.08f },
+            { "env2R", 0.38f }, { "mod1Src", 7.0f }, { "mod1Dst", 9.0f }, { "mod1Amt", 0.48f },
+            { "mod2Src", 11.0f }, { "mod2Dst", 21.0f }, { "mod2Amt", 0.36f }, { "softKnob1Func", 40.0f },
+            { "softKnob2Func", 93.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.44f }, { "delayMix", 0.3f },
+            { "delayTime", 365.0f }, { "reverbMix", 0.44f }, { "reverbDecay", 4.4f }
+        }
+    });
+
+    // 177: JP-8 Italo Disco Octave Arp
+    presets.push_back({
+        "JP-8 Italo Disco Octave Arp", "Arp / Seq", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 1.0f }, { "osc1Wave", 0.0f }, { "osc2Wave", 5.0f }, { "osc3Wave", 12.0f },
+            { "wavePos", 0.26f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.15f }, { "unisonSpread", 0.58f },
+            { "osc2Mix", 0.74f }, { "osc2Semi", -12.0f }, { "osc2Fine", 6.0f }, { "subMix", 0.52f },
+            { "subShape", 1.0f }, { "vintageDrift", 0.4f }, { "filter1Model", 0.0f }, { "filter1Cutoff", 980.0f },
+            { "filter1Res", 0.38f }, { "filter1EnvAmt", 0.68f }, { "filter1Drive", 0.28f }, { "arpMode", 1.0f },
+            { "arpRate", 4.0f }, { "arpOctaves", 2.0f }, { "arpNoteLength", 0.42f }, { "env1A", 0.001f },
+            { "env1D", 0.195f }, { "env1S", 0.14f }, { "env1R", 0.105f }, { "env2A", 0.001f },
+            { "env2D", 0.155f }, { "env2S", 0.05f }, { "env2R", 0.09f }, { "mod1Src", 11.0f },
+            { "mod1Dst", 9.0f }, { "mod1Amt", 0.56f }, { "mod2Src", 7.0f }, { "mod2Dst", 9.0f },
+            { "mod2Amt", 0.42f }, { "softKnob1Func", 40.0f }, { "softKnob2Func", 42.0f }, { "softKnob3Func", 94.0f },
+            { "chorusMix", 0.32f }, { "delayMix", 0.28f }, { "delayTime", 265.0f }, { "reverbMix", 0.2f }
+        }
+    });
+
+    // 178: JP-8 Soft Brass Swell
+    presets.push_back({
+        "JP-8 Soft Brass Swell", "Pad", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 1.0f }, { "osc1Wave", 15.0f }, { "osc2Wave", 7.0f }, { "osc3Wave", 0.0f },
+            { "wavePos", 0.3f }, { "unisonVoices", 2.0f }, { "unisonDetune", 0.22f }, { "unisonSpread", 0.84f },
+            { "osc2Mix", 0.78f }, { "osc2Semi", 0.0f }, { "osc2Fine", 9.0f }, { "vintageDrift", 0.54f },
+            { "voiceSpread", 0.78f }, { "filter1Model", 1.0f }, { "filter1Cutoff", 920.0f }, { "filter1Res", 0.22f },
+            { "filter1EnvAmt", 0.52f }, { "env1A", 0.48f }, { "env1D", 1.4f }, { "env1S", 0.82f },
+            { "env1R", 1.6f }, { "env2A", 0.62f }, { "env2D", 1.2f }, { "env2S", 0.54f },
+            { "env2R", 1.2f }, { "mod1Src", 8.0f }, { "mod1Dst", 9.0f }, { "mod1Amt", 0.48f },
+            { "mod2Src", 11.0f }, { "mod2Dst", 9.0f }, { "mod2Amt", 0.46f }, { "softKnob1Func", 40.0f },
+            { "softKnob2Func", 93.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.48f }, { "reverbType", 3.0f },
+            { "reverbMix", 0.5f }, { "reverbDecay", 5.4f }
+        }
+    });
+
+    // 179: JP-8 Vintage Funk Lead
+    presets.push_back({
+        "JP-8 Vintage Funk Lead", "Lead", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 1.0f }, { "osc1Wave", 0.0f }, { "osc2Wave", 5.0f }, { "osc3Wave", 1.0f },
+            { "wavePos", 0.36f }, { "unisonVoices", 0.0f }, { "osc2Mix", 0.68f }, { "osc2Semi", 0.0f },
+            { "osc2Fine", 6.5f }, { "monoMode", 1.0f }, { "portamentoTime", 0.09f }, { "vintageDrift", 0.46f },
+            { "filter1Model", 0.0f }, { "filter1Cutoff", 1850.0f }, { "filter1Res", 0.42f }, { "filter1EnvAmt", 0.62f },
+            { "filter1Drive", 0.32f }, { "lfo1Wave", 0.0f }, { "lfo1Rate", 5.6f }, { "env1A", 0.003f },
+            { "env1D", 0.34f }, { "env1S", 0.78f }, { "env1R", 0.18f }, { "env2A", 0.004f },
+            { "env2D", 0.22f }, { "env2S", 0.24f }, { "env2R", 0.16f }, { "mod1Src", 8.0f },
+            { "mod1Dst", 1.0f }, { "mod1Amt", 0.16f }, { "mod2Src", 7.0f }, { "mod2Dst", 9.0f },
+            { "mod2Amt", 0.5f }, { "mod3Src", 11.0f }, { "mod3Dst", 9.0f }, { "mod3Amt", 0.46f },
+            { "softKnob1Func", 40.0f }, { "softKnob2Func", 42.0f }, { "softKnob3Func", 94.0f }, { "chorusMix", 0.24f },
+            { "delayMix", 0.24f }, { "delayTime", 295.0f }, { "reverbMix", 0.22f }
+        }
+    });
+
+
     // =========================================================================
-    // PART C: 15 SEQUENTIAL PROPHET-VS VECTOR SYNTHESIS ICONS
+    // PART C: 25 SEQUENTIAL PROPHET-VS VECTOR SYNTHESIS ICONS (15 Rebuilt + 10 New)
     // =========================================================================
 
-    // 160: P-VS Vector Glass Pad
+    // 180: P-VS Vector Glass Pad
     presets.push_back({
         "P-VS Vector Glass Pad", "Pad", "Redtails Audio Lab",
         {
-            { "osc1Bank", 2.0f }, { "osc1Wave", 10.0f }, { "osc2Wave", 13.0f }, { "osc3Wave", 11.0f }, { "wavePos", 0.32f },
-            { "unisonVoices", 2.0f }, { "unisonDetune", 0.20f }, { "unisonSpread", 0.86f },
-            { "osc2Mix", 0.64f }, { "osc2Semi", 12.0f }, { "osc2Fine", 6.0f },
-            { "osc3Mix", 0.38f }, { "osc3_mode", 1.0f }, { "osc3Semi", 0.0f },
-            { "filter1Model", 3.0f }, { "filter1Cutoff", 2400.0f }, { "filter1Res", 0.24f }, { "filter1EnvAmt", 0.32f },
-            { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.18f }, { "lfo2Wave", 1.0f }, { "lfo2Sync", 0.0f }, { "lfo2Rate", 0.13f },
-            { "env1A", 0.560f }, { "env1D", 1.500f }, { "env1S", 0.80f }, { "env1R", 2.100f },
-            { "mod1Src", 4.0f },  { "mod1Dst", 2.0f },  { "mod1Amt", 0.62f },
-            { "mod2Src", 5.0f },  { "mod2Dst", 9.0f },  { "mod2Amt", 0.28f },
-            { "mod3Src", 11.0f }, { "mod3Dst", 2.0f },  { "mod3Amt", 0.45f },
-            { "softKnob1Func", 17.0f }, { "softKnob2Func", 40.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.46f }, { "delayMix", 0.30f }, { "reverbMix", 0.48f }, { "reverbDecay", 5.4f }
+            { "osc1Bank", 2.0f }, { "osc1Wave", 10.0f }, { "osc2Wave", 13.0f }, { "osc3Wave", 11.0f },
+            { "wavePos", 0.34f }, { "unisonVoices", 2.0f }, { "unisonDetune", 0.21f }, { "unisonSpread", 0.88f },
+            { "osc2Mix", 0.66f }, { "osc2Semi", 12.0f }, { "osc2Fine", 6.0f }, { "osc3Mix", 0.4f },
+            { "osc3_mode", 1.0f }, { "osc3Semi", 0.0f }, { "filter1Model", 3.0f }, { "filter1Cutoff", 2350.0f },
+            { "filter1Res", 0.26f }, { "filter1EnvAmt", 0.34f }, { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.17f },
+            { "lfo2Wave", 1.0f }, { "lfo2Sync", 0.0f }, { "lfo2Rate", 0.12f }, { "env1A", 0.58f },
+            { "env1D", 1.55f }, { "env1S", 0.82f }, { "env1R", 2.2f }, { "mod1Src", 4.0f },
+            { "mod1Dst", 2.0f }, { "mod1Amt", 0.64f }, { "mod2Src", 5.0f }, { "mod2Dst", 9.0f },
+            { "mod2Amt", 0.3f }, { "mod3Src", 11.0f }, { "mod3Dst", 2.0f }, { "mod3Amt", 0.48f },
+            { "softKnob1Func", 17.0f }, { "softKnob2Func", 40.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.48f },
+            { "delayMix", 0.32f }, { "delayTime", 410.0f }, { "reverbMix", 0.5f }, { "reverbDecay", 5.6f }
         }
     });
 
-    // 161: P-VS Digital Choir Vox
+    // 181: P-VS Digital Choir Vox
     presets.push_back({
         "P-VS Digital Choir Vox", "Pad", "Redtails Audio Lab",
         {
-            { "osc1Bank", 2.0f }, { "osc1Wave", 11.0f }, { "osc2Wave", 13.0f }, { "osc3Wave", 12.0f }, { "wavePos", 0.44f },
-            { "wt_formant_shift", 0.14f },
-            { "unisonVoices", 2.0f }, { "unisonDetune", 0.18f }, { "unisonSpread", 0.84f },
-            { "osc2Mix", 0.62f }, { "osc2Semi", 0.0f }, { "osc2Fine", 8.0f },
-            { "filter1Model", 4.0f }, { "filter1Cutoff", 2100.0f }, { "filter1Res", 0.26f }, { "filter1EnvAmt", 0.30f },
-            { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.22f },
-            { "env1A", 0.440f }, { "env1D", 1.200f }, { "env1S", 0.84f }, { "env1R", 1.700f },
-            { "mod1Src", 4.0f },  { "mod1Dst", 2.0f },  { "mod1Amt", 0.56f },
-            { "mod2Src", 8.0f },  { "mod2Dst", 2.0f },  { "mod2Amt", 0.44f },
-            { "mod3Src", 11.0f }, { "mod3Dst", 9.0f },  { "mod3Amt", 0.46f },
-            { "softKnob1Func", 17.0f }, { "softKnob2Func", 40.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.48f }, { "reverbType", 3.0f }, { "reverbMix", 0.50f }, { "reverbDecay", 5.2f }
+            { "osc1Bank", 2.0f }, { "osc1Wave", 11.0f }, { "osc2Wave", 13.0f }, { "osc3Wave", 12.0f },
+            { "wavePos", 0.46f }, { "wt_formant_shift", 0.15f }, { "unisonVoices", 2.0f }, { "unisonDetune", 0.19f },
+            { "unisonSpread", 0.86f }, { "osc2Mix", 0.64f }, { "osc2Semi", 0.0f }, { "osc2Fine", 8.0f },
+            { "filter1Model", 4.0f }, { "filter1Cutoff", 2050.0f }, { "filter1Res", 0.28f }, { "filter1EnvAmt", 0.32f },
+            { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.2f }, { "env1A", 0.46f }, { "env1D", 1.25f },
+            { "env1S", 0.86f }, { "env1R", 1.8f }, { "mod1Src", 4.0f }, { "mod1Dst", 2.0f },
+            { "mod1Amt", 0.58f }, { "mod2Src", 8.0f }, { "mod2Dst", 2.0f }, { "mod2Amt", 0.46f },
+            { "mod3Src", 11.0f }, { "mod3Dst", 9.0f }, { "mod3Amt", 0.48f }, { "softKnob1Func", 17.0f },
+            { "softKnob2Func", 40.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.5f }, { "reverbType", 3.0f },
+            { "reverbMix", 0.52f }, { "reverbDecay", 5.4f }
         }
     });
 
-    // 162: P-VS Crystal Bell Pluck
+    // 182: P-VS Crystal Bell Pluck
     presets.push_back({
         "P-VS Crystal Bell Pluck", "Pluck", "Redtails Audio Lab",
         {
-            { "osc1Bank", 2.0f }, { "osc1Wave", 10.0f }, { "osc2Wave", 13.0f }, { "osc3Wave", 10.0f }, { "wavePos", 0.24f },
-            { "unisonVoices", 1.0f }, { "unisonDetune", 0.14f }, { "unisonSpread", 0.78f },
-            { "osc2Mix", 0.56f }, { "osc2Semi", 12.0f }, { "osc2Fine", 5.0f },
-            { "filter1Model", 3.0f }, { "filter1Cutoff", 3800.0f }, { "filter1Res", 0.22f }, { "filter1EnvAmt", 0.48f },
-            { "env1A", 0.001f }, { "env1D", 1.150f }, { "env1S", 0.06f }, { "env1R", 1.200f },
-            { "env2A", 0.001f }, { "env2D", 0.280f }, { "env2S", 0.0f },  { "env2R", 0.250f },
-            { "mod1Src", 2.0f },  { "mod1Dst", 2.0f },  { "mod1Amt", 0.58f },
-            { "mod2Src", 7.0f },  { "mod2Dst", 9.0f },  { "mod2Amt", 0.46f },
-            { "softKnob1Func", 17.0f }, { "softKnob2Func", 94.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.34f }, { "delayMix", 0.34f }, { "delayTime", 340.0f }, { "reverbMix", 0.44f }, { "reverbDecay", 4.4f }
+            { "osc1Bank", 2.0f }, { "osc1Wave", 10.0f }, { "osc2Wave", 13.0f }, { "osc3Wave", 10.0f },
+            { "wavePos", 0.26f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.14f }, { "unisonSpread", 0.8f },
+            { "osc2Mix", 0.58f }, { "osc2Semi", 12.0f }, { "osc2Fine", 5.0f }, { "filter1Model", 3.0f },
+            { "filter1Cutoff", 3900.0f }, { "filter1Res", 0.24f }, { "filter1EnvAmt", 0.5f }, { "env1A", 0.001f },
+            { "env1D", 1.2f }, { "env1S", 0.06f }, { "env1R", 1.25f }, { "env2A", 0.001f },
+            { "env2D", 0.26f }, { "env2S", 0.0f }, { "env2R", 0.24f }, { "mod1Src", 2.0f },
+            { "mod1Dst", 2.0f }, { "mod1Amt", 0.6f }, { "mod2Src", 7.0f }, { "mod2Dst", 9.0f },
+            { "mod2Amt", 0.48f }, { "mod3Src", 11.0f }, { "mod3Dst", 19.0f }, { "mod3Amt", 0.38f },
+            { "softKnob1Func", 17.0f }, { "softKnob2Func", 94.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.36f },
+            { "delayMix", 0.36f }, { "delayTime", 345.0f }, { "reverbMix", 0.46f }, { "reverbDecay", 4.6f }
         }
     });
 
-    // 163: P-VS Vector Organ Morph
+    // 183: P-VS Vector Organ Morph
     presets.push_back({
         "P-VS Vector Organ Morph", "Keys", "Redtails Audio Lab",
         {
-            { "osc1Bank", 2.0f }, { "osc1Wave", 12.0f }, { "osc2Wave", 13.0f }, { "osc3Wave", 10.0f }, { "wavePos", 0.36f },
-            { "unisonVoices", 1.0f }, { "unisonDetune", 0.12f }, { "unisonSpread", 0.70f },
-            { "osc2Mix", 0.58f }, { "osc2Semi", 12.0f }, { "osc2Fine", 4.0f },
-            { "filter1Model", 4.0f }, { "filter1Cutoff", 3400.0f }, { "filter1Res", 0.18f },
-            { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.34f },
-            { "env1A", 0.008f }, { "env1D", 0.400f }, { "env1S", 0.88f }, { "env1R", 0.260f },
-            { "mod1Src", 4.0f },  { "mod1Dst", 2.0f },  { "mod1Amt", 0.46f },
-            { "mod2Src", 8.0f },  { "mod2Dst", 2.0f },  { "mod2Amt", 0.50f },
-            { "mod3Src", 11.0f }, { "mod3Dst", 9.0f },  { "mod3Amt", 0.44f },
-            { "softKnob1Func", 17.0f }, { "softKnob2Func", 40.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.44f }, { "reverbMix", 0.32f }
+            { "osc1Bank", 2.0f }, { "osc1Wave", 12.0f }, { "osc2Wave", 13.0f }, { "osc3Wave", 10.0f },
+            { "wavePos", 0.38f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.12f }, { "unisonSpread", 0.72f },
+            { "osc2Mix", 0.6f }, { "osc2Semi", 12.0f }, { "osc2Fine", 4.0f }, { "filter1Model", 4.0f },
+            { "filter1Cutoff", 3500.0f }, { "filter1Res", 0.2f }, { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.32f },
+            { "env1A", 0.006f }, { "env1D", 0.4f }, { "env1S", 0.9f }, { "env1R", 0.25f },
+            { "mod1Src", 4.0f }, { "mod1Dst", 2.0f }, { "mod1Amt", 0.48f }, { "mod2Src", 8.0f },
+            { "mod2Dst", 2.0f }, { "mod2Amt", 0.52f }, { "mod3Src", 11.0f }, { "mod3Dst", 9.0f },
+            { "mod3Amt", 0.46f }, { "softKnob1Func", 17.0f }, { "softKnob2Func", 40.0f }, { "softKnob3Func", 91.0f },
+            { "chorusMix", 0.46f }, { "reverbMix", 0.34f }, { "reverbDecay", 3.0f }
         }
     });
 
-    // 164: P-VS Curtis Warm Strings
+    // 184: P-VS Curtis Warm Strings
     presets.push_back({
         "P-VS Curtis Warm Strings", "Pad", "Redtails Audio Lab",
         {
-            { "osc1Bank", 2.0f }, { "osc1Wave", 13.0f }, { "osc2Wave", 7.0f }, { "osc3Wave", 11.0f }, { "wavePos", 0.40f },
-            { "unisonVoices", 2.0f }, { "unisonDetune", 0.20f }, { "unisonSpread", 0.82f },
-            { "osc2Mix", 0.72f }, { "osc2Semi", 0.0f }, { "osc2Fine", 9.0f },
-            { "vintageDrift", 0.46f },
-            { "filter1Model", 3.0f }, { "filter1Cutoff", 2200.0f }, { "filter1Res", 0.20f }, { "filter1EnvAmt", 0.30f },
-            { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.26f },
-            { "env1A", 0.320f }, { "env1D", 0.980f }, { "env1S", 0.84f }, { "env1R", 1.150f },
-            { "mod1Src", 4.0f },  { "mod1Dst", 2.0f },  { "mod1Amt", 0.42f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 9.0f },  { "mod2Amt", 0.46f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.46f }, { "reverbMix", 0.40f }, { "reverbDecay", 3.8f }
+            { "osc1Bank", 2.0f }, { "osc1Wave", 13.0f }, { "osc2Wave", 7.0f }, { "osc3Wave", 11.0f },
+            { "wavePos", 0.42f }, { "unisonVoices", 2.0f }, { "unisonDetune", 0.21f }, { "unisonSpread", 0.84f },
+            { "osc2Mix", 0.74f }, { "osc2Semi", 0.0f }, { "osc2Fine", 9.0f }, { "vintageDrift", 0.48f },
+            { "filter1Model", 3.0f }, { "filter1Cutoff", 2150.0f }, { "filter1Res", 0.22f }, { "filter1EnvAmt", 0.32f },
+            { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.24f }, { "env1A", 0.34f }, { "env1D", 1.0f },
+            { "env1S", 0.86f }, { "env1R", 1.25f }, { "mod1Src", 4.0f }, { "mod1Dst", 2.0f },
+            { "mod1Amt", 0.44f }, { "mod2Src", 11.0f }, { "mod2Dst", 9.0f }, { "mod2Amt", 0.48f },
+            { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.48f },
+            { "reverbMix", 0.42f }, { "reverbDecay", 4.0f }
         }
     });
 
-    // 165: P-VS Orbiting Wave Seq
+    // 185: P-VS Orbiting Wave Seq
     presets.push_back({
         "P-VS Orbiting Wave Seq", "Arp / Seq", "Redtails Audio Lab",
         {
-            { "osc1Bank", 2.0f }, { "osc1Wave", 10.0f }, { "osc2Wave", 12.0f }, { "osc3Wave", 13.0f }, { "wavePos", 0.38f },
-            { "unisonVoices", 1.0f }, { "unisonDetune", 0.16f }, { "unisonSpread", 0.72f },
-            { "osc2Mix", 0.60f }, { "osc2Semi", 0.0f }, { "osc2Fine", 7.0f },
-            { "filter1Model", 4.0f }, { "filter1Cutoff", 1600.0f }, { "filter1Res", 0.36f }, { "filter1EnvAmt", 0.56f },
-            { "arpMode", 3.0f }, { "arpRate", 4.0f }, { "arpOctaves", 2.0f }, { "arpNoteLength", 0.48f },
-            { "lfo1Wave", 3.0f }, { "lfo1Sync", 1.0f }, { "lfo1Div", 2.0f },
-            { "env1A", 0.001f }, { "env1D", 0.220f }, { "env1S", 0.14f }, { "env1R", 0.140f },
-            { "mod1Src", 4.0f },  { "mod1Dst", 2.0f },  { "mod1Amt", 0.68f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 9.0f },  { "mod2Amt", 0.50f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f }, { "softKnob3Func", 94.0f },
-            { "chorusMix", 0.32f }, { "delayMix", 0.36f }, { "delayTime", 330.0f }, { "reverbMix", 0.30f }
+            { "osc1Bank", 2.0f }, { "osc1Wave", 10.0f }, { "osc2Wave", 12.0f }, { "osc3Wave", 13.0f },
+            { "wavePos", 0.4f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.16f }, { "unisonSpread", 0.74f },
+            { "osc2Mix", 0.64f }, { "osc2Semi", 0.0f }, { "osc2Fine", 7.0f }, { "filter1Model", 4.0f },
+            { "filter1Cutoff", 1550.0f }, { "filter1Res", 0.38f }, { "filter1EnvAmt", 0.58f }, { "arpMode", 3.0f },
+            { "arpRate", 4.0f }, { "arpOctaves", 2.0f }, { "arpNoteLength", 0.46f }, { "lfo1Wave", 3.0f },
+            { "lfo1Sync", 1.0f }, { "lfo1Div", 2.0f }, { "env1A", 0.001f }, { "env1D", 0.215f },
+            { "env1S", 0.14f }, { "env1R", 0.135f }, { "mod1Src", 4.0f }, { "mod1Dst", 2.0f },
+            { "mod1Amt", 0.7f }, { "mod2Src", 11.0f }, { "mod2Dst", 9.0f }, { "mod2Amt", 0.52f },
+            { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f }, { "softKnob3Func", 94.0f }, { "chorusMix", 0.34f },
+            { "delayMix", 0.38f }, { "delayTime", 330.0f }, { "delayFeedback", 0.4f }, { "reverbMix", 0.32f }
         }
     });
 
-    // 166: P-VS Iceberg Shimmer
+    // 186: P-VS Iceberg Shimmer
     presets.push_back({
         "P-VS Iceberg Shimmer", "Pad", "Redtails Audio Lab",
         {
-            { "osc1Bank", 2.0f }, { "osc1Wave", 10.0f }, { "osc2Wave", 11.0f }, { "osc3Wave", 13.0f }, { "wavePos", 0.52f },
-            { "unisonVoices", 3.0f }, { "unisonDetune", 0.24f }, { "unisonSpread", 0.92f },
-            { "osc2Mix", 0.62f }, { "osc2Semi", 12.0f }, { "osc2Fine", 8.0f },
-            { "osc3Mix", 0.38f }, { "osc3_mode", 1.0f }, { "osc3Semi", 19.0f },
-            { "filter1Model", 3.0f }, { "filter1Cutoff", 3400.0f }, { "filter1Res", 0.22f },
-            { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.15f },
-            { "env1A", 0.780f }, { "env1D", 1.900f }, { "env1S", 0.80f }, { "env1R", 3.200f },
-            { "mod1Src", 4.0f },  { "mod1Dst", 2.0f },  { "mod1Amt", 0.58f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 9.0f },  { "mod2Amt", 0.46f },
-            { "softKnob1Func", 17.0f }, { "softKnob2Func", 40.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.48f }, { "delayMix", 0.38f }, { "delayTime", 460.0f }, { "reverbType", 3.0f }, { "reverbMix", 0.60f }, { "reverbDecay", 8.5f }
+            { "osc1Bank", 2.0f }, { "osc1Wave", 10.0f }, { "osc2Wave", 11.0f }, { "osc3Wave", 13.0f },
+            { "wavePos", 0.54f }, { "unisonVoices", 3.0f }, { "unisonDetune", 0.25f }, { "unisonSpread", 0.94f },
+            { "osc2Mix", 0.64f }, { "osc2Semi", 12.0f }, { "osc2Fine", 8.0f }, { "osc3Mix", 0.4f },
+            { "osc3_mode", 1.0f }, { "osc3Semi", 19.0f }, { "filter1Model", 3.0f }, { "filter1Cutoff", 3500.0f },
+            { "filter1Res", 0.24f }, { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.14f }, { "env1A", 0.8f },
+            { "env1D", 1.95f }, { "env1S", 0.82f }, { "env1R", 3.4f }, { "mod1Src", 4.0f },
+            { "mod1Dst", 2.0f }, { "mod1Amt", 0.6f }, { "mod2Src", 11.0f }, { "mod2Dst", 9.0f },
+            { "mod2Amt", 0.48f }, { "softKnob1Func", 17.0f }, { "softKnob2Func", 40.0f }, { "softKnob3Func", 91.0f },
+            { "chorusMix", 0.5f }, { "delayMix", 0.4f }, { "delayTime", 465.0f }, { "reverbType", 3.0f },
+            { "reverbMix", 0.62f }, { "reverbDecay", 8.8f }
         }
     });
 
-    // 167: P-VS Metallic Harpsi
+    // 187: P-VS Metallic Harpsi
     presets.push_back({
         "P-VS Metallic Harpsi", "Keys", "Redtails Audio Lab",
         {
-            { "osc1Bank", 2.0f }, { "osc1Wave", 10.0f }, { "osc2Wave", 0.0f }, { "osc3Wave", 12.0f }, { "wavePos", 0.46f },
-            { "unisonVoices", 0.0f }, { "osc2Mix", 0.54f }, { "osc2Semi", 12.0f }, { "osc2Fine", 4.0f },
-            { "filter1Model", 3.0f }, { "filter1Cutoff", 3600.0f }, { "filter1Res", 0.26f }, { "filter1EnvAmt", 0.46f },
-            { "env1A", 0.001f }, { "env1D", 0.740f }, { "env1S", 0.06f }, { "env1R", 0.260f },
-            { "mod1Src", 7.0f },  { "mod1Dst", 9.0f },  { "mod1Amt", 0.46f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 2.0f },  { "mod2Amt", 0.44f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.24f }, { "reverbMix", 0.30f }
+            { "osc1Bank", 2.0f }, { "osc1Wave", 10.0f }, { "osc2Wave", 0.0f }, { "osc3Wave", 12.0f },
+            { "wavePos", 0.48f }, { "unisonVoices", 0.0f }, { "osc2Mix", 0.58f }, { "osc2Semi", 12.0f },
+            { "osc2Fine", 4.0f }, { "filter1Model", 3.0f }, { "filter1Cutoff", 3700.0f }, { "filter1Res", 0.28f },
+            { "filter1EnvAmt", 0.48f }, { "env1A", 0.001f }, { "env1D", 0.72f }, { "env1S", 0.06f },
+            { "env1R", 0.25f }, { "mod1Src", 7.0f }, { "mod1Dst", 9.0f }, { "mod1Amt", 0.48f },
+            { "mod2Src", 11.0f }, { "mod2Dst", 2.0f }, { "mod2Amt", 0.46f }, { "softKnob1Func", 40.0f },
+            { "softKnob2Func", 17.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.24f }, { "reverbMix", 0.32f },
+            { "reverbDecay", 2.8f }
         }
     });
 
-    // 168: P-VS Poly-Mod Vector Lead
+    // 188: P-VS Poly-Mod Vector Lead
     presets.push_back({
         "P-VS Poly-Mod Vector Lead", "Lead", "Redtails Audio Lab",
         {
-            { "osc1Bank", 2.0f }, { "osc1Wave", 9.0f }, { "osc2Wave", 10.0f }, { "osc3Wave", 11.0f }, { "wavePos", 0.44f },
-            { "unisonVoices", 1.0f }, { "unisonDetune", 0.16f }, { "unisonSpread", 0.64f },
-            { "osc2Mix", 0.64f }, { "osc2Semi", 0.0f }, { "osc2Fine", 7.0f },
-            { "xmodOsc3Pitch", 0.22f }, { "monoMode", 1.0f }, { "portamentoTime", 0.10f },
-            { "filter1Model", 3.0f }, { "filter1Cutoff", 2800.0f }, { "filter1Res", 0.32f }, { "filter1EnvAmt", 0.46f },
-            { "lfo1Wave", 0.0f }, { "lfo1Rate", 5.0f },
-            { "env1A", 0.004f }, { "env1D", 0.340f }, { "env1S", 0.78f }, { "env1R", 0.240f },
-            { "mod1Src", 8.0f },  { "mod1Dst", 2.0f },  { "mod1Amt", 0.52f },
-            { "mod2Src", 9.0f },  { "mod2Dst", 1.0f },  { "mod2Amt", 0.14f },
-            { "mod3Src", 11.0f }, { "mod3Dst", 9.0f },  { "mod3Amt", 0.46f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f }, { "softKnob3Func", 94.0f },
-            { "chorusMix", 0.28f }, { "delayMix", 0.26f }, { "reverbMix", 0.26f }
+            { "osc1Bank", 2.0f }, { "osc1Wave", 9.0f }, { "osc2Wave", 10.0f }, { "osc3Wave", 11.0f },
+            { "wavePos", 0.46f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.16f }, { "unisonSpread", 0.66f },
+            { "osc2Mix", 0.66f }, { "osc2Semi", 0.0f }, { "osc2Fine", 7.0f }, { "xmodOsc3Pitch", 0.24f },
+            { "monoMode", 1.0f }, { "portamentoTime", 0.09f }, { "filter1Model", 3.0f }, { "filter1Cutoff", 2750.0f },
+            { "filter1Res", 0.34f }, { "filter1EnvAmt", 0.48f }, { "filter1Drive", 0.24f }, { "lfo1Wave", 0.0f },
+            { "lfo1Rate", 5.2f }, { "env1A", 0.003f }, { "env1D", 0.34f }, { "env1S", 0.8f },
+            { "env1R", 0.24f }, { "mod1Src", 8.0f }, { "mod1Dst", 2.0f }, { "mod1Amt", 0.56f },
+            { "mod2Src", 9.0f }, { "mod2Dst", 1.0f }, { "mod2Amt", 0.15f }, { "mod3Src", 11.0f },
+            { "mod3Dst", 9.0f }, { "mod3Amt", 0.48f }, { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f },
+            { "softKnob3Func", 94.0f }, { "chorusMix", 0.28f }, { "delayMix", 0.28f }, { "delayTime", 320.0f },
+            { "reverbMix", 0.28f }
         }
     });
 
-    // 169: P-VS Dark Wave Bass
+    // 189: P-VS Dark Wave Bass
     presets.push_back({
         "P-VS Dark Wave Bass", "Bass", "Redtails Audio Lab",
         {
-            { "osc1Bank", 2.0f }, { "osc1Wave", 12.0f }, { "osc2Wave", 15.0f }, { "osc3Wave", 0.0f }, { "wavePos", 0.38f },
-            { "unisonVoices", 0.0f }, { "osc2Mix", 0.68f }, { "osc2Semi", -12.0f }, { "osc2Fine", 5.0f },
-            { "subMix", 0.56f }, { "subShape", 2.0f }, { "monoMode", 1.0f },
-            { "filter1Model", 3.0f }, { "filter1Cutoff", 460.0f }, { "filter1Res", 0.42f }, { "filter1EnvAmt", 0.66f }, { "filter1Drive", 0.36f },
-            { "env1A", 0.001f }, { "env1D", 0.260f }, { "env1S", 0.26f }, { "env1R", 0.095f },
-            { "env2A", 0.001f }, { "env2D", 0.190f }, { "env2S", 0.08f }, { "env2R", 0.085f },
-            { "mod1Src", 7.0f },  { "mod1Dst", 9.0f },  { "mod1Amt", 0.50f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 2.0f },  { "mod2Amt", 0.44f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f }, { "softKnob3Func", 12.0f },
-            { "chorusMix", 0.10f }, { "reverbMix", 0.08f }
+            { "osc1Bank", 2.0f }, { "osc1Wave", 12.0f }, { "osc2Wave", 15.0f }, { "osc3Wave", 0.0f },
+            { "wavePos", 0.4f }, { "unisonVoices", 0.0f }, { "osc2Mix", 0.72f }, { "osc2Semi", -12.0f },
+            { "osc2Fine", 5.0f }, { "subMix", 0.6f }, { "subShape", 2.0f }, { "monoMode", 1.0f },
+            { "osc_punch", 0.54f }, { "filter1Model", 3.0f }, { "filter1Cutoff", 440.0f }, { "filter1Res", 0.44f },
+            { "filter1EnvAmt", 0.7f }, { "filter1Drive", 0.4f }, { "env1A", 0.001f }, { "env1D", 0.25f },
+            { "env1S", 0.26f }, { "env1R", 0.09f }, { "env2A", 0.001f }, { "env2D", 0.18f },
+            { "env2S", 0.07f }, { "env2R", 0.08f }, { "mod1Src", 7.0f }, { "mod1Dst", 9.0f },
+            { "mod1Amt", 0.54f }, { "mod2Src", 11.0f }, { "mod2Dst", 2.0f }, { "mod2Amt", 0.46f },
+            { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f }, { "softKnob3Func", 12.0f }, { "chorusMix", 0.1f },
+            { "reverbMix", 0.08f }
         }
     });
 
-    // 170: P-VS Evolving Horizon
+    // 190: P-VS Evolving Horizon
     presets.push_back({
         "P-VS Evolving Horizon", "Pad", "Redtails Audio Lab",
         {
-            { "osc1Bank", 2.0f }, { "osc1Wave", 13.0f }, { "osc2Wave", 10.0f }, { "osc3Wave", 11.0f }, { "wavePos", 0.28f },
-            { "unisonVoices", 2.0f }, { "unisonDetune", 0.22f }, { "unisonSpread", 0.88f },
-            { "osc2Mix", 0.66f }, { "osc2Semi", 0.0f }, { "osc2Fine", 8.0f },
-            { "filter1Model", 4.0f }, { "filter1Cutoff", 1900.0f }, { "filter1Res", 0.22f },
-            { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.09f }, { "lfo2Wave", 0.0f }, { "lfo2Sync", 0.0f }, { "lfo2Rate", 0.14f },
-            { "env1A", 0.920f }, { "env1D", 2.200f }, { "env1S", 0.82f }, { "env1R", 2.800f },
-            { "mod1Src", 4.0f },  { "mod1Dst", 2.0f },  { "mod1Amt", 0.66f },
-            { "mod2Src", 5.0f },  { "mod2Dst", 9.0f },  { "mod2Amt", 0.34f },
-            { "softKnob1Func", 17.0f }, { "softKnob2Func", 40.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.46f }, { "delayMix", 0.32f }, { "reverbType", 3.0f }, { "reverbMix", 0.56f }, { "reverbDecay", 7.4f }
+            { "osc1Bank", 2.0f }, { "osc1Wave", 13.0f }, { "osc2Wave", 10.0f }, { "osc3Wave", 11.0f },
+            { "wavePos", 0.3f }, { "unisonVoices", 2.0f }, { "unisonDetune", 0.23f }, { "unisonSpread", 0.9f },
+            { "osc2Mix", 0.68f }, { "osc2Semi", 0.0f }, { "osc2Fine", 8.0f }, { "filter1Model", 4.0f },
+            { "filter1Cutoff", 1850.0f }, { "filter1Res", 0.24f }, { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.08f },
+            { "lfo2Wave", 0.0f }, { "lfo2Sync", 0.0f }, { "lfo2Rate", 0.13f }, { "env1A", 0.95f },
+            { "env1D", 2.3f }, { "env1S", 0.84f }, { "env1R", 2.9f }, { "mod1Src", 4.0f },
+            { "mod1Dst", 2.0f }, { "mod1Amt", 0.68f }, { "mod2Src", 5.0f }, { "mod2Dst", 9.0f },
+            { "mod2Amt", 0.36f }, { "softKnob1Func", 17.0f }, { "softKnob2Func", 40.0f }, { "softKnob3Func", 91.0f },
+            { "chorusMix", 0.48f }, { "delayMix", 0.34f }, { "delayTime", 440.0f }, { "reverbType", 3.0f },
+            { "reverbMix", 0.58f }, { "reverbDecay", 7.8f }
         }
     });
 
-    // 171: P-VS Vector Brass Stab
+    // 191: P-VS Vector Brass Stab
     presets.push_back({
         "P-VS Vector Brass Stab", "Brass", "Redtails Audio Lab",
         {
-            { "osc1Bank", 2.0f }, { "osc1Wave", 10.0f }, { "osc2Wave", 7.0f }, { "osc3Wave", 3.0f }, { "wavePos", 0.32f },
-            { "unisonVoices", 1.0f }, { "unisonDetune", 0.20f }, { "unisonSpread", 0.68f },
-            { "osc2Mix", 0.78f }, { "osc2Semi", 0.0f }, { "osc2Fine", 11.0f },
-            { "filter1Model", 3.0f }, { "filter1Cutoff", 2100.0f }, { "filter1Res", 0.26f }, { "filter1EnvAmt", 0.54f },
-            { "env1A", 0.018f }, { "env1D", 0.440f }, { "env1S", 0.70f }, { "env1R", 0.260f },
-            { "env2A", 0.012f }, { "env2D", 0.240f }, { "env2S", 0.20f }, { "env2R", 0.200f },
-            { "mod1Src", 2.0f },  { "mod1Dst", 2.0f },  { "mod1Amt", 0.48f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 9.0f },  { "mod2Amt", 0.48f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.36f }, { "reverbMix", 0.28f }
+            { "osc1Bank", 2.0f }, { "osc1Wave", 10.0f }, { "osc2Wave", 7.0f }, { "osc3Wave", 3.0f },
+            { "wavePos", 0.34f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.21f }, { "unisonSpread", 0.7f },
+            { "osc2Mix", 0.8f }, { "osc2Semi", 0.0f }, { "osc2Fine", 11.0f }, { "filter1Model", 3.0f },
+            { "filter1Cutoff", 2050.0f }, { "filter1Res", 0.28f }, { "filter1EnvAmt", 0.58f }, { "filter1Drive", 0.24f },
+            { "env1A", 0.015f }, { "env1D", 0.42f }, { "env1S", 0.72f }, { "env1R", 0.25f },
+            { "env2A", 0.01f }, { "env2D", 0.23f }, { "env2S", 0.18f }, { "env2R", 0.19f },
+            { "mod1Src", 2.0f }, { "mod1Dst", 2.0f }, { "mod1Amt", 0.52f }, { "mod2Src", 11.0f },
+            { "mod2Dst", 9.0f }, { "mod2Amt", 0.5f }, { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f },
+            { "softKnob3Func", 91.0f }, { "chorusMix", 0.38f }, { "reverbMix", 0.3f }, { "reverbDecay", 2.8f }
         }
     });
 
-    // 172: P-VS Ethereal Bells
+    // 192: P-VS Ethereal Bells
     presets.push_back({
         "P-VS Ethereal Bells", "Pluck", "Redtails Audio Lab",
         {
-            { "osc1Bank", 2.0f }, { "osc1Wave", 10.0f }, { "osc2Wave", 11.0f }, { "osc3Wave", 13.0f }, { "wavePos", 0.42f },
-            { "unisonVoices", 1.0f }, { "unisonDetune", 0.14f }, { "unisonSpread", 0.84f },
-            { "osc2Mix", 0.52f }, { "osc2Semi", 12.0f }, { "osc2Fine", 6.0f },
-            { "filter1Model", 4.0f }, { "filter1Cutoff", 4200.0f }, { "filter1Res", 0.20f }, { "filter1EnvAmt", 0.38f },
-            { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.28f },
-            { "env1A", 0.002f }, { "env1D", 1.450f }, { "env1S", 0.05f }, { "env1R", 1.650f },
-            { "mod1Src", 4.0f },  { "mod1Dst", 2.0f },  { "mod1Amt", 0.46f },
-            { "mod2Src", 7.0f },  { "mod2Dst", 9.0f },  { "mod2Amt", 0.44f },
-            { "softKnob1Func", 17.0f }, { "softKnob2Func", 94.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.36f }, { "delayMix", 0.38f }, { "delayTime", 380.0f }, { "reverbMix", 0.48f }, { "reverbDecay", 5.2f }
+            { "osc1Bank", 2.0f }, { "osc1Wave", 10.0f }, { "osc2Wave", 11.0f }, { "osc3Wave", 13.0f },
+            { "wavePos", 0.44f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.14f }, { "unisonSpread", 0.86f },
+            { "osc2Mix", 0.56f }, { "osc2Semi", 12.0f }, { "osc2Fine", 6.0f }, { "filter1Model", 4.0f },
+            { "filter1Cutoff", 4300.0f }, { "filter1Res", 0.22f }, { "filter1EnvAmt", 0.4f }, { "lfo1Wave", 0.0f },
+            { "lfo1Rate", 0.26f }, { "env1A", 0.002f }, { "env1D", 1.5f }, { "env1S", 0.05f },
+            { "env1R", 1.75f }, { "mod1Src", 4.0f }, { "mod1Dst", 2.0f }, { "mod1Amt", 0.48f },
+            { "mod2Src", 7.0f }, { "mod2Dst", 9.0f }, { "mod2Amt", 0.46f }, { "softKnob1Func", 17.0f },
+            { "softKnob2Func", 94.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.38f }, { "delayMix", 0.4f },
+            { "delayTime", 385.0f }, { "delayFeedback", 0.42f }, { "reverbMix", 0.5f }, { "reverbDecay", 5.4f }
         }
     });
 
-    // 173: P-VS Lo-Fi 12-Bit Keys
+    // 193: P-VS Lo-Fi 12-Bit Keys
     presets.push_back({
         "P-VS Lo-Fi 12-Bit Keys", "Keys", "Redtails Audio Lab",
         {
-            { "osc1Bank", 2.0f }, { "osc1Wave", 10.0f }, { "osc2Wave", 12.0f }, { "osc3Wave", 4.0f }, { "wavePos", 0.36f },
-            { "unisonVoices", 1.0f }, { "unisonDetune", 0.14f }, { "unisonSpread", 0.68f },
-            { "osc2Mix", 0.50f }, { "osc2Semi", 0.0f }, { "osc2Fine", -5.0f },
-            { "sat_lofi_mode", 1.0f }, { "sat_lofi_amount", 0.24f }, { "vintageDrift", 0.56f },
-            { "filter1Model", 3.0f }, { "filter1Cutoff", 2100.0f }, { "filter1Res", 0.20f }, { "filter1EnvAmt", 0.36f },
-            { "env1A", 0.004f }, { "env1D", 0.960f }, { "env1S", 0.24f }, { "env1R", 0.720f },
-            { "mod1Src", 7.0f },  { "mod1Dst", 9.0f },  { "mod1Amt", 0.44f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 2.0f },  { "mod2Amt", 0.42f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 93.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.38f }, { "delayMix", 0.24f }, { "reverbMix", 0.34f }
+            { "osc1Bank", 2.0f }, { "osc1Wave", 10.0f }, { "osc2Wave", 12.0f }, { "osc3Wave", 4.0f },
+            { "wavePos", 0.38f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.14f }, { "unisonSpread", 0.7f },
+            { "osc2Mix", 0.54f }, { "osc2Semi", 0.0f }, { "osc2Fine", -5.0f }, { "sat_lofi_mode", 1.0f },
+            { "sat_lofi_amount", 0.28f }, { "vintageDrift", 0.58f }, { "filter1Model", 3.0f }, { "filter1Cutoff", 2050.0f },
+            { "filter1Res", 0.22f }, { "filter1EnvAmt", 0.38f }, { "env1A", 0.003f }, { "env1D", 0.98f },
+            { "env1S", 0.24f }, { "env1R", 0.74f }, { "mod1Src", 7.0f }, { "mod1Dst", 9.0f },
+            { "mod1Amt", 0.46f }, { "mod2Src", 11.0f }, { "mod2Dst", 2.0f }, { "mod2Amt", 0.44f },
+            { "softKnob1Func", 40.0f }, { "softKnob2Func", 93.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.4f },
+            { "delayMix", 0.26f }, { "delayTime", 355.0f }, { "reverbMix", 0.36f }
         }
     });
 
-    // 174: P-VS Vector Pulsar
+    // 194: P-VS Vector Pulsar
     presets.push_back({
         "P-VS Vector Pulsar", "Arp / Seq", "Redtails Audio Lab",
         {
-            { "osc1Bank", 2.0f }, { "osc1Wave", 10.0f }, { "osc2Wave", 11.0f }, { "osc3Wave", 12.0f }, { "wavePos", 0.34f },
-            { "unisonVoices", 1.0f }, { "unisonDetune", 0.18f }, { "unisonSpread", 0.74f },
-            { "osc2Mix", 0.62f }, { "osc2Semi", 7.0f }, { "osc2Fine", 5.0f },
-            { "filter1Model", 3.0f }, { "filter1Cutoff", 1450.0f }, { "filter1Res", 0.38f }, { "filter1EnvAmt", 0.58f },
-            { "arpMode", 5.0f }, { "arpRate", 4.0f }, { "arpOctaves", 2.0f }, { "arpNoteLength", 0.44f },
-            { "lfo1Wave", 0.0f }, { "lfo1Sync", 1.0f }, { "lfo1Div", 1.0f },
-            { "env1A", 0.001f }, { "env1D", 0.200f }, { "env1S", 0.10f }, { "env1R", 0.120f },
-            { "mod1Src", 4.0f },  { "mod1Dst", 2.0f },  { "mod1Amt", 0.62f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 9.0f },  { "mod2Amt", 0.52f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f }, { "softKnob3Func", 94.0f },
-            { "chorusMix", 0.30f }, { "delayMix", 0.34f }, { "delayTime", 340.0f }, { "reverbMix", 0.28f }
+            { "osc1Bank", 2.0f }, { "osc1Wave", 10.0f }, { "osc2Wave", 11.0f }, { "osc3Wave", 12.0f },
+            { "wavePos", 0.36f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.18f }, { "unisonSpread", 0.76f },
+            { "osc2Mix", 0.64f }, { "osc2Semi", 7.0f }, { "osc2Fine", 5.0f }, { "filter1Model", 3.0f },
+            { "filter1Cutoff", 1400.0f }, { "filter1Res", 0.4f }, { "filter1EnvAmt", 0.6f }, { "arpMode", 5.0f },
+            { "arpRate", 4.0f }, { "arpOctaves", 2.0f }, { "arpNoteLength", 0.42f }, { "lfo1Wave", 0.0f },
+            { "lfo1Sync", 1.0f }, { "lfo1Div", 1.0f }, { "env1A", 0.001f }, { "env1D", 0.195f },
+            { "env1S", 0.1f }, { "env1R", 0.115f }, { "mod1Src", 4.0f }, { "mod1Dst", 2.0f },
+            { "mod1Amt", 0.64f }, { "mod2Src", 11.0f }, { "mod2Dst", 9.0f }, { "mod2Amt", 0.54f },
+            { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f }, { "softKnob3Func", 94.0f }, { "chorusMix", 0.32f },
+            { "delayMix", 0.36f }, { "delayTime", 340.0f }, { "reverbMix", 0.3f }
         }
     });
 
+    // 195: P-VS Twin Peaks Pad
+    presets.push_back({
+        "P-VS Twin Peaks Pad", "Pad", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 2.0f }, { "osc1Wave", 13.0f }, { "osc2Wave", 11.0f }, { "osc3Wave", 7.0f },
+            { "wavePos", 0.36f }, { "unisonVoices", 2.0f }, { "unisonDetune", 0.24f }, { "unisonSpread", 0.88f },
+            { "osc2Mix", 0.7f }, { "osc2Semi", 0.0f }, { "osc2Fine", -9.0f }, { "vintageDrift", 0.62f },
+            { "voiceSpread", 0.82f }, { "filter1Model", 3.0f }, { "filter1Cutoff", 1180.0f }, { "filter1Res", 0.24f },
+            { "filter1EnvAmt", 0.28f }, { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.14f }, { "env1A", 0.72f },
+            { "env1D", 1.9f }, { "env1S", 0.84f }, { "env1R", 2.8f }, { "mod1Src", 4.0f },
+            { "mod1Dst", 2.0f }, { "mod1Amt", 0.52f }, { "mod2Src", 8.0f }, { "mod2Dst", 9.0f },
+            { "mod2Amt", 0.44f }, { "mod3Src", 11.0f }, { "mod3Dst", 9.0f }, { "mod3Amt", 0.46f },
+            { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.52f },
+            { "reverbType", 3.0f }, { "reverbMix", 0.6f }, { "reverbDecay", 8.4f }
+        }
+    });
+
+    // 196: P-VS Ghostly Glass Choir
+    presets.push_back({
+        "P-VS Ghostly Glass Choir", "Pad", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 2.0f }, { "osc1Wave", 11.0f }, { "osc2Wave", 10.0f }, { "osc3Wave", 13.0f },
+            { "wavePos", 0.54f }, { "wt_formant_shift", 0.18f }, { "unisonVoices", 2.0f }, { "unisonDetune", 0.22f },
+            { "unisonSpread", 0.9f }, { "osc2Mix", 0.6f }, { "osc2Semi", 12.0f }, { "osc2Fine", 9.0f },
+            { "noiseLevel", 0.14f }, { "noiseColor", 0.74f }, { "filter1Model", 4.0f }, { "filter1Cutoff", 2600.0f },
+            { "filter1Res", 0.3f }, { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.18f }, { "env1A", 0.68f },
+            { "env1D", 1.7f }, { "env1S", 0.82f }, { "env1R", 2.6f }, { "mod1Src", 4.0f },
+            { "mod1Dst", 2.0f }, { "mod1Amt", 0.6f }, { "mod2Src", 11.0f }, { "mod2Dst", 9.0f },
+            { "mod2Amt", 0.48f }, { "softKnob1Func", 17.0f }, { "softKnob2Func", 40.0f }, { "softKnob3Func", 91.0f },
+            { "chorusMix", 0.48f }, { "delayMix", 0.32f }, { "delayTime", 430.0f }, { "reverbType", 3.0f },
+            { "reverbMix", 0.62f }, { "reverbDecay", 7.8f }
+        }
+    });
+
+    // 197: P-VS Digital Marimba Mallet
+    presets.push_back({
+        "P-VS Digital Marimba Mallet", "Pluck", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 2.0f }, { "osc1Wave", 10.0f }, { "osc2Wave", 12.0f }, { "osc3Wave", 4.0f },
+            { "wavePos", 0.34f }, { "unisonVoices", 0.0f }, { "osc2Mix", 0.52f }, { "osc2Semi", 12.0f },
+            { "osc2Fine", 4.0f }, { "sat_lofi_mode", 1.0f }, { "sat_lofi_amount", 0.22f }, { "osc_punch", 0.48f },
+            { "filter1Model", 3.0f }, { "filter1Cutoff", 2450.0f }, { "filter1Res", 0.3f }, { "filter1EnvAmt", 0.54f },
+            { "env1A", 0.001f }, { "env1D", 0.38f }, { "env1S", 0.0f }, { "env1R", 0.3f },
+            { "env2A", 0.001f }, { "env2D", 0.09f }, { "env2S", 0.0f }, { "env2R", 0.08f },
+            { "mod1Src", 2.0f }, { "mod1Dst", 2.0f }, { "mod1Amt", 0.5f }, { "mod2Src", 7.0f },
+            { "mod2Dst", 9.0f }, { "mod2Amt", 0.54f }, { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f },
+            { "softKnob3Func", 94.0f }, { "delayMix", 0.3f }, { "delayTime", 285.0f }, { "reverbMix", 0.32f }
+        }
+    });
+
+    // 198: P-VS Industrial Metal Bass
+    presets.push_back({
+        "P-VS Industrial Metal Bass", "Bass", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 2.0f }, { "osc1Wave", 12.0f }, { "osc2Wave", 10.0f }, { "osc3Wave", 15.0f },
+            { "wavePos", 0.6f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.2f }, { "unisonSpread", 0.44f },
+            { "osc2Mix", 0.74f }, { "osc2Semi", -12.0f }, { "osc2Fine", 8.0f }, { "ringModMix", 0.26f },
+            { "subMix", 0.58f }, { "subShape", 2.0f }, { "monoMode", 1.0f }, { "osc_punch", 0.66f },
+            { "filter1Model", 3.0f }, { "filter1Cutoff", 520.0f }, { "filter1Res", 0.5f }, { "filter1EnvAmt", 0.72f },
+            { "filter1Drive", 0.56f }, { "distortionType", 4.0f }, { "distortionIntensity", 0.38f }, { "env1A", 0.001f },
+            { "env1D", 0.27f }, { "env1S", 0.3f }, { "env1R", 0.095f }, { "env2A", 0.001f },
+            { "env2D", 0.165f }, { "env2S", 0.06f }, { "env2R", 0.08f }, { "mod1Src", 7.0f },
+            { "mod1Dst", 9.0f }, { "mod1Amt", 0.56f }, { "mod2Src", 11.0f }, { "mod2Dst", 11.0f },
+            { "mod2Amt", 0.46f }, { "softKnob1Func", 40.0f }, { "softKnob2Func", 12.0f }, { "softKnob3Func", 17.0f },
+            { "chorusMix", 0.12f }, { "reverbMix", 0.12f }
+        }
+    });
+
+    // 199: P-VS Starlight Vector Arp
+    presets.push_back({
+        "P-VS Starlight Vector Arp", "Arp / Seq", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 2.0f }, { "osc1Wave", 10.0f }, { "osc2Wave", 13.0f }, { "osc3Wave", 11.0f },
+            { "wavePos", 0.32f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.16f }, { "unisonSpread", 0.8f },
+            { "osc2Mix", 0.58f }, { "osc2Semi", 12.0f }, { "osc2Fine", 6.0f }, { "filter1Model", 4.0f },
+            { "filter1Cutoff", 2800.0f }, { "filter1Res", 0.28f }, { "filter1EnvAmt", 0.48f }, { "arpMode", 1.0f },
+            { "arpRate", 4.0f }, { "arpOctaves", 2.0f }, { "arpNoteLength", 0.46f }, { "lfo1Wave", 0.0f },
+            { "lfo1Rate", 0.38f }, { "env1A", 0.001f }, { "env1D", 0.28f }, { "env1S", 0.08f },
+            { "env1R", 0.26f }, { "mod1Src", 4.0f }, { "mod1Dst", 2.0f }, { "mod1Amt", 0.58f },
+            { "mod2Src", 11.0f }, { "mod2Dst", 9.0f }, { "mod2Amt", 0.48f }, { "softKnob1Func", 17.0f },
+            { "softKnob2Func", 94.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.36f }, { "delayMix", 0.4f },
+            { "delayTime", 350.0f }, { "delayFeedback", 0.42f }, { "reverbType", 3.0f }, { "reverbMix", 0.46f },
+            { "reverbDecay", 5.0f }
+        }
+    });
+
+    // 200: P-VS Hollow Reed Solo
+    presets.push_back({
+        "P-VS Hollow Reed Solo", "Lead", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 2.0f }, { "osc1Wave", 11.0f }, { "osc2Wave", 12.0f }, { "osc3Wave", 13.0f },
+            { "wavePos", 0.48f }, { "unisonVoices", 0.0f }, { "osc2Mix", 0.48f }, { "osc2Semi", 0.0f },
+            { "osc2Fine", 5.0f }, { "noiseLevel", 0.12f }, { "noiseColor", 0.58f }, { "monoMode", 1.0f },
+            { "portamentoTime", 0.1f }, { "filter1Model", 4.0f }, { "filter1Cutoff", 2200.0f }, { "filter1Res", 0.3f },
+            { "filter1EnvAmt", 0.36f }, { "lfo1Wave", 0.0f }, { "lfo1Rate", 5.1f }, { "env1A", 0.036f },
+            { "env1D", 0.38f }, { "env1S", 0.84f }, { "env1R", 0.28f }, { "mod1Src", 8.0f },
+            { "mod1Dst", 1.0f }, { "mod1Amt", 0.15f }, { "mod2Src", 7.0f }, { "mod2Dst", 2.0f },
+            { "mod2Amt", 0.4f }, { "mod3Src", 11.0f }, { "mod3Dst", 9.0f }, { "mod3Amt", 0.46f },
+            { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.28f },
+            { "delayMix", 0.28f }, { "delayTime", 335.0f }, { "reverbMix", 0.38f }, { "reverbDecay", 3.8f }
+        }
+    });
+
+    // 201: P-VS Cyber Brass Fanfare
+    presets.push_back({
+        "P-VS Cyber Brass Fanfare", "Brass", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 2.0f }, { "osc1Wave", 12.0f }, { "osc2Wave", 10.0f }, { "osc3Wave", 7.0f },
+            { "wavePos", 0.44f }, { "unisonVoices", 2.0f }, { "unisonDetune", 0.22f }, { "unisonSpread", 0.78f },
+            { "osc2Mix", 0.78f }, { "osc2Semi", 0.0f }, { "osc2Fine", 10.0f }, { "osc3Mix", 0.36f },
+            { "osc3_mode", 1.0f }, { "osc3Semi", 12.0f }, { "filter1Model", 3.0f }, { "filter1Cutoff", 2400.0f },
+            { "filter1Res", 0.26f }, { "filter1EnvAmt", 0.56f }, { "filter1Drive", 0.26f }, { "env1A", 0.032f },
+            { "env1D", 0.48f }, { "env1S", 0.76f }, { "env1R", 0.34f }, { "env2A", 0.038f },
+            { "env2D", 0.38f }, { "env2S", 0.48f }, { "env2R", 0.28f }, { "mod1Src", 2.0f },
+            { "mod1Dst", 2.0f }, { "mod1Amt", 0.44f }, { "mod2Src", 11.0f }, { "mod2Dst", 9.0f },
+            { "mod2Amt", 0.48f }, { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f }, { "softKnob3Func", 91.0f },
+            { "chorusMix", 0.44f }, { "delayMix", 0.2f }, { "reverbMix", 0.36f }, { "reverbDecay", 3.4f }
+        }
+    });
+
+    // 202: P-VS Broken Music Box
+    presets.push_back({
+        "P-VS Broken Music Box", "Keys", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 2.0f }, { "osc1Wave", 10.0f }, { "osc2Wave", 13.0f }, { "osc3Wave", 10.0f },
+            { "wavePos", 0.28f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.16f }, { "unisonSpread", 0.74f },
+            { "osc2Mix", 0.46f }, { "osc2Semi", 24.0f }, { "osc2Fine", -9.0f }, { "sat_lofi_mode", 1.0f },
+            { "sat_lofi_amount", 0.34f }, { "vintageDrift", 0.66f }, { "filter1Model", 3.0f }, { "filter1Cutoff", 3400.0f },
+            { "filter1Res", 0.22f }, { "filter1EnvAmt", 0.34f }, { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.85f },
+            { "env1A", 0.002f }, { "env1D", 1.35f }, { "env1S", 0.04f }, { "env1R", 1.25f },
+            { "mod1Src", 4.0f }, { "mod1Dst", 1.0f }, { "mod1Amt", 0.06f }, { "mod2Src", 7.0f },
+            { "mod2Dst", 9.0f }, { "mod2Amt", 0.44f }, { "softKnob1Func", 40.0f }, { "softKnob2Func", 94.0f },
+            { "softKnob3Func", 91.0f }, { "chorusMix", 0.32f }, { "delayMix", 0.34f }, { "delayTime", 395.0f },
+            { "reverbType", 3.0f }, { "reverbMix", 0.52f }, { "reverbDecay", 5.8f }
+        }
+    });
+
+    // 203: P-VS Velvet Vector Strings
+    presets.push_back({
+        "P-VS Velvet Vector Strings", "Pad", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 2.0f }, { "osc1Wave", 13.0f }, { "osc2Wave", 11.0f }, { "osc3Wave", 10.0f },
+            { "wavePos", 0.38f }, { "unisonVoices", 2.0f }, { "unisonDetune", 0.22f }, { "unisonSpread", 0.88f },
+            { "osc2Mix", 0.7f }, { "osc2Semi", 0.0f }, { "osc2Fine", 8.0f }, { "osc3Mix", 0.34f },
+            { "osc3_mode", 1.0f }, { "osc3Semi", 12.0f }, { "vintageDrift", 0.5f }, { "filter1Model", 4.0f },
+            { "filter1Cutoff", 2000.0f }, { "filter1Res", 0.2f }, { "filter1EnvAmt", 0.3f }, { "lfo1Wave", 0.0f },
+            { "lfo1Rate", 0.16f }, { "env1A", 0.54f }, { "env1D", 1.4f }, { "env1S", 0.86f },
+            { "env1R", 1.85f }, { "mod1Src", 4.0f }, { "mod1Dst", 2.0f }, { "mod1Amt", 0.54f },
+            { "mod2Src", 11.0f }, { "mod2Dst", 9.0f }, { "mod2Amt", 0.46f }, { "softKnob1Func", 40.0f },
+            { "softKnob2Func", 17.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.52f }, { "reverbType", 3.0f },
+            { "reverbMix", 0.52f }, { "reverbDecay", 5.6f }
+        }
+    });
+
+    // 204: P-VS Acid Vector Lead
+    presets.push_back({
+        "P-VS Acid Vector Lead", "Lead", "Redtails Audio Lab",
+        {
+            { "osc1Bank", 2.0f }, { "osc1Wave", 12.0f }, { "osc2Wave", 9.0f }, { "osc3Wave", 10.0f },
+            { "wavePos", 0.52f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.16f }, { "unisonSpread", 0.62f },
+            { "osc2Mix", 0.66f }, { "osc2Semi", 0.0f }, { "osc2Fine", 7.0f }, { "monoMode", 1.0f },
+            { "portamentoTime", 0.08f }, { "filter1Model", 3.0f }, { "filter1Cutoff", 1250.0f }, { "filter1Res", 0.62f },
+            { "filter1EnvAmt", 0.68f }, { "filter1Drive", 0.42f }, { "env1A", 0.002f }, { "env1D", 0.32f },
+            { "env1S", 0.74f }, { "env1R", 0.2f }, { "env2A", 0.002f }, { "env2D", 0.21f },
+            { "env2S", 0.16f }, { "env2R", 0.16f }, { "mod1Src", 2.0f }, { "mod1Dst", 2.0f },
+            { "mod1Amt", 0.56f }, { "mod2Src", 8.0f }, { "mod2Dst", 9.0f }, { "mod2Amt", 0.48f },
+            { "mod3Src", 11.0f }, { "mod3Dst", 10.0f }, { "mod3Amt", 0.34f }, { "softKnob1Func", 40.0f },
+            { "softKnob2Func", 42.0f }, { "softKnob3Func", 17.0f }, { "delayMix", 0.3f }, { "delayTime", 305.0f },
+            { "delayFeedback", 0.38f }, { "reverbMix", 0.26f }
+        }
+    });
+
+
     // =========================================================================
-    // PART D: 15 CINEMATIC SFX, RISERS, BRAAMS & TRAILER IMPACTS
+    // PART D: 25 CINEMATIC SFX, RISERS, BRAAMS & TRAILER IMPACTS (15 Rebuilt + 10 New)
     // =========================================================================
 
-    // 175: Cine Trailer Tension Riser
+    // 205: Cine Trailer Tension Riser
     presets.push_back({
         "Cine Trailer Tension Riser", "FX / Atmos", "Redtails Audio Lab",
         {
-            { "osc1Bank", 0.0f }, { "osc1Wave", 0.0f }, { "osc2Wave", 2.0f }, { "osc3Wave", 12.0f }, { "wavePos", 0.20f },
-            { "unisonVoices", 3.0f }, { "unisonDetune", 0.18f }, { "unisonSpread", 0.92f },
-            { "osc2Mix", 0.78f }, { "osc2Semi", 0.0f }, { "osc2Fine", 12.0f },
-            { "noiseLevel", 0.42f }, { "noiseColor", 0.78f },
-            { "filter1Model", 6.0f }, { "filter1Cutoff", 380.0f }, { "filter1Res", 0.52f }, { "filter1EnvAmt", 0.78f }, { "filter1Drive", 0.48f },
-            { "env1A", 1.800f }, { "env1D", 3.500f }, { "env1S", 0.90f }, { "env1R", 2.400f },
-            { "env2A", 3.200f }, { "env2D", 2.500f }, { "env2S", 0.95f }, { "env2R", 1.800f },
-            { "mod1Src", 2.0f },  { "mod1Dst", 1.0f },  { "mod1Amt", 0.88f },
-            { "mod2Src", 2.0f },  { "mod2Dst", 3.0f },  { "mod2Amt", 0.92f },
-            { "mod3Src", 2.0f },  { "mod3Dst", 5.0f },  { "mod3Amt", 0.65f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 68.0f }, { "softKnob3Func", 91.0f },
-            { "phaserMix", 0.36f }, { "delayMix", 0.34f }, { "reverbType", 3.0f }, { "reverbMix", 0.58f }, { "reverbDecay", 8.0f }
+            { "osc1Bank", 0.0f }, { "osc1Wave", 0.0f }, { "osc2Wave", 2.0f }, { "osc3Wave", 12.0f },
+            { "wavePos", 0.22f }, { "unisonVoices", 3.0f }, { "unisonDetune", 0.2f }, { "unisonSpread", 0.94f },
+            { "osc2Mix", 0.8f }, { "osc2Semi", 0.0f }, { "osc2Fine", 12.0f }, { "noiseLevel", 0.44f },
+            { "noiseColor", 0.8f }, { "filter1Model", 6.0f }, { "filter1Cutoff", 360.0f }, { "filter1Res", 0.54f },
+            { "filter1EnvAmt", 0.8f }, { "filter1Drive", 0.5f }, { "env1A", 1.85f }, { "env1D", 3.6f },
+            { "env1S", 0.92f }, { "env1R", 2.5f }, { "env2A", 3.3f }, { "env2D", 2.6f },
+            { "env2S", 0.96f }, { "env2R", 1.85f }, { "mod1Src", 2.0f }, { "mod1Dst", 1.0f },
+            { "mod1Amt", 0.9f }, { "mod2Src", 2.0f }, { "mod2Dst", 3.0f }, { "mod2Amt", 0.94f },
+            { "mod3Src", 2.0f }, { "mod3Dst", 5.0f }, { "mod3Amt", 0.68f }, { "softKnob1Func", 40.0f },
+            { "softKnob2Func", 68.0f }, { "softKnob3Func", 91.0f }, { "phaserMix", 0.38f }, { "delayMix", 0.36f },
+            { "reverbType", 3.0f }, { "reverbMix", 0.6f }, { "reverbDecay", 8.4f }
         }
     });
 
-    // 176: Cine Sub Drop Impact
+    // 206: Cine Sub Drop Impact
     presets.push_back({
         "Cine Sub Drop Impact", "FX / Atmos", "Redtails Audio Lab",
         {
-            { "osc1Bank", 4.0f }, { "osc1Wave", 13.0f }, { "osc2Wave", 13.0f }, { "osc3Wave", 0.0f }, { "wavePos", 0.18f },
-            { "unisonVoices", 0.0f }, { "osc2Mix", 0.52f }, { "osc2Semi", -12.0f },
-            { "subMix", 0.85f }, { "subShape", 0.0f }, { "monoMode", 1.0f }, { "osc_punch", 0.85f }, { "osc_phase_init", 1.0f },
-            { "filter1Model", 13.0f }, { "filter1Cutoff", 420.0f }, { "filter1Res", 0.24f }, { "filter1EnvAmt", 0.48f }, { "filter1Drive", 0.58f },
-            { "characterMode", 2.0f }, { "analogBoost", 0.72f }, { "distortionType", 2.0f }, { "distortionIntensity", 0.44f }, { "eqLowGain", 5.0f },
-            { "env1A", 0.001f }, { "env1D", 2.800f }, { "env1S", 0.0f }, { "env1R", 1.600f },
-            { "env2A", 0.001f }, { "env2D", 1.450f }, { "env2S", 0.0f }, { "env2R", 0.800f },
-            { "xmodEnv2Pitch", 0.88f },
-            { "mod1Src", 2.0f },  { "mod1Dst", 1.0f },  { "mod1Amt", 0.90f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 11.0f }, { "mod2Amt", 0.50f },
-            { "softKnob1Func", 12.0f }, { "softKnob2Func", 40.0f }, { "softKnob3Func", 91.0f },
-            { "reverbType", 3.0f }, { "reverbMix", 0.42f }, { "reverbDecay", 5.8f }
+            { "osc1Bank", 4.0f }, { "osc1Wave", 13.0f }, { "osc2Wave", 13.0f }, { "osc3Wave", 0.0f },
+            { "wavePos", 0.18f }, { "unisonVoices", 0.0f }, { "osc2Mix", 0.56f }, { "osc2Semi", -12.0f },
+            { "subMix", 0.88f }, { "subShape", 0.0f }, { "monoMode", 1.0f }, { "osc_punch", 0.88f },
+            { "osc_phase_init", 1.0f }, { "filter1Model", 13.0f }, { "filter1Cutoff", 400.0f }, { "filter1Res", 0.26f },
+            { "filter1EnvAmt", 0.52f }, { "filter1Drive", 0.62f }, { "characterMode", 2.0f }, { "analogBoost", 0.74f },
+            { "distortionType", 2.0f }, { "distortionIntensity", 0.46f }, { "eqLowGain", 5.0f }, { "env1A", 0.001f },
+            { "env1D", 2.9f }, { "env1S", 0.0f }, { "env1R", 1.7f }, { "env2A", 0.001f },
+            { "env2D", 1.5f }, { "env2S", 0.0f }, { "env2R", 0.85f }, { "xmodEnv2Pitch", 0.9f },
+            { "mod1Src", 2.0f }, { "mod1Dst", 1.0f }, { "mod1Amt", 0.92f }, { "mod2Src", 11.0f },
+            { "mod2Dst", 11.0f }, { "mod2Amt", 0.52f }, { "softKnob1Func", 12.0f }, { "softKnob2Func", 40.0f },
+            { "softKnob3Func", 91.0f }, { "reverbType", 3.0f }, { "reverbMix", 0.44f }, { "reverbDecay", 6.0f }
         }
     });
 
-    // 177: Cine Dystopian Braam
+    // 207: Cine Dystopian Braam
     presets.push_back({
         "Cine Dystopian Braam", "Brass", "Redtails Audio Lab",
         {
-            { "osc1Bank", 4.0f }, { "osc1Wave", 0.0f }, { "osc2Wave", 2.0f }, { "osc3Wave", 12.0f }, { "wavePos", 0.36f },
-            { "unisonVoices", 3.0f }, { "unisonDetune", 0.34f }, { "unisonSpread", 0.86f },
-            { "osc2Mix", 0.84f }, { "osc2Semi", -12.0f }, { "osc2Fine", 14.0f },
-            { "osc3Mix", 0.42f }, { "osc3_mode", 2.0f }, { "osc3Semi", 0.0f }, { "osc3Fine", -11.0f },
-            { "subMix", 0.68f }, { "subShape", 2.0f },
-            { "filter1Model", 15.0f }, { "filter1Cutoff", 980.0f }, { "filter1Res", 0.36f }, { "filter1EnvAmt", 0.62f }, { "filter1Drive", 0.68f },
-            { "distortionType", 4.0f }, { "distortionIntensity", 0.52f }, { "eqLowGain", 4.0f },
-            { "env1A", 0.085f }, { "env1D", 1.800f }, { "env1S", 0.68f }, { "env1R", 1.600f },
-            { "env2A", 0.110f }, { "env2D", 1.400f }, { "env2S", 0.45f }, { "env2R", 1.200f },
-            { "mod1Src", 11.0f }, { "mod1Dst", 9.0f },  { "mod1Amt", 0.58f },
-            { "mod2Src", 12.0f }, { "mod2Dst", 11.0f }, { "mod2Amt", 0.46f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 12.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.34f }, { "reverbType", 3.0f }, { "reverbMix", 0.54f }, { "reverbDecay", 7.6f }
+            { "osc1Bank", 4.0f }, { "osc1Wave", 0.0f }, { "osc2Wave", 2.0f }, { "osc3Wave", 12.0f },
+            { "wavePos", 0.38f }, { "unisonVoices", 3.0f }, { "unisonDetune", 0.34f }, { "unisonSpread", 0.88f },
+            { "osc2Mix", 0.86f }, { "osc2Semi", -12.0f }, { "osc2Fine", 14.0f }, { "osc3Mix", 0.46f },
+            { "osc3_mode", 2.0f }, { "osc3Semi", 0.0f }, { "osc3Fine", -11.0f }, { "subMix", 0.72f },
+            { "subShape", 2.0f }, { "filter1Model", 15.0f }, { "filter1Cutoff", 940.0f }, { "filter1Res", 0.38f },
+            { "filter1EnvAmt", 0.64f }, { "filter1Drive", 0.7f }, { "distortionType", 4.0f }, { "distortionIntensity", 0.54f },
+            { "eqLowGain", 4.5f }, { "env1A", 0.08f }, { "env1D", 1.85f }, { "env1S", 0.7f },
+            { "env1R", 1.65f }, { "env2A", 0.105f }, { "env2D", 1.45f }, { "env2S", 0.46f },
+            { "env2R", 1.25f }, { "mod1Src", 11.0f }, { "mod1Dst", 9.0f }, { "mod1Amt", 0.6f },
+            { "mod2Src", 12.0f }, { "mod2Dst", 11.0f }, { "mod2Amt", 0.48f }, { "softKnob1Func", 40.0f },
+            { "softKnob2Func", 12.0f }, { "softKnob3Func", 91.0f }, { "chorusMix", 0.36f }, { "reverbType", 3.0f },
+            { "reverbMix", 0.56f }, { "reverbDecay", 7.8f }
         }
     });
 
-    // 178: Cine Sonar Ping Abyss
+    // 208: Cine Sonar Ping Abyss
     presets.push_back({
         "Cine Sonar Ping Abyss", "FX / Atmos", "Redtails Audio Lab",
         {
-            { "osc1Bank", 1.0f }, { "osc1Wave", 4.0f }, { "osc2Wave", 4.0f }, { "osc3Wave", 4.0f }, { "wavePos", 0.10f },
-            { "unisonVoices", 0.0f }, { "osc2Mix", 0.32f }, { "osc2Semi", 12.0f },
-            { "filter1Model", 11.0f }, { "filter1Cutoff", 1320.0f }, { "filter1Res", 0.86f }, { "filter1EnvAmt", 0.18f },
-            { "env1A", 0.003f }, { "env1D", 0.480f }, { "env1S", 0.0f }, { "env1R", 0.950f },
-            { "mod1Src", 11.0f }, { "mod1Dst", 9.0f },  { "mod1Amt", 0.44f },
-            { "mod2Src", 12.0f }, { "mod2Dst", 19.0f }, { "mod2Amt", 0.40f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 94.0f }, { "softKnob3Func", 91.0f },
-            { "delayMix", 0.54f }, { "delayTime", 560.0f }, { "delayFeedback", 0.64f },
-            { "reverbType", 3.0f }, { "reverbMix", 0.66f }, { "reverbDecay", 10.5f }, { "reverbSize", 2.0f }
+            { "osc1Bank", 1.0f }, { "osc1Wave", 4.0f }, { "osc2Wave", 4.0f }, { "osc3Wave", 4.0f },
+            { "wavePos", 0.1f }, { "unisonVoices", 0.0f }, { "osc2Mix", 0.34f }, { "osc2Semi", 12.0f },
+            { "filter1Model", 11.0f }, { "filter1Cutoff", 1300.0f }, { "filter1Res", 0.88f }, { "filter1EnvAmt", 0.2f },
+            { "env1A", 0.002f }, { "env1D", 0.46f }, { "env1S", 0.0f }, { "env1R", 0.98f },
+            { "mod1Src", 11.0f }, { "mod1Dst", 9.0f }, { "mod1Amt", 0.46f }, { "mod2Src", 12.0f },
+            { "mod2Dst", 19.0f }, { "mod2Amt", 0.42f }, { "softKnob1Func", 40.0f }, { "softKnob2Func", 94.0f },
+            { "softKnob3Func", 91.0f }, { "delayMix", 0.56f }, { "delayTime", 565.0f }, { "delayFeedback", 0.66f },
+            { "reverbType", 3.0f }, { "reverbMix", 0.68f }, { "reverbDecay", 10.8f }, { "reverbSize", 2.0f }
         }
     });
 
-    // 179: Cine Cyber Scanner Sweep
+    // 209: Cine Cyber Scanner Sweep
     presets.push_back({
         "Cine Cyber Scanner Sweep", "FX / Atmos", "Redtails Audio Lab",
         {
-            { "osc1Bank", 0.0f }, { "osc1Wave", 11.0f }, { "osc2Wave", 12.0f }, { "osc3Wave", 3.0f }, { "wavePos", 0.58f },
-            { "unisonVoices", 1.0f }, { "unisonDetune", 0.22f }, { "unisonSpread", 0.84f },
-            { "osc2Mix", 0.64f }, { "osc2Semi", 7.0f }, { "ringModMix", 0.44f }, { "noiseLevel", 0.32f }, { "noiseColor", 0.82f },
-            { "filter1Model", 8.0f }, { "filterRouting", 0.0f },
-            { "filter1Cutoff", 1400.0f }, { "filter1Res", 0.84f },
-            { "filter2Mode", 10.0f }, { "filter2Cutoff", 1800.0f }, { "filter2Res", 0.72f },
-            { "lfo1Wave", 3.0f }, { "lfo1Sync", 1.0f }, { "lfo1Div", 3.0f },
-            { "lfo2Wave", 0.0f }, { "lfo2Sync", 0.0f }, { "lfo2Rate", 0.24f },
-            { "env1A", 0.120f }, { "env1D", 1.200f }, { "env1S", 0.85f }, { "env1R", 1.400f },
-            { "mod1Src", 4.0f },  { "mod1Dst", 9.0f },  { "mod1Amt", 0.76f },
-            { "mod2Src", 5.0f },  { "mod2Dst", 13.0f }, { "mod2Amt", 0.64f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 42.0f }, { "softKnob3Func", 94.0f },
-            { "delayMix", 0.44f }, { "delayTime", 280.0f }, { "delayFeedback", 0.56f }, { "reverbMix", 0.48f }, { "reverbDecay", 5.6f }
-        }
-    });
-
-    // 180: Cine Granular Glass Swarm
-    presets.push_back({
-        "Cine Granular Glass Swarm", "FX / Atmos", "Redtails Audio Lab",
-        {
-            { "osc1Bank", 3.0f }, { "osc1Wave", 11.0f }, { "osc2Wave", 3.0f }, { "osc3Wave", 1.0f }, { "wavePos", 0.54f },
-            { "unisonVoices", 3.0f }, { "unisonDetune", 0.36f }, { "unisonSpread", 0.96f },
-            { "osc2Mix", 0.66f }, { "osc2Semi", 12.0f }, { "osc2Fine", 14.0f },
-            { "osc3Mix", 0.48f }, { "osc3_mode", 1.0f }, { "osc3Semi", 19.0f },
-            { "filter1Model", 10.0f }, { "filter1Cutoff", 4400.0f }, { "filter1Res", 0.28f },
-            { "lfo1Wave", 6.0f }, { "lfo1Rate", 0.38f },
-            { "env1A", 1.100f }, { "env1D", 2.400f }, { "env1S", 0.80f }, { "env1R", 3.800f },
-            { "mod1Src", 4.0f },  { "mod1Dst", 2.0f },  { "mod1Amt", 0.64f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 5.0f },  { "mod2Amt", 0.44f },
-            { "softKnob1Func", 17.0f }, { "softKnob2Func", 68.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.52f }, { "delayMix", 0.44f }, { "delayTime", 470.0f },
-            { "reverbType", 3.0f }, { "reverbMix", 0.68f }, { "reverbDecay", 11.0f }, { "reverbSize", 2.1f }
-        }
-    });
-
-    // 181: Cine Dark Pulse Underscore
-    presets.push_back({
-        "Cine Dark Pulse Underscore", "Arp / Seq", "Redtails Audio Lab",
-        {
-            { "osc1Bank", 4.0f }, { "osc1Wave", 0.0f }, { "osc2Wave", 6.0f }, { "osc3Wave", 13.0f }, { "wavePos", 0.26f },
-            { "unisonVoices", 1.0f }, { "unisonDetune", 0.16f }, { "unisonSpread", 0.56f },
-            { "osc2Mix", 0.56f }, { "osc2Semi", -12.0f }, { "osc2Fine", 6.0f },
-            { "subMix", 0.58f }, { "subShape", 1.0f },
-            { "filter1Model", 13.0f }, { "filter1Cutoff", 520.0f }, { "filter1Res", 0.36f }, { "filter1EnvAmt", 0.54f }, { "filter1Drive", 0.38f },
-            { "arpMode", 1.0f }, { "arpRate", 4.0f }, { "arpOctaves", 1.0f }, { "arpNoteLength", 0.42f },
-            { "env1A", 0.001f }, { "env1D", 0.190f }, { "env1S", 0.12f }, { "env1R", 0.110f },
-            { "mod1Src", 11.0f }, { "mod1Dst", 9.0f },  { "mod1Amt", 0.58f },
-            { "mod2Src", 7.0f },  { "mod2Dst", 9.0f },  { "mod2Amt", 0.42f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 42.0f }, { "softKnob3Func", 94.0f },
-            { "delayMix", 0.32f }, { "delayTime", 340.0f }, { "reverbMix", 0.32f }, { "reverbDecay", 3.6f }
-        }
-    });
-
-    // 182: Cine Quantum Reverse Swell
-    presets.push_back({
-        "Cine Quantum Reverse Swell", "FX / Atmos", "Redtails Audio Lab",
-        {
-            { "osc1Bank", 0.0f }, { "osc1Wave", 6.0f }, { "osc2Wave", 15.0f }, { "osc3Wave", 1.0f }, { "wavePos", 0.46f },
-            { "unisonVoices", 3.0f }, { "unisonDetune", 0.28f }, { "unisonSpread", 0.90f },
-            { "osc2Mix", 0.72f }, { "osc2Semi", 12.0f }, { "osc2Fine", 9.0f },
-            { "noiseLevel", 0.36f }, { "noiseColor", 0.76f },
-            { "filter1Model", 7.0f }, { "filter1Cutoff", 460.0f }, { "filter1Res", 0.34f }, { "filter1EnvAmt", 0.76f },
-            { "env1A", 1.600f }, { "env1D", 0.120f }, { "env1S", 0.92f }, { "env1R", 0.180f },
-            { "env2A", 1.750f }, { "env2D", 0.100f }, { "env2S", 0.95f }, { "env2R", 0.160f },
-            { "mod1Src", 2.0f },  { "mod1Dst", 9.0f },  { "mod1Amt", 0.80f },
-            { "mod2Src", 2.0f },  { "mod2Dst", 2.0f },  { "mod2Amt", 0.54f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 17.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.44f }, { "delayMix", 0.30f }, { "reverbType", 3.0f }, { "reverbMix", 0.56f }, { "reverbDecay", 6.8f }
-        }
-    });
-
-    // 183: Cine Alien Hive Drone
-    presets.push_back({
-        "Cine Alien Hive Drone", "FX / Atmos", "Redtails Audio Lab",
-        {
-            { "osc1Bank", 4.0f }, { "osc1Wave", 12.0f }, { "osc2Wave", 2.0f }, { "osc3Wave", 12.0f }, { "wavePos", 0.58f },
-            { "unisonVoices", 2.0f }, { "unisonDetune", 0.30f }, { "unisonSpread", 0.88f },
-            { "osc2Mix", 0.74f }, { "osc2Semi", -12.0f }, { "osc2Fine", 17.0f },
-            { "ringModMix", 0.56f }, { "xmodOsc3Filt", 0.34f },
-            { "filter1Model", 15.0f }, { "filterRouting", 1.0f },
-            { "filter1Cutoff", 880.0f }, { "filter1Res", 0.58f }, { "filter1Drive", 0.56f },
-            { "filter2Mode", 8.0f }, { "filter2Cutoff", 1150.0f }, { "filter2Res", 0.68f },
-            { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.21f }, { "lfo2Wave", 6.0f }, { "lfo2Sync", 0.0f }, { "lfo2Rate", 0.31f },
-            { "env1A", 0.850f }, { "env1D", 1.800f }, { "env1S", 0.88f }, { "env1R", 2.400f },
-            { "mod1Src", 4.0f },  { "mod1Dst", 13.0f }, { "mod1Amt", 0.62f },
-            { "mod2Src", 5.0f },  { "mod2Dst", 9.0f },  { "mod2Amt", 0.48f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 12.0f }, { "softKnob3Func", 91.0f },
-            { "chorusMix", 0.38f }, { "reverbType", 3.0f }, { "reverbMix", 0.58f }, { "reverbDecay", 8.2f }
-        }
-    });
-
-    // 184: Cine Orbital Laser Downer
-    presets.push_back({
-        "Cine Orbital Laser Downer", "FX / Atmos", "Redtails Audio Lab",
-        {
-            { "osc1Bank", 0.0f }, { "osc1Wave", 2.0f }, { "osc2Wave", 12.0f }, { "osc3Wave", 4.0f }, { "wavePos", 0.48f },
-            { "unisonVoices", 1.0f }, { "unisonDetune", 0.24f }, { "unisonSpread", 0.80f },
-            { "osc2Mix", 0.68f }, { "osc2Semi", 12.0f },
-            { "filter1Model", 15.0f }, { "filter1Cutoff", 4800.0f }, { "filter1Res", 0.84f }, { "filter1EnvAmt", 0.72f }, { "filter1Drive", 0.54f },
-            { "env1A", 0.005f }, { "env1D", 2.200f }, { "env1S", 0.0f }, { "env1R", 1.400f },
-            { "env2A", 0.005f }, { "env2D", 1.900f }, { "env2S", 0.0f }, { "env2R", 1.200f },
-            { "xmodEnv2Pitch", 0.90f },
-            { "mod1Src", 2.0f },  { "mod1Dst", 1.0f },  { "mod1Amt", 0.92f },
-            { "mod2Src", 2.0f },  { "mod2Dst", 3.0f },  { "mod2Amt", 0.88f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 42.0f }, { "softKnob3Func", 94.0f },
-            { "delayMix", 0.42f }, { "delayTime", 360.0f }, { "delayFeedback", 0.54f }, { "reverbMix", 0.52f }, { "reverbDecay", 6.4f }
-        }
-    });
-
-    // 185: Cine Cosmic Wind Tunnel
-    presets.push_back({
-        "Cine Cosmic Wind Tunnel", "FX / Atmos", "Redtails Audio Lab",
-        {
-            { "osc1Bank", 0.0f }, { "osc1Wave", 13.0f }, { "osc2Wave", 13.0f }, { "osc3Wave", 4.0f }, { "wavePos", 0.36f },
-            { "unisonVoices", 2.0f }, { "unisonDetune", 0.26f }, { "unisonSpread", 0.92f },
-            { "osc2Mix", 0.36f }, { "osc2Semi", 0.0f }, { "osc2Fine", 9.0f },
-            { "noiseLevel", 0.82f }, { "noiseColor", 0.56f },
-            { "filter1Model", 2.0f }, { "semMorph", 0.46f }, { "filterRouting", 2.0f },
-            { "filter1Cutoff", 960.0f }, { "filter1Res", 0.66f },
-            { "filter2Mode", 1.0f }, { "filter2Cutoff", 1550.0f }, { "filter2Res", 0.72f },
-            { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.14f }, { "lfo2Wave", 6.0f }, { "lfo2Sync", 0.0f }, { "lfo2Rate", 0.22f },
-            { "env1A", 0.950f }, { "env1D", 1.800f }, { "env1S", 0.86f }, { "env1R", 2.600f },
-            { "mod1Src", 4.0f },  { "mod1Dst", 9.0f },  { "mod1Amt", 0.58f },
-            { "mod2Src", 5.0f },  { "mod2Dst", 13.0f }, { "mod2Amt", 0.62f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 42.0f }, { "softKnob3Func", 91.0f },
-            { "phaserMix", 0.36f }, { "delayMix", 0.36f }, { "reverbType", 3.0f }, { "reverbMix", 0.62f }, { "reverbDecay", 8.8f }
-        }
-    });
-
-    // 186: Cine Industrial Anvil Hit
-    presets.push_back({
-        "Cine Industrial Anvil Hit", "Drums / Perc", "Redtails Audio Lab",
-        {
-            { "osc1Bank", 3.0f }, { "osc1Wave", 8.0f }, { "osc2Wave", 12.0f }, { "osc3Wave", 8.0f }, { "wavePos", 0.68f },
-            { "unisonVoices", 1.0f }, { "unisonDetune", 0.26f }, { "unisonSpread", 0.82f },
-            { "osc2Mix", 0.82f }, { "osc2Semi", 19.0f }, { "osc2Fine", 22.0f },
-            { "osc3Mix", 0.62f }, { "osc3_mode", 5.0f }, { "osc3Semi", 26.0f },
-            { "ringModMix", 0.72f }, { "noiseLevel", 0.42f }, { "noiseColor", 0.88f }, { "osc_punch", 0.82f },
-            { "filter1Model", 11.0f }, { "filterRouting", 0.0f },
-            { "filter1Cutoff", 2200.0f }, { "filter1Res", 0.74f }, { "filter1Drive", 0.66f },
-            { "filter2Mode", 10.0f }, { "filter2Cutoff", 1450.0f }, { "filter2Res", 0.68f },
-            { "distortionType", 4.0f }, { "distortionIntensity", 0.52f },
-            { "env1A", 0.0005f }, { "env1D", 1.350f }, { "env1S", 0.0f }, { "env1R", 1.100f },
-            { "mod1Src", 7.0f },  { "mod1Dst", 9.0f },  { "mod1Amt", 0.48f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 11.0f }, { "mod2Amt", 0.50f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 12.0f }, { "softKnob3Func", 91.0f },
-            { "reverbType", 3.0f }, { "reverbMix", 0.58f }, { "reverbDecay", 7.8f }
-        }
-    });
-
-    // 187: Cine Blade Noir Rain Pad
-    presets.push_back({
-        "Cine Blade Noir Rain Pad", "Pad", "Redtails Audio Lab",
-        {
-            { "osc1Bank", 1.0f }, { "osc1Wave", 0.0f }, { "osc2Wave", 12.0f }, { "osc3Wave", 2.0f }, { "wavePos", 0.30f },
-            { "unisonVoices", 2.0f }, { "unisonDetune", 0.26f }, { "unisonSpread", 0.88f },
-            { "osc2Mix", 0.78f }, { "osc2Semi", 0.0f }, { "osc2Fine", -11.0f },
-            { "vintageDrift", 0.64f }, { "voiceSpread", 0.82f },
-            { "filter1Model", 0.0f }, { "filter1Cutoff", 1250.0f }, { "filter1Res", 0.28f }, { "filter1EnvAmt", 0.42f },
-            { "lfo1Wave", 0.0f }, { "lfo1Rate", 4.6f },
-            { "env1A", 0.560f }, { "env1D", 1.800f }, { "env1S", 0.78f }, { "env1R", 2.600f },
-            { "mod1Src", 8.0f },  { "mod1Dst", 9.0f },  { "mod1Amt", 0.50f },
-            { "mod2Src", 9.0f },  { "mod2Dst", 1.0f },  { "mod2Amt", 0.14f },
-            { "mod3Src", 11.0f }, { "mod3Dst", 9.0f },  { "mod3Amt", 0.46f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 91.0f }, { "softKnob3Func", 68.0f },
-            { "chorusMix", 0.44f }, { "delayMix", 0.24f }, { "reverbType", 3.0f }, { "reverbMix", 0.64f }, { "reverbDecay", 9.6f }, { "reverbSize", 2.0f }
-        }
-    });
-
-    // 188: Cine Reactor Core Rumble
-    presets.push_back({
-        "Cine Reactor Core Rumble", "FX / Atmos", "Redtails Audio Lab",
-        {
-            { "osc1Bank", 4.0f }, { "osc1Wave", 13.0f }, { "osc2Wave", 3.0f }, { "osc3Wave", 0.0f }, { "wavePos", 0.34f },
-            { "unisonVoices", 1.0f }, { "unisonDetune", 0.22f }, { "unisonSpread", 0.76f },
-            { "osc2Mix", 0.72f }, { "osc2Semi", -12.0f }, { "osc2Fine", 8.0f },
-            { "subMix", 0.84f }, { "subShape", 0.0f }, { "noiseLevel", 0.28f }, { "noiseColor", 0.24f },
-            { "filter1Model", 13.0f }, { "filter1Cutoff", 240.0f }, { "filter1Res", 0.32f }, { "filter1Drive", 0.64f },
-            { "characterMode", 2.0f }, { "analogBoost", 0.70f }, { "distortionType", 3.0f }, { "distortionIntensity", 0.46f }, { "eqLowGain", 5.0f },
-            { "lfo1Wave", 0.0f }, { "lfo1Rate", 0.28f },
-            { "env1A", 0.720f }, { "env1D", 1.600f }, { "env1S", 0.88f }, { "env1R", 2.200f },
-            { "mod1Src", 4.0f },  { "mod1Dst", 9.0f },  { "mod1Amt", 0.38f },
-            { "mod2Src", 11.0f }, { "mod2Dst", 11.0f }, { "mod2Amt", 0.52f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 12.0f }, { "softKnob3Func", 91.0f },
-            { "reverbType", 3.0f }, { "reverbMix", 0.48f }, { "reverbDecay", 6.5f }
-        }
-    });
-
-    // 189: Cine Hyperdrive Warp Riser
-    presets.push_back({
-        "Cine Hyperdrive Warp Riser", "FX / Atmos", "Redtails Audio Lab",
-        {
-            { "osc1Bank", 0.0f }, { "osc1Wave", 2.0f }, { "osc2Wave", 10.0f }, { "osc3Wave", 15.0f }, { "wavePos", 0.30f },
-            { "unisonVoices", 3.0f }, { "unisonDetune", 0.26f }, { "unisonSpread", 0.94f },
-            { "osc2Mix", 0.76f }, { "osc2Semi", 0.0f }, { "osc2Fine", 14.0f },
-            { "filter1Model", 6.0f }, { "filter1Cutoff", 520.0f }, { "filter1Res", 0.56f }, { "filter1EnvAmt", 0.74f }, { "filter1Drive", 0.46f },
-            { "lfo1Wave", 0.0f }, { "lfo1Rate", 1.2f },
-            { "env1A", 1.400f }, { "env1D", 3.000f }, { "env1S", 0.90f }, { "env1R", 2.000f },
-            { "env2A", 2.800f }, { "env2D", 2.400f }, { "env2S", 0.95f }, { "env2R", 1.600f },
-            { "mod1Src", 4.0f },  { "mod1Dst", 1.0f },  { "mod1Amt", 0.28f },
-            { "mod2Src", 2.0f },  { "mod2Dst", 16.0f }, { "mod2Amt", 0.86f },
-            { "mod3Src", 2.0f },  { "mod3Dst", 3.0f },  { "mod3Amt", 0.84f },
-            { "softKnob1Func", 40.0f }, { "softKnob2Func", 68.0f }, { "softKnob3Func", 91.0f },
-            { "phaserMix", 0.46f }, { "delayMix", 0.38f }, { "reverbType", 3.0f }, { "reverbMix", 0.56f }, { "reverbDecay", 7.8f }
-        }
-    });
-}
-
-} // namespace Redtails::Synth
+            { "osc1Bank", 0.0f }, { "osc1Wave", 11.0f }, { "osc2Wave", 12.0f }, { "osc3Wave", 3.0f },
+            { "wavePos", 0.6f }, { "unisonVoices", 1.0f }, { "unisonDetune", 0.22f }, { "unisonSpread", 0.86f },
+            { "osc2Mix", 0.66f }, { "osc2Semi", 7.0f }, { "ringModMix", 0.46f }, { "noiseLevel", 0.34f },
+            { "noiseColor", 0.84f }, { "filter1Model", 8.0f }, { "filterRouting", 0.0f }, { "filter1Cutoff", 1380.0f },
+            { "filter1Res", 0.84f }, { "filter2Mode", 10.0f }, { "filter2Cutoff", 1820.0f }, { "filter2Res", 0.74f },
+            { "lf
