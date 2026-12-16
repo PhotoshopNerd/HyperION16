@@ -15,9 +15,14 @@ struct FactoryPreset {
 
 } // namespace Redtails::Synth
 
-#include "ExpandedFactoryPresets.h"
 #include "ExpandedFactoryPresets2.h"
 #include "ExpandedFactoryPresets3.h"
+#include "ExpandedFactoryPresets.h"
+#include "MegaFactoryPresets.h"
+
+// Inside buildFactoryPresets():
+appendExpandedFactoryPresets(presets);
+appendMegaFactoryPresets(presets);
 
 namespace Redtails::Synth {
 
