@@ -23,6 +23,21 @@
 
 class HyperION16AudioProcessor : public juce::AudioProcessor {
 public:
+    // One-pole DC blocker (~20-30 Hz HPF at 44.1/48 kHz) to prevent DC offset pops in rectifier modes
+    struct DCBlocker {
+        float x1 = 0.0f;
+        float y1 = 0.0f;
+
+        void reset() noexcept { x1 = y1 = 0.0f; }
+
+        inline float process(float x) noexcept {
+            const float y = x - x1 + 0.995f * y1;
+            x1 = x;
+            y1 = y;
+            return y;
+        }
+    };
+
     // Lock-free cached atomic parameter pointers (zero string/map lookups on the audio thread)
     struct ParamPointers {
         struct ModSlotPtrs {
@@ -410,6 +425,7 @@ public:
 
 private:
     void cacheParameterPointers();
+    void sanitizeLoadedPresetState();
     void syncActivePartFromProcessorState();
     void syncPartParamValuesFromTree(int partIndex, const juce::ValueTree& stateTree);
     void syncActivePartParamValuesFromLiveAPVTS(int activePartIdx) noexcept;
@@ -437,6 +453,7 @@ private:
     double currentSampleRate = 44100.0;
     float distHoldL = 0.0f, distHoldR = 0.0f;
     int   distHoldCounter = 0;
+    DCBlocker distDcL, distDcR;
 
     // Phase 2: Per-part monophonic / legato held-note stacks
     std::array<std::vector<int>, Redtails::Synth::MultiTimbralEngine::kNumParts> monoNoteStacks;

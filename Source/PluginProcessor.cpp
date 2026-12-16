@@ -95,6 +95,8 @@ public:
         lofiHoldL = lofiHoldR = 0.0f;
         lofiRateCounter = 0;
         lofiFilterL = lofiFilterR = 0.0f;
+        satDcL.reset();
+        satDcR.reset();
         cascadeStateL.fill(0.0f);
         cascadeStateR.fill(0.0f);
 
@@ -323,6 +325,11 @@ public:
         float voiceGainR = offsets.gainR;
 
         const bool hasAudioRateFilterFM = (xmod.osc3ToF1Cutoff > 0.001f);
+        const bool osc3ForcedByMod = (xmod.osc3ToOsc1Pitch > 0.001f)
+                                  || (xmod.osc3ToWavePos > 0.001f)
+                                  || hasAudioRateFilterFM
+                                  || (oscFmAmtVal > 0.001f && oscFmModeVal >= 3);
+        const int effectiveOsc3Mode = (osc3ModeVal != 0) ? osc3ModeVal : (osc3ForcedByMod ? 6 : 0);
         const float lofiBitSteps = (satLoFiModeVal == 1 && satLoFiAmtVal > 0.001f)
             ? std::pow(2.0f, 12.0f - satLoFiAmtVal * 10.0f) : 1.0f;
         const float lofiInvBitSteps = 1.0f / lofiBitSteps;
@@ -403,13 +410,13 @@ public:
                 const bool needOsc3Ctrl = (osc3Mix > 0.001f) || (xmod.osc3ToOsc1Pitch > 0.001f)
                                        || (xmod.osc3ToWavePos > 0.001f) || hasAudioRateFilterFM
                                        || (oscFmAmtVal > 0.001f && oscFmModeVal >= 3);
-                if (needOsc3Ctrl && osc3ModeVal != 0) {
+                if (needOsc3Ctrl && effectiveOsc3Mode != 0) {
                     const double osc3ModSemis = static_cast<double>(getMod(Redtails::Synth::ModDest::Osc3Pitch)) * 24.0;
-                    const double freq3 = (osc3ModeVal == 1)
+                    const double freq3 = (effectiveOsc3Mode == 1)
                         ? freq1
                         : 440.0 * std::pow(2.0, (baseNote + static_cast<double>(osc3SemiBase + osc3FineBase * 0.01f) + osc3ModSemis - 69.0) / 12.0);
                     cachedOsc3Inc = std::min(0.48, freq3 * invSrSafe);
-                    if (osc3ModeVal == 1 || osc3ModeVal == 6) {
+                    if (effectiveOsc3Mode == 1 || effectiveOsc3Mode == 6) {
                         osc3.setFrequency(freq3);
                         osc3.setMorphPosition(1.0f - effWavePos);
                         osc3.setUnison(1, 0.0f, 0.0f);
@@ -464,14 +471,15 @@ public:
 
             float s3L = 0.0f, s3R = 0.0f;
             const bool needOsc3 = (osc3Mix > 0.001f) || (xmod.osc3ToOsc1Pitch > 0.001f)
-                               || (xmod.osc3ToWavePos > 0.001f) || hasAudioRateFilterFM;
-            if (needOsc3 && osc3ModeVal != 0) {
-                if (osc3ModeVal >= 2 && osc3ModeVal <= 5) {
+                               || (xmod.osc3ToWavePos > 0.001f) || hasAudioRateFilterFM
+                               || (oscFmAmtVal > 0.001f && oscFmModeVal >= 3);
+            if (needOsc3 && effectiveOsc3Mode != 0) {
+                if (effectiveOsc3Mode >= 2 && effectiveOsc3Mode <= 5) {
                     // Built-in TI2 Osc 3 analog waveforms: 2=Saw, 3=Pulse, 4=Triangle, 5=Sine (6=Wavetable falls through to table3)
                     float s3 = 0.0f;
-                    if (osc3ModeVal == 2)      s3 = static_cast<float>(2.0 * osc3BuiltinPhase - 1.0);
-                    else if (osc3ModeVal == 3) s3 = (osc3BuiltinPhase < 0.5) ? 0.9f : -0.9f;
-                    else if (osc3ModeVal == 4) s3 = static_cast<float>((osc3BuiltinPhase < 0.5) ? (4.0 * osc3BuiltinPhase - 1.0) : (3.0 - 4.0 * osc3BuiltinPhase));
+                    if (effectiveOsc3Mode == 2)      s3 = static_cast<float>(2.0 * osc3BuiltinPhase - 1.0);
+                    else if (effectiveOsc3Mode == 3) s3 = (osc3BuiltinPhase < 0.5) ? 0.9f : -0.9f;
+                    else if (effectiveOsc3Mode == 4) s3 = static_cast<float>((osc3BuiltinPhase < 0.5) ? (4.0 * osc3BuiltinPhase - 1.0) : (3.0 - 4.0 * osc3BuiltinPhase));
                     else                       s3 = static_cast<float>(std::sin(osc3BuiltinPhase * juce::MathConstants<double>::twoPi));
                     osc3BuiltinPhase += cachedOsc3Inc;
                     if (osc3BuiltinPhase >= 1.0) osc3BuiltinPhase -= 1.0;
@@ -502,9 +510,12 @@ public:
                 else                        fmModSignal = lastOsc3Mono;           // In L/R / Osc3
             }
 
-            const double xmodSemis = static_cast<double>(lastOsc3Mono * xmod.osc3ToOsc1Pitch * 24.0f)
-                                   + static_cast<double>(e2 * xmod.env2ToOsc1Pitch * 24.0f)
-                                   + static_cast<double>(fmModSignal * oscFmAmtVal * 24.0f);
+            const float osc3PitchTaper = xmod.osc3ToOsc1Pitch * xmod.osc3ToOsc1Pitch;
+            const float env2PitchTaper = xmod.env2ToOsc1Pitch * std::abs(xmod.env2ToOsc1Pitch);
+            const float fmAmtTaper     = oscFmAmtVal * oscFmAmtVal;
+            const double xmodSemis = static_cast<double>(lastOsc3Mono * osc3PitchTaper * 24.0f)
+                                   + static_cast<double>(e2 * env2PitchTaper * 24.0f)
+                                   + static_cast<double>(fmModSignal * fmAmtTaper * 24.0f);
             const double osc1FreqMult = (std::abs(xmodSemis) > 1.0e-4) ? std::pow(2.0, xmodSemis / 12.0) : 1.0;
             const float  osc1MorphOff = lastOsc3Mono * xmod.osc3ToWavePos * 0.5f;
 
@@ -613,9 +624,9 @@ public:
                         wetR = lofiHoldR;
                         break;
                     }
-                    case 3: { // Full-wave Rectifier
-                        wetL = std::abs(wetL) * 2.0f - 0.5f;
-                        wetR = std::abs(wetR) * 2.0f - 0.5f;
+                    case 3: { // Full-wave Rectifier (DC-blocked)
+                        wetL = satDcL.process(std::abs(wetL) * 2.0f);
+                        wetR = satDcR.process(std::abs(wetR) * 2.0f);
                         break;
                     }
                     case 4: { // WaveShaper
@@ -722,6 +733,7 @@ private:
     float lofiHoldL = 0.0f, lofiHoldR = 0.0f;
     int lofiRateCounter = 0;
     float lofiFilterL = 0.0f, lofiFilterR = 0.0f;
+    HyperION16AudioProcessor::DCBlocker satDcL, satDcR;
     std::array<float, 4> cascadeStateL { 0.0f, 0.0f, 0.0f, 0.0f };
     std::array<float, 4> cascadeStateR { 0.0f, 0.0f, 0.0f, 0.0f };
 
@@ -797,9 +809,33 @@ void HyperION16AudioProcessor::syncPartParamValuesFromTree(int partIndex, const 
             paramMap[idVar.toString().toStdString()] = static_cast<float>(child.getProperty("value", 0.0f));
     }
 
+    static const std::unordered_map<std::string, std::string> kParamAliases = {
+        { "osc3_mode",        "osc3Mode" },
+        { "osc_fm_mode",      "oscFmMode" },
+        { "osc_fm_amount",    "oscFmAmount" },
+        { "osc_punch",        "oscPunch" },
+        { "osc_phase_init",   "oscPhaseInit" },
+        { "wt_formant_shift", "wtFormantShift" },
+        { "osc3Mode",         "osc3_mode" },
+        { "oscFmMode",        "osc_fm_mode" },
+        { "oscFmAmount",      "osc_fm_amount" },
+        { "oscPunch",         "osc_punch" },
+        { "oscPhaseInit",     "osc_phase_init" },
+        { "wtFormantShift",   "wt_formant_shift" }
+    };
+
     auto readParam = [&](const juce::String& id, float fallback) -> float {
-        const auto it = paramMap.find(id.toStdString());
-        return (it != paramMap.end()) ? it->second : fallback;
+        const auto key = id.toStdString();
+        const auto it = paramMap.find(key);
+        if (it != paramMap.end())
+            return it->second;
+        const auto aliasIt = kParamAliases.find(key);
+        if (aliasIt != kParamAliases.end()) {
+            const auto altIt = paramMap.find(aliasIt->second);
+            if (altIt != paramMap.end())
+                return altIt->second;
+        }
+        return fallback;
     };
 
     auto store = [&](std::atomic<float>& target, const char* id, float fallback) {
@@ -1142,6 +1178,7 @@ bool HyperION16AudioProcessor::loadPresetForPart(int partIndex, const juce::Stri
 
     const bool loaded = presetManager.loadPresetById(presetId, apvts);
     if (loaded) {
+        sanitizeLoadedPresetState();
         targetPart.patchState = apvts.copyState();
         targetPart.patchId    = presetManager.getCurrentPresetId();
         targetPart.patchName  = presetManager.getCurrentPresetName();
@@ -1681,6 +1718,8 @@ void HyperION16AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBl
     analogBoostL.prepare(eqSpec); analogBoostR.prepare(eqSpec);
     distHoldL = distHoldR = 0.0f;
     distHoldCounter = 0;
+    distDcL.reset();
+    distDcR.reset();
 }
 
 void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) {
@@ -1995,7 +2034,6 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
                 case 4: return std::clamp(x * drive, -0.85f, 0.85f);                   // Hard
                 case 5: return std::clamp(x * (drive * 1.5f), -1.0f, 1.0f);            // Digital
                 case 6: return std::sin(std::clamp(x * drive, -3.14159f, 3.14159f));   // Shaper
-                case 7: return std::abs(std::tanh(x * drive)) * 2.0f - 1.0f;           // Rectifier
                 case 8: return std::round(x * qSteps) / qSteps;                        // BitReducer
                 default: return x;
             }
@@ -2010,6 +2048,11 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
                 }
                 chL[i] = chL[i] + (distHoldL - chL[i]) * distAmt;
                 chR[i] = chR[i] + (distHoldR - chR[i]) * distAmt;
+            } else if (distType == 7) { // Rectifier (DC-blocked)
+                const float rectL = distDcL.process(std::abs(std::tanh(chL[i] * drive)) * 2.0f);
+                const float rectR = distDcR.process(std::abs(std::tanh(chR[i] * drive)) * 2.0f);
+                chL[i] = chL[i] + (rectL - chL[i]) * distAmt;
+                chR[i] = chR[i] + (rectR - chR[i]) * distAmt;
             } else {
                 chL[i] = chL[i] + (shapeDist(chL[i]) - chL[i]) * distAmt;
                 chR[i] = chR[i] + (shapeDist(chR[i]) - chR[i]) * distAmt;
@@ -2089,6 +2132,22 @@ const juce::String HyperION16AudioProcessor::getProgramName(int index) {
     return presetManager.getFactoryBank().getPresetName(index);
 }
 
+void HyperION16AudioProcessor::sanitizeLoadedPresetState() {
+    auto* routingRaw = apvts.getRawParameterValue("filterRouting");
+    auto* f2ModeRaw  = apvts.getRawParameterValue("filter2Mode");
+    auto* f2CutRaw   = apvts.getRawParameterValue("filter2Cutoff");
+    if (routingRaw != nullptr && f2ModeRaw != nullptr && f2CutRaw != nullptr) {
+        const int routing = static_cast<int>(routingRaw->load(std::memory_order_relaxed));
+        const int f2Mode  = static_cast<int>(f2ModeRaw->load(std::memory_order_relaxed));
+        const float f2Cut = f2CutRaw->load(std::memory_order_relaxed);
+        const bool f2IsHighPass = (f2Mode == 2 || f2Mode == 6);
+        if (routing == 0 && f2IsHighPass && f2Cut >= 13500.0f) {
+            if (auto* p = apvts.getParameter("filter2Cutoff"))
+                p->setValueNotifyingHost(p->convertTo0to1(120.0f));
+        }
+    }
+}
+
 void HyperION16AudioProcessor::loadFactoryPreset(int index) {
     const int numPresets = presetManager.getFactoryBank().getNumPresets();
     if (numPresets <= 0)
@@ -2096,6 +2155,7 @@ void HyperION16AudioProcessor::loadFactoryPreset(int index) {
 
     const int clamped = std::clamp(index, 0, numPresets - 1);
     if (presetManager.loadFactoryPreset(clamped, apvts)) {
+        sanitizeLoadedPresetState();
         currentProgramIndex.store(clamped, std::memory_order_relaxed);
         {
             const juce::SpinLock::ScopedLockType lock(stateStringLock);
@@ -2110,6 +2170,8 @@ void HyperION16AudioProcessor::loadFactoryPreset(int index) {
 bool HyperION16AudioProcessor::loadPresetById(const juce::String& id) {
     if (!presetManager.loadPresetById(id, apvts))
         return false;
+
+    sanitizeLoadedPresetState();
 
     Redtails::Synth::PresetManager::PresetEntry entry;
     if (presetManager.getCurrentPresetEntry(entry) && entry.isFactory)
@@ -2135,6 +2197,8 @@ bool HyperION16AudioProcessor::stepActivePreset(
 
     if (!presetManager.stepPreset(delta, effectiveFilter, apvts))
         return false;
+
+    sanitizeLoadedPresetState();
 
     Redtails::Synth::PresetManager::PresetEntry entry;
     if (presetManager.getCurrentPresetEntry(entry) && entry.isFactory)
