@@ -367,6 +367,103 @@ bool PresetManager::loadPresetById(const juce::String& id, juce::AudioProcessorV
     return true;
 }
 
+bool PresetManager::loadPresetByIdToTree(const juce::String& id, juce::ValueTree& outTree)
+{
+    PresetEntry entry;
+    if (!findPresetById(id, entry))
+        return false;
+
+    const juce::Identifier rootType = outTree.isValid()
+        ? outTree.getType()
+        : juce::Identifier("PARAMETERS");
+
+    auto setParamInTree = [](juce::ValueTree& tree, const juce::String& paramId, float value) {
+        for (int i = 0; i < tree.getNumChildren(); ++i) {
+            auto child = tree.getChild(i);
+            if (child.hasType("PARAM") && child.getProperty("id").toString() == paramId) {
+                child.setProperty("value", value, nullptr);
+                return;
+            }
+        }
+        juce::ValueTree node("PARAM");
+        node.setProperty("id", paramId, nullptr);
+        node.setProperty("value", value, nullptr);
+        tree.addChild(node, -1, nullptr);
+    };
+
+    if (entry.isFactory) {
+        if (factoryBank.getNumPresets() <= 0)
+            return false;
+
+        const auto& preset = factoryBank.getPreset(entry.factoryIndex);
+        juce::ValueTree freshTree(rootType);
+
+        // Preserve UI theme settings if present on the incoming tree
+        if (outTree.isValid()) {
+            for (int i = 0; i < outTree.getNumChildren(); ++i) {
+                const auto child = outTree.getChild(i);
+                const auto pid = child.getProperty("id").toString();
+                if (child.hasType("PARAM") && (pid == "uiTheme" || pid == "autoTheme"))
+                    freshTree.addChild(child.createCopy(), -1, nullptr);
+            }
+        }
+
+        for (const auto& kv : preset.params)
+            setParamInTree(freshTree, kv.first, kv.second);
+
+        // Legacy/Factory parity (matches FactoryPresetBank::applyPreset):
+        // if osc3Mix > 0.001 and osc3_mode is unspecified, enable Wavetable mode (6).
+        if (preset.params.find("osc3_mode") == preset.params.end()) {
+            const auto mixIt = preset.params.find("osc3Mix");
+            if (mixIt != preset.params.end() && mixIt->second > 0.001f)
+                setParamInTree(freshTree, "osc3_mode", 6.0f);
+        }
+
+        PatchTranslator::migrateStateTree(freshTree);
+        outTree = std::move(freshTree);
+    } else {
+        auto xml = juce::XmlDocument::parse(entry.file);
+        if (xml == nullptr)
+            return false;
+
+        const juce::String stateTypeStr = rootType.toString();
+        juce::ValueTree parsedTree;
+
+        if (auto* paramsXml = xml->getChildByName(stateTypeStr)) {
+            parsedTree = juce::ValueTree::fromXml(*paramsXml);
+        } else if (xml->hasTagName(stateTypeStr)) {
+            parsedTree = juce::ValueTree::fromXml(*xml);
+        } else {
+            juce::ValueTree fallbackTree(rootType);
+            int appliedCount = 0;
+            for (auto* child : xml->getChildIterator()) {
+                if (child->hasTagName("Param") || child->hasTagName("PARAM")) {
+                    const auto paramId = child->getStringAttribute("id");
+                    const float val = static_cast<float>(child->getDoubleAttribute("value", 0.0));
+                    if (paramId.isNotEmpty()) {
+                        setParamInTree(fallbackTree, paramId, val);
+                        ++appliedCount;
+                    }
+                }
+            }
+            if (appliedCount > 0)
+                parsedTree = std::move(fallbackTree);
+        }
+
+        if (!parsedTree.isValid())
+            return false;
+
+        PatchTranslator::migrateStateTree(parsedTree);
+        outTree = std::move(parsedTree);
+    }
+
+    const juce::ScopedLock sl(lock);
+    currentPresetId   = entry.id;
+    currentPresetName = entry.name;
+    currentBankName   = entry.bank;
+    return true;
+}
+
 bool PresetManager::loadFactoryPreset(int factoryIndex, juce::AudioProcessorValueTreeState& apvts)
 {
     const int clamped = std::clamp(factoryIndex, 0, std::max(0, factoryBank.getNumPresets() - 1));

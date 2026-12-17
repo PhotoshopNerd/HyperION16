@@ -65,6 +65,7 @@ public:
 
     // Active preset state & bank-aware navigation
     bool loadPresetById(const juce::String& id, juce::AudioProcessorValueTreeState& apvts);
+    bool loadPresetByIdToTree(const juce::String& id, juce::ValueTree& outTree);
     bool loadFactoryPreset(int factoryIndex, juce::AudioProcessorValueTreeState& apvts);
     bool stepPreset(int delta, const FilterQuery& activeFilter, juce::AudioProcessorValueTreeState& apvts);
 
