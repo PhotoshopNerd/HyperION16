@@ -30,7 +30,9 @@ public:
         patternBox.onChange = [this] {
             auto& part = getActivePart();
             const int idx = std::max(0, patternBox.getSelectedId() - 1);
-            part.arpeggiator.loadFactoryPattern(idx, part.arpConfig);
+            part.updateArpeggiatorState([&](auto& config, auto& arpeggiator) {
+                arpeggiator.loadFactoryPattern(idx, config);
+            });
             refreshFromEngine();
         };
         addAndMakeVisible(patternBox);
@@ -39,13 +41,15 @@ public:
         modeBox.addItem("Up", 2);
         modeBox.addItem("Down", 3);
         modeBox.addItem("Up/Down", 4);
-        modeBox.addItem("Random", 5);
-        modeBox.addItem("Chord", 6);
-        modeBox.addItem("As Played", 7);
+        modeBox.addItem("Down/Up", 5);
+        modeBox.addItem("Random", 6);
+        modeBox.addItem("Chord", 7);
         modeBox.addItem("Converge", 8);
         modeBox.addItem("Diverge", 9);
         modeBox.onChange = [this] {
-            getActivePart().arpConfig.mode = static_cast<Redtails::Synth::ArpMode>(modeBox.getSelectedId() - 1);
+            getActivePart().updateArpeggiatorState([this](auto& config, auto&) {
+                config.mode = static_cast<Redtails::Synth::ArpMode>(modeBox.getSelectedId() - 1);
+            });
             repaint();
         };
         addAndMakeVisible(modeBox);
@@ -59,7 +63,9 @@ public:
         rateBox.addItem("1/2", 7);
         rateBox.addItem("1/4T", 8);
         rateBox.onChange = [this] {
-            getActivePart().arpConfig.rate = static_cast<Redtails::Synth::ArpRateDivision>(rateBox.getSelectedId() - 1);
+            getActivePart().updateArpeggiatorState([this](auto& config, auto&) {
+                config.rate = static_cast<Redtails::Synth::ArpRateDivision>(rateBox.getSelectedId() - 1);
+            });
         };
         addAndMakeVisible(rateBox);
 
@@ -68,7 +74,9 @@ public:
         octaveBox.addItem("3 Oct", 3);
         octaveBox.addItem("4 Oct", 4);
         octaveBox.onChange = [this] {
-            getActivePart().arpConfig.octaveRange = std::clamp(octaveBox.getSelectedId(), 1, 4);
+            getActivePart().updateArpeggiatorState([this](auto& config, auto&) {
+                config.octaveRange = std::clamp(octaveBox.getSelectedId(), 1, 4);
+            });
         };
         addAndMakeVisible(octaveBox);
 
@@ -78,7 +86,9 @@ public:
         };
         for (int i = 0; i < 11; ++i) scaleBox.addItem(kScaleNames[i], i + 1);
         scaleBox.onChange = [this] {
-            getActivePart().arpConfig.scaleType = static_cast<Redtails::Synth::ArpScaleType>(scaleBox.getSelectedId() - 1);
+            getActivePart().updateArpeggiatorState([this](auto& config, auto&) {
+                config.scaleType = static_cast<Redtails::Synth::ArpScaleType>(scaleBox.getSelectedId() - 1);
+            });
         };
         addAndMakeVisible(scaleBox);
 
@@ -87,7 +97,9 @@ public:
         };
         for (int i = 0; i < 12; ++i) rootBox.addItem(kRootNames[i], i + 1);
         rootBox.onChange = [this] {
-            getActivePart().arpConfig.scaleRoot = std::clamp(rootBox.getSelectedId() - 1, 0, 11);
+            getActivePart().updateArpeggiatorState([this](auto& config, auto&) {
+                config.scaleRoot = std::clamp(rootBox.getSelectedId() - 1, 0, 11);
+            });
         };
         addAndMakeVisible(rootBox);
 
@@ -95,7 +107,9 @@ public:
         gateSlider.setRange(10.0, 99.0, 1.0);
         gateSlider.textFromValueFunction = [](double v) { return "Gate: " + juce::String(static_cast<int>(v)) + "%"; };
         gateSlider.onValueChange = [this] {
-            getActivePart().arpConfig.globalGate01 = static_cast<float>(gateSlider.getValue()) * 0.01f;
+            getActivePart().updateArpeggiatorState([this](auto& config, auto&) {
+                config.globalGate01 = static_cast<float>(gateSlider.getValue()) * 0.01f;
+            });
         };
         addAndMakeVisible(gateSlider);
 
@@ -103,26 +117,38 @@ public:
         swingSlider.setRange(0.0, 75.0, 1.0);
         swingSlider.textFromValueFunction = [](double v) { return "Swing: " + juce::String(static_cast<int>(v)) + "%"; };
         swingSlider.onValueChange = [this] {
-            getActivePart().arpConfig.swing01 = static_cast<float>(swingSlider.getValue()) * 0.01f;
+            getActivePart().updateArpeggiatorState([this](auto& config, auto&) {
+                config.swing01 = static_cast<float>(swingSlider.getValue()) * 0.01f;
+            });
         };
         addAndMakeVisible(swingSlider);
 
         latchBtn.setButtonText("LATCH");
         latchBtn.setClickingTogglesState(true);
-        latchBtn.onClick = [this] { getActivePart().arpConfig.holdLatch = latchBtn.getToggleState(); };
+        latchBtn.onClick = [this] {
+            getActivePart().updateArpeggiatorState([this](auto& config, auto&) {
+                config.holdLatch = latchBtn.getToggleState();
+            });
+        };
         addAndMakeVisible(latchBtn);
 
         syncBtn.setButtonText("SYNC");
         syncBtn.setClickingTogglesState(true);
-        syncBtn.onClick = [this] { getActivePart().arpConfig.syncToHost = syncBtn.getToggleState(); };
+        syncBtn.onClick = [this] {
+            getActivePart().updateArpeggiatorState([this](auto& config, auto&) {
+                config.syncToHost = syncBtn.getToggleState();
+            });
+        };
         addAndMakeVisible(syncBtn);
 
         diceAllBtn.setButtonText("DICE ALL");
         diceAllBtn.getProperties().set("secondaryAccent", true);
         diceAllBtn.onClick = [this] {
             auto& part = getActivePart();
-            for (int l = 0; l < kNumLanes; ++l)
-                part.arpeggiator.randomizeLane(l, part.arpConfig.lanes[static_cast<size_t>(l)].length);
+            part.updateArpeggiatorState([](auto& config, auto& arpeggiator) {
+                for (int l = 0; l < kNumLanes; ++l)
+                    arpeggiator.randomizeLane(l, config.lanes[static_cast<size_t>(l)].length);
+            });
             repaint();
         };
         addAndMakeVisible(diceAllBtn);
@@ -144,7 +170,10 @@ public:
             ctrl.enableBtn.setButtonText("ON");
             ctrl.enableBtn.setClickingTogglesState(true);
             ctrl.enableBtn.onClick = [this, l] {
-                getActivePart().arpConfig.lanes[static_cast<size_t>(l)].enabled = laneControls[static_cast<size_t>(l)].enableBtn.getToggleState();
+                getActivePart().updateArpeggiatorState([this, l](auto& config, auto&) {
+                    config.lanes[static_cast<size_t>(l)].enabled =
+                        laneControls[static_cast<size_t>(l)].enableBtn.getToggleState();
+                });
                 repaint();
             };
             addAndMakeVisible(ctrl.enableBtn);
@@ -162,10 +191,11 @@ public:
             ctrl.lenSlider.setTooltip("Drag or double-click to set lane step count (1-32)");
             ctrl.lenSlider.textFromValueFunction = [](double v) { return "STEPS: " + juce::String(static_cast<int>(v)); };
             ctrl.lenSlider.onValueChange = [this, l] {
-                auto& cfg = getActivePart().arpConfig;
                 const int len = std::clamp(static_cast<int>(laneControls[static_cast<size_t>(l)].lenSlider.getValue()), 1, 32);
-                cfg.lanes[static_cast<size_t>(l)].length = len;
-                if (l == 0) cfg.numSteps = len;
+                getActivePart().updateArpeggiatorState([l, len](auto& config, auto&) {
+                    config.lanes[static_cast<size_t>(l)].length = len;
+                    if (l == 0) config.numSteps = len;
+                });
                 repaint();
             };
             addAndMakeVisible(ctrl.lenSlider);
@@ -184,8 +214,11 @@ public:
             ctrl.dirBox.addItem("RND", 4);
             ctrl.dirBox.setTooltip("Lane playback direction");
             ctrl.dirBox.onChange = [this, l] {
-                getActivePart().arpConfig.lanes[static_cast<size_t>(l)].direction =
-                    static_cast<Redtails::Synth::ArpLaneDirection>(laneControls[static_cast<size_t>(l)].dirBox.getSelectedId() - 1);
+                getActivePart().updateArpeggiatorState([this, l](auto& config, auto&) {
+                    config.lanes[static_cast<size_t>(l)].direction =
+                        static_cast<Redtails::Synth::ArpLaneDirection>(
+                            laneControls[static_cast<size_t>(l)].dirBox.getSelectedId() - 1);
+                });
             };
             addAndMakeVisible(ctrl.dirBox);
 
@@ -193,7 +226,9 @@ public:
             ctrl.shiftLeftBtn.setTooltip("Rotate lane steps left");
             ctrl.shiftLeftBtn.onClick = [this, l] {
                 auto& part = getActivePart();
-                part.arpeggiator.shiftLane(l, -1, part.arpConfig.lanes[static_cast<size_t>(l)].length);
+                part.updateArpeggiatorState([l](auto& config, auto& arpeggiator) {
+                    arpeggiator.shiftLane(l, -1, config.lanes[static_cast<size_t>(l)].length);
+                });
                 repaint();
             };
             addAndMakeVisible(ctrl.shiftLeftBtn);
@@ -202,7 +237,9 @@ public:
             ctrl.shiftRightBtn.setTooltip("Rotate lane steps right");
             ctrl.shiftRightBtn.onClick = [this, l] {
                 auto& part = getActivePart();
-                part.arpeggiator.shiftLane(l, 1, part.arpConfig.lanes[static_cast<size_t>(l)].length);
+                part.updateArpeggiatorState([l](auto& config, auto& arpeggiator) {
+                    arpeggiator.shiftLane(l, 1, config.lanes[static_cast<size_t>(l)].length);
+                });
                 repaint();
             };
             addAndMakeVisible(ctrl.shiftRightBtn);
@@ -211,7 +248,9 @@ public:
             ctrl.diceBtn.setTooltip("Randomize unlocked steps (Right-click any step to lock)");
             ctrl.diceBtn.onClick = [this, l] {
                 auto& part = getActivePart();
-                part.arpeggiator.randomizeLane(l, part.arpConfig.lanes[static_cast<size_t>(l)].length);
+                part.updateArpeggiatorState([l](auto& config, auto& arpeggiator) {
+                    arpeggiator.randomizeLane(l, config.lanes[static_cast<size_t>(l)].length);
+                });
                 repaint();
             };
             addAndMakeVisible(ctrl.diceBtn);
@@ -223,8 +262,10 @@ public:
             for (int d = 0; d < 23; ++d)
                 pc.destBox.addItem(kModDestNames[d], d + 1);
             pc.destBox.onChange = [this, p] {
-                getActivePart().arpConfig.paramLanes[static_cast<size_t>(p)].destIndex =
-                    std::clamp(paramControls[static_cast<size_t>(p)].destBox.getSelectedId() - 1, 0, 22);
+                getActivePart().updateArpeggiatorState([this, p](auto& config, auto&) {
+                    config.paramLanes[static_cast<size_t>(p)].destIndex =
+                        std::clamp(paramControls[static_cast<size_t>(p)].destBox.getSelectedId() - 1, 0, 22);
+                });
             };
             addAndMakeVisible(pc.destBox);
 
@@ -232,16 +273,20 @@ public:
             pc.depthSlider.setRange(-100.0, 100.0, 1.0);
             pc.depthSlider.textFromValueFunction = [](double v) { return juce::String(static_cast<int>(v)) + "%"; };
             pc.depthSlider.onValueChange = [this, p] {
-                getActivePart().arpConfig.paramLanes[static_cast<size_t>(p)].depth =
-                    static_cast<float>(paramControls[static_cast<size_t>(p)].depthSlider.getValue()) * 0.01f;
+                getActivePart().updateArpeggiatorState([this, p](auto& config, auto&) {
+                    config.paramLanes[static_cast<size_t>(p)].depth =
+                        static_cast<float>(paramControls[static_cast<size_t>(p)].depthSlider.getValue()) * 0.01f;
+                });
             };
             addAndMakeVisible(pc.depthSlider);
 
             pc.bipolarBtn.setButtonText("BI");
             pc.bipolarBtn.setClickingTogglesState(true);
             pc.bipolarBtn.onClick = [this, p] {
-                getActivePart().arpConfig.paramLanes[static_cast<size_t>(p)].bipolar =
-                    paramControls[static_cast<size_t>(p)].bipolarBtn.getToggleState();
+                getActivePart().updateArpeggiatorState([this, p](auto& config, auto&) {
+                    config.paramLanes[static_cast<size_t>(p)].bipolar =
+                        paramControls[static_cast<size_t>(p)].bipolarBtn.getToggleState();
+                });
                 repaint();
             };
             addAndMakeVisible(pc.bipolarBtn);
@@ -258,7 +303,8 @@ public:
     void refreshFromEngine() {
         const int partIdx = engine.getActiveEditPart();
         const auto& part = engine.getPart(partIdx);
-        const auto& cfg = part.arpConfig;
+        const auto state = part.getArpeggiatorStateSnapshot();
+        const auto& cfg = state.config;
 
         partHeaderLabel.setText("PART " + juce::String(partIdx + 1) + " // POLYMETRIC ARP", juce::dontSendNotification);
         patternBox.setSelectedId(std::clamp(cfg.activePatternIndex, 0, Redtails::Synth::ArpeggiatorEngine::kNumFactoryPatterns - 1) + 1, juce::dontSendNotification);
@@ -296,7 +342,8 @@ public:
         partHeaderLabel.setColour(juce::Label::textColourId, pal.accentPrimary);
 
         const auto& part = getActivePart();
-        const auto& cfg = part.arpConfig;
+        const auto state = part.getArpeggiatorStateSnapshot();
+        const auto& cfg = state.config;
         const bool isRunning = (cfg.mode != Redtails::Synth::ArpMode::Off);
 
         // 1. Top Control Rack Panel
@@ -326,7 +373,7 @@ public:
 
             const auto& lCfg = cfg.lanes[static_cast<size_t>(l)];
             const int len = std::clamp(lCfg.length, 1, 32);
-            const int playhead = isRunning ? part.arpeggiator.getLanePlayhead(l) : -1;
+            const int playhead = isRunning ? part.getArpeggiatorLanePlayhead(l) : -1;
 
             juce::Colour laneCol = pal.accentPrimary;
             if (l == 1)      laneCol = pal.accentPrimary.interpolatedWith(pal.accentTertiary, 0.45f);
@@ -356,7 +403,7 @@ public:
             }
 
             for (int i = 0; i < 32; ++i) {
-                const auto& st = part.arpeggiator.getStep(i);
+                const auto& st = state.steps[static_cast<size_t>(i)];
                 const bool inRange = (i < len);
                 const bool isHead = (i == playhead && inRange && lCfg.enabled);
                 const float x = static_cast<float>(inner.getX()) + static_cast<float>(i) * colW;
@@ -583,10 +630,9 @@ private:
 
     void timerCallback() override {
         if (!isVisible()) return;
-        const auto& arp = getActivePart().arpeggiator;
         bool changed = false;
         for (int l = 0; l < kNumLanes; ++l) {
-            const int head = arp.getLanePlayhead(l);
+            const int head = getActivePart().getArpeggiatorLanePlayhead(l);
             if (head != lastPlayheads[static_cast<size_t>(l)]) {
                 lastPlayheads[static_cast<size_t>(l)] = head;
                 changed = true;
@@ -620,32 +666,39 @@ private:
 
         const float normX = static_cast<float>(pt.x - inner.getX()) / static_cast<float>(std::max(1, inner.getWidth()));
         const int stepIdx = std::clamp(static_cast<int>(normX * 32.0f), 0, 31);
-        auto& st = getActivePart().arpeggiator.getStep(stepIdx);
-
         if (isRightClick && isClickStart) {
-            st.stepLocked[static_cast<size_t>(dragLane)] = !st.stepLocked[static_cast<size_t>(dragLane)];
+            getActivePart().updateArpeggiatorState([this, stepIdx](auto&, auto& arpeggiator) {
+                auto& step = arpeggiator.getStep(stepIdx);
+                step.stepLocked[static_cast<size_t>(dragLane)] =
+                    !step.stepLocked[static_cast<size_t>(dragLane)];
+            });
             repaint();
             return;
         }
 
         const float normY = std::clamp(1.0f - (static_cast<float>(pt.y - inner.getY()) / static_cast<float>(std::max(1, inner.getHeight()))), 0.0f, 1.0f);
 
-        if (dragLane == 0) {
-            if (isClickStart) dragToggleState = !st.active;
-            st.active = dragToggleState;
-        } else if (dragLane == 1) {
-            if (isClickStart) dragToggleState = !st.tie;
-            st.tie = dragToggleState;
-        } else if (dragLane == 2) {
-            const int oct = std::clamp(static_cast<int>(std::round(normY * 4.0f)) - 2, -2, 2);
-            st.octaveOffset = static_cast<int8_t>(oct);
-        } else if (dragLane == 3) {
-            st.velocity = static_cast<uint8_t>(std::clamp(static_cast<int>(std::round(normY * 126.0f)) + 1, 1, 127));
-        } else {
-            const int pIdx = dragLane - 4;
-            st.paramValues[static_cast<size_t>(pIdx)] = normY;
-            if (pIdx == 0) st.modValue = normY;
-        }
+        getActivePart().updateArpeggiatorState([this, stepIdx, isClickStart, normY](auto&, auto& arpeggiator) {
+            auto& step = arpeggiator.getStep(stepIdx);
+            if (dragLane == 0) {
+                if (isClickStart) dragToggleState = !step.active;
+                step.active = dragToggleState;
+            } else if (dragLane == 1) {
+                if (isClickStart) dragToggleState = !step.tie;
+                step.tie = dragToggleState;
+            } else if (dragLane == 2) {
+                step.octaveOffset = static_cast<int8_t>(
+                    std::clamp(static_cast<int>(std::round(normY * 4.0f)) - 2, -2, 2));
+            } else if (dragLane == 3) {
+                step.velocity = static_cast<uint8_t>(
+                    std::clamp(static_cast<int>(std::round(normY * 126.0f)) + 1, 1, 127));
+            } else {
+                const int pIdx = dragLane - 4;
+                step.paramValues[static_cast<size_t>(pIdx)] = normY;
+                if (pIdx == 0)
+                    step.modValue = normY;
+            }
+        });
         repaint();
     }
 

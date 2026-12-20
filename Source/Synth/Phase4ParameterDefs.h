@@ -188,7 +188,7 @@ inline void addPhase4Parameters(juce::AudioProcessorValueTreeState::ParameterLay
 
     // Arpeggiator (Patch-level APVTS mirror)
     layout.add(std::make_unique<APC>(arpMode, "Arp Mode",
-        juce::StringArray{ "Off", "Up", "Down", "Up & Down", "As Played", "Random", "Chord" }, 0));
+        juce::StringArray{ "Off", "Up", "Down", "Up & Down", "Down & Up", "Random", "Chord", "Converge", "Diverge" }, 0));
     layout.add(std::make_unique<APC>(arpRate, "Arp Rate",
         juce::StringArray{ "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/8T", "1/16T" }, 4));
     layout.add(std::make_unique<API>(arpOctaves, "Arp Octaves", 1, 4, 1));

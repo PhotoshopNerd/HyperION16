@@ -767,18 +767,21 @@ private:
             "*.h16;*.h2p;*.syx;*.mid;*.midi;*.xml");
 
         constexpr int flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
-        fileChooser->launchAsync(flags, [this](const juce::FileChooser& chooser) {
+        juce::Component::SafePointer<PresetBrowserView> safeThis(this);
+        fileChooser->launchAsync(flags, [safeThis](const juce::FileChooser& chooser) {
+            if (safeThis == nullptr)
+                return;
             const auto file = chooser.getResult();
             if (!file.existsAsFile()) return;
 
-            const auto report = audioProcessor.importPatchFileToBank(file, {});
-            setStatus(report.message);
+            const auto report = safeThis->audioProcessor.importPatchFileToBank(file, {});
+            safeThis->setStatus(report.message);
             if (report.success) {
-                activeFilter.bankFilter = report.targetBank;
-                activeFilter.favoritesOnly = false;
-                refreshAll();
-                if (onPresetChanged)
-                    onPresetChanged(report.message);
+                safeThis->activeFilter.bankFilter = report.targetBank;
+                safeThis->activeFilter.favoritesOnly = false;
+                safeThis->refreshAll();
+                if (safeThis->onPresetChanged)
+                    safeThis->onPresetChanged(report.message);
             }
         });
     }
@@ -792,22 +795,25 @@ private:
         constexpr int flags = juce::FileBrowserComponent::openMode
                             | juce::FileBrowserComponent::canSelectFiles
                             | juce::FileBrowserComponent::canSelectMultipleItems;
-        fileChooser->launchAsync(flags, [this](const juce::FileChooser& chooser) {
+        juce::Component::SafePointer<PresetBrowserView> safeThis(this);
+        fileChooser->launchAsync(flags, [safeThis](const juce::FileChooser& chooser) {
+            if (safeThis == nullptr)
+                return;
             const auto files = chooser.getResults();
             if (files.isEmpty()) return;
 
-            juce::String targetBank = saveBankBox.getText().trim();
+            juce::String targetBank = safeThis->saveBankBox.getText().trim();
             if (targetBank.isEmpty() || targetBank.equalsIgnoreCase("Factory"))
                 targetBank = "Imported";
 
-            const auto report = audioProcessor.batchImportPatchFilesToBank(files, targetBank);
-            setStatus(report.message);
+            const auto report = safeThis->audioProcessor.batchImportPatchFilesToBank(files, targetBank);
+            safeThis->setStatus(report.message);
             if (report.success) {
-                activeFilter.bankFilter = report.targetBank;
-                activeFilter.favoritesOnly = false;
-                refreshAll();
-                if (onPresetChanged)
-                    onPresetChanged(report.message);
+                safeThis->activeFilter.bankFilter = report.targetBank;
+                safeThis->activeFilter.favoritesOnly = false;
+                safeThis->refreshAll();
+                if (safeThis->onPresetChanged)
+                    safeThis->onPresetChanged(report.message);
             }
         });
     }

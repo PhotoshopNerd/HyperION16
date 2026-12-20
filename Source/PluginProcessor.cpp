@@ -2,7 +2,6 @@
 #include "PluginEditor.h"
 #include "Synth/Phase4ParameterDefs.h"
 #include "Synth/SubNoiseRingMod.h"
-#include <unordered_map>
 #include <type_traits>
 
 namespace {
@@ -783,6 +782,7 @@ HyperION16AudioProcessor::HyperION16AudioProcessor()
       apvts(*this, nullptr, "PARAMETERS", createParameterLayout())
 {
     cacheParameterPointers();
+    apvts.state.setProperty("stateFormatVersion", 2, nullptr);
 
     // Seed all 16 parts with the initial APVTS state, patch metadata & lock-free voice params
     const auto initialTree = apvts.copyState();
@@ -801,11 +801,12 @@ HyperION16AudioProcessor::HyperION16AudioProcessor()
 
         auto& ps = partSynths[static_cast<size_t>(i)];
         for (int v = 0; v < voicesPerPart; ++v)
-            ps.addVoice(new HyperION16Voice(i, v, *this, wavetableBank, driftEngines[static_cast<size_t>(i)], partParamValues[static_cast<size_t>(i)], part.arpeggiator));
+            ps.addVoice(new HyperION16Voice(i, v, *this, wavetableBank, driftEngines[static_cast<size_t>(i)], partParamValues[static_cast<size_t>(i)], part.getArpeggiatorEngine()));
         ps.addSound(new HyperION16Sound());
     }
     multiEngine.getPart(0).routing.midiChannel = 0; // Omni by default for Part 1
     multiEngine.getPart(0).syncRoutingToAudio();
+    loadFactoryPreset(0);
 }
 
 void HyperION16AudioProcessor::syncPartParamValuesFromTree(int partIndex, const juce::ValueTree& stateTree) {
@@ -814,41 +815,13 @@ void HyperION16AudioProcessor::syncPartParamValuesFromTree(int partIndex, const 
     if (!stateTree.isValid())
         return;
 
-    std::unordered_map<std::string, float> paramMap;
     const int numChildren = stateTree.getNumChildren();
-    paramMap.reserve(static_cast<size_t>(numChildren));
-    for (int i = 0; i < numChildren; ++i) {
-        const auto child = stateTree.getChild(i);
-        const auto idVar = child.getProperty("id");
-        if (!idVar.isVoid())
-            paramMap[idVar.toString().toStdString()] = static_cast<float>(child.getProperty("value", 0.0f));
-    }
-
-    static const std::unordered_map<std::string, std::string> kParamAliases = {
-        { "osc3_mode",        "osc3Mode" },
-        { "osc_fm_mode",      "oscFmMode" },
-        { "osc_fm_amount",    "oscFmAmount" },
-        { "osc_punch",        "oscPunch" },
-        { "osc_phase_init",   "oscPhaseInit" },
-        { "wt_formant_shift", "wtFormantShift" },
-        { "osc3Mode",         "osc3_mode" },
-        { "oscFmMode",        "osc_fm_mode" },
-        { "oscFmAmount",      "osc_fm_amount" },
-        { "oscPunch",         "osc_punch" },
-        { "oscPhaseInit",     "osc_phase_init" },
-        { "wtFormantShift",   "wt_formant_shift" }
-    };
 
     auto readParam = [&](const juce::String& id, float fallback) -> float {
-        const auto key = id.toStdString();
-        const auto it = paramMap.find(key);
-        if (it != paramMap.end())
-            return it->second;
-        const auto aliasIt = kParamAliases.find(key);
-        if (aliasIt != kParamAliases.end()) {
-            const auto altIt = paramMap.find(aliasIt->second);
-            if (altIt != paramMap.end())
-                return altIt->second;
+        for (int i = 0; i < numChildren; ++i) {
+            const auto child = stateTree.getChild(i);
+            if (child.getProperty("id").toString() == id)
+                return static_cast<float>(child.getProperty("value", fallback));
         }
         return fallback;
     };
@@ -985,14 +958,22 @@ void HyperION16AudioProcessor::syncPartParamValuesFromTree(int partIndex, const 
     dst.arpHold.store(pArpHld ? 1.0f : 0.0f, std::memory_order_relaxed);
 
     {
-        auto& ac = multiEngine.getPart(clamped).arpConfig;
-        ac.mode         = static_cast<Redtails::Synth::ArpMode>(std::clamp(pArpMode, 0, 6));
+        auto& part = multiEngine.getPart(clamped);
+        part.updateArpeggiatorState([&](auto& ac, auto&) {
+        ac.mode         = static_cast<Redtails::Synth::ArpMode>(std::clamp(pArpMode, 0, 8));
         ac.rate         = static_cast<Redtails::Synth::ArpRateDivision>(std::clamp(pArpRate, 0, 7));
         ac.octaveRange  = std::clamp(pArpOct, 1, 4);
         ac.swing01      = std::clamp(pArpSw, 0.0f, 1.0f);
         ac.globalGate01 = std::clamp(pArpGt, 0.05f, 1.0f);
         ac.holdLatch    = pArpHld;
-        lastAppliedApvtsArpMode[static_cast<size_t>(clamped)] = pArpMode;
+        });
+        auto& applied = lastAppliedArpParameters[static_cast<size_t>(clamped)];
+        applied.mode.store(pArpMode, std::memory_order_relaxed);
+        applied.rate.store(pArpRate, std::memory_order_relaxed);
+        applied.octaveRange.store(pArpOct, std::memory_order_relaxed);
+        applied.swing.store(pArpSw, std::memory_order_relaxed);
+        applied.gate.store(pArpGt, std::memory_order_relaxed);
+        applied.hold.store(pArpHld ? 1.0f : 0.0f, std::memory_order_relaxed);
     }
 }
 
@@ -1119,18 +1100,43 @@ void HyperION16AudioProcessor::syncActivePartParamValuesFromLiveAPVTS(int active
     if (cachedParams.arpMode) {
         const int clampedPart = std::clamp(activePartIdx, 0, Redtails::Synth::MultiTimbralEngine::kNumParts - 1);
         const int aMode = static_cast<int>(cachedParams.arpMode->load(std::memory_order_relaxed));
+        const int aRate = cachedParams.arpRate
+            ? static_cast<int>(cachedParams.arpRate->load(std::memory_order_relaxed)) : 4;
+        const int aOctaves = cachedParams.arpOctaves
+            ? static_cast<int>(cachedParams.arpOctaves->load(std::memory_order_relaxed)) : 1;
+        const float aSwing = cachedParams.arpSwing
+            ? cachedParams.arpSwing->load(std::memory_order_relaxed) : 0.0f;
+        const float aGate = cachedParams.arpNoteLength
+            ? cachedParams.arpNoteLength->load(std::memory_order_relaxed) : 0.50f;
+        const float aHold = cachedParams.arpHold
+            ? cachedParams.arpHold->load(std::memory_order_relaxed) : 0.0f;
         dst.arpMode.store(static_cast<float>(aMode), std::memory_order_relaxed);
-        int& lastMode = lastAppliedApvtsArpMode[static_cast<size_t>(clampedPart)];
-        if (aMode > 0 || (aMode == 0 && lastMode > 0)) {
-            auto& ac = multiEngine.getPart(clampedPart).arpConfig;
-            ac.mode = static_cast<Redtails::Synth::ArpMode>(std::clamp(aMode, 0, 6));
-            if (cachedParams.arpRate)       ac.rate         = static_cast<Redtails::Synth::ArpRateDivision>(std::clamp(static_cast<int>(cachedParams.arpRate->load(std::memory_order_relaxed)), 0, 7));
-            if (cachedParams.arpOctaves)    ac.octaveRange  = std::clamp(static_cast<int>(cachedParams.arpOctaves->load(std::memory_order_relaxed)), 1, 4);
-            if (cachedParams.arpSwing)      ac.swing01      = std::clamp(cachedParams.arpSwing->load(std::memory_order_relaxed), 0.0f, 1.0f);
-            if (cachedParams.arpNoteLength) ac.globalGate01 = std::clamp(cachedParams.arpNoteLength->load(std::memory_order_relaxed), 0.05f, 1.0f);
-            if (cachedParams.arpHold)       ac.holdLatch    = cachedParams.arpHold->load(std::memory_order_relaxed) > 0.5f;
+        auto& applied = lastAppliedArpParameters[static_cast<size_t>(clampedPart)];
+        const bool changed =
+            aMode != applied.mode.load(std::memory_order_relaxed)
+            || aRate != applied.rate.load(std::memory_order_relaxed)
+            || aOctaves != applied.octaveRange.load(std::memory_order_relaxed)
+            || std::abs(aSwing - applied.swing.load(std::memory_order_relaxed)) > 1.0e-6f
+            || std::abs(aGate - applied.gate.load(std::memory_order_relaxed)) > 1.0e-6f
+            || std::abs(aHold - applied.hold.load(std::memory_order_relaxed)) > 1.0e-6f;
+        if (changed) {
+            auto& part = multiEngine.getPart(clampedPart);
+            if (part.tryUpdateArpeggiatorConfig([&](auto& ac) {
+                    ac.mode = static_cast<Redtails::Synth::ArpMode>(std::clamp(aMode, 0, 8));
+                    ac.rate = static_cast<Redtails::Synth::ArpRateDivision>(std::clamp(aRate, 0, 7));
+                    ac.octaveRange = std::clamp(aOctaves, 1, 4);
+                    ac.swing01 = std::clamp(aSwing, 0.0f, 1.0f);
+                    ac.globalGate01 = std::clamp(aGate, 0.05f, 1.0f);
+                    ac.holdLatch = aHold > 0.5f;
+                })) {
+                applied.mode.store(aMode, std::memory_order_relaxed);
+                applied.rate.store(aRate, std::memory_order_relaxed);
+                applied.octaveRange.store(aOctaves, std::memory_order_relaxed);
+                applied.swing.store(aSwing, std::memory_order_relaxed);
+                applied.gate.store(aGate, std::memory_order_relaxed);
+                applied.hold.store(aHold, std::memory_order_relaxed);
+            }
         }
-        lastMode = aMode;
     }
 }
 
@@ -1160,7 +1166,38 @@ void HyperION16AudioProcessor::selectActiveEditPart(int newPartIndex) {
 
     auto& incoming = multiEngine.getPart(clamped);
     if (incoming.patchState.isValid() && incoming.patchState.getNumChildren() > 0) {
-        apvts.replaceState(incoming.patchState.createCopy());
+        auto incomingState = incoming.patchState.createCopy();
+        const auto currentState = apvts.copyState();
+        static constexpr std::array<const char*, 22> globalParameterIds {
+            "phaserMix", "phaserRate", "phaserDepth", "phaserFeedback",
+            "chorusMix", "chorusRate", "chorusDepth",
+            "delayMix", "delayTime", "delayFeedback", "delayTapeMode", "delayFeedback200",
+            "reverbMix", "reverbDecay", "reverbSize", "reverbDamp",
+            "masterGain", "glueThresh", "glueRatio", "glueMakeup", "limiterCeiling",
+            "knobQuantizeMode"
+        };
+        for (int i = 0; i < currentState.getNumChildren(); ++i) {
+            const auto source = currentState.getChild(i);
+            const auto id = source.getProperty("id").toString();
+            const bool isGlobal = std::any_of(globalParameterIds.begin(), globalParameterIds.end(),
+                [&id](const char* globalId) { return id == globalId; });
+            if (!isGlobal)
+                continue;
+
+            bool replaced = false;
+            for (int j = 0; j < incomingState.getNumChildren(); ++j) {
+                auto target = incomingState.getChild(j);
+                if (target.getProperty("id").toString() == id) {
+                    target.setProperty("value", source.getProperty("value"), nullptr);
+                    replaced = true;
+                    break;
+                }
+            }
+            if (!replaced)
+                incomingState.appendChild(source.createCopy(), nullptr);
+        }
+
+        apvts.replaceState(incomingState);
         syncActivePartParamValuesFromLiveAPVTS(clamped);
     }
 
@@ -1710,6 +1747,7 @@ bool HyperION16AudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts
 }
 
 void HyperION16AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    preparedBlockSize = std::max(1, samplesPerBlock);
     for (auto& ps : partSynths)
         ps.setCurrentPlaybackSampleRate(sampleRate);
     for (auto& de : driftEngines)
@@ -1758,7 +1796,8 @@ void HyperION16AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBl
     setLatencySamples(masterDynamics.getLatencySamples());
     currentSampleRate = (sampleRate > 1000.0) ? sampleRate : 44100.0;
     masterEqCharacter.prepare(currentSampleRate);
-    monoMidiScratch.ensureSize(2048);
+    monoMidiScratch.ensureSize(16384);
+    midiChunkScratch.ensureSize(static_cast<size_t>(preparedBlockSize) * 64u + 2048u);
     for (auto& stack : monoNoteStacks)
         stack.clear();
     monoActiveNote.fill(0);
@@ -1769,6 +1808,22 @@ void HyperION16AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBl
 }
 
 void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) {
+    const int totalSamples = buffer.getNumSamples();
+    const int numChannels = buffer.getNumChannels();
+    for (int blockStart = 0; blockStart < totalSamples; blockStart += preparedBlockSize) {
+        const int blockLength = std::min(preparedBlockSize, totalSamples - blockStart);
+        juce::AudioBuffer<float> blockView(buffer.getArrayOfWritePointers(),
+                                           numChannels,
+                                           blockStart,
+                                           blockLength);
+        midiChunkScratch.clear();
+        midiChunkScratch.addEvents(midiMessages, blockStart, blockLength, -blockStart);
+        processBlockChunk(blockView, midiChunkScratch);
+    }
+}
+
+void HyperION16AudioProcessor::processBlockChunk(juce::AudioBuffer<float>& buffer,
+                                                  juce::MidiBuffer& midiMessages) {
     juce::ScopedNoDenormals noDenormals;
     buffer.clear();
 
@@ -1961,7 +2016,7 @@ void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, ju
         else if (dst == 22) masterGainModOffset += srcVal * amt;
     }
 
-    const auto& activeArp = multiEngine.getPart(multiEngine.getActiveEditPart()).arpeggiator;
+    const auto& activeArp = multiEngine.getPart(multiEngine.getActiveEditPart()).getArpeggiatorEngine();
     chorusModOffset     += activeArp.getParamLaneOffsetForDest(18);
     delayModOffset      += activeArp.getParamLaneOffsetForDest(19);
     phaserModOffset     += activeArp.getParamLaneOffsetForDest(20);
@@ -2527,6 +2582,7 @@ bool HyperION16AudioProcessor::loadMultiPerformanceFile(const juce::File& file) 
 
 void HyperION16AudioProcessor::getStateInformation(juce::MemoryBlock& destData) {
     auto state = apvts.copyState();
+    state.setProperty("stateFormatVersion", 2, nullptr);
     {
         const juce::SpinLock::ScopedLockType lock(stateStringLock);
         state.setProperty("customWavPath", lastCustomWavPath, nullptr);

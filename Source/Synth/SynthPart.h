@@ -78,6 +78,11 @@ struct AtomicRoutingSnapshot {
 // Self-contained single timbral slot (1 of 16) for HyperION16 Multi-Timbral Engine
 class SynthPart {
 public:
+    struct ArpeggiatorStateSnapshot {
+        ArpConfig config {};
+        ArpeggiatorEngine::StepArray steps {};
+    };
+
     SynthPart() = default;
 
     void initialise(int index) {
@@ -104,13 +109,13 @@ public:
     void prepare(double newSampleRate, int maxBlockSize) {
         sampleRate = std::max(1.0, newSampleRate);
         syncRoutingToAudio();
-        arpeggiator.prepare(sampleRate);
+        arpeggiator.prepare(sampleRate, maxBlockSize);
         eqCharacter.prepare(sampleRate);
         freqShifter.prepare(sampleRate);
         filterDelay.prepare(sampleRate);
 
         partBuffer.setSize(2, std::max(64, maxBlockSize), false, true, true);
-        partMidi.ensureSize(2048);
+        partMidi.ensureSize(static_cast<size_t>(std::max(1, maxBlockSize)) * 128u + 4096u);
         activeTransposedNote.fill(-1);
         tailSilentSamples = 0;
         isSleeping = true;
@@ -150,6 +155,38 @@ public:
     }
 
     int getPartIndex() const noexcept { return partIndex; }
+
+    template <typename Callback>
+    void updateArpeggiatorState(Callback&& callback) {
+        const juce::SpinLock::ScopedLockType lock(arpStateLock);
+        callback(arpConfig, arpeggiator);
+    }
+
+    template <typename Callback>
+    bool tryUpdateArpeggiatorConfig(Callback&& callback) noexcept {
+        const juce::SpinLock::ScopedTryLockType lock(arpStateLock);
+        if (!lock.isLocked())
+            return false;
+        callback(arpConfig);
+        return true;
+    }
+
+    ArpeggiatorStateSnapshot getArpeggiatorStateSnapshot() const {
+        const juce::SpinLock::ScopedLockType lock(arpStateLock);
+        ArpeggiatorStateSnapshot snapshot;
+        snapshot.config = arpConfig;
+        for (int i = 0; i < ArpeggiatorEngine::kMaxSteps; ++i)
+            snapshot.steps[static_cast<size_t>(i)] = arpeggiator.getStep(i);
+        return snapshot;
+    }
+
+    int getArpeggiatorLanePlayhead(int lane) const noexcept {
+        return arpeggiator.getLanePlayhead(lane);
+    }
+
+    const ArpeggiatorEngine& getArpeggiatorEngine() const noexcept {
+        return arpeggiator;
+    }
 
     // Filters incoming MIDI by channel, key zone, velocity window, and transpose,
     // then runs the part's 32-step arpeggiator into `partMidi`.
@@ -207,7 +244,20 @@ public:
             }
         }
 
-        arpeggiator.processBlock(partMidi, numSamples, arpConfig, hostBpm, hostIsPlaying);
+        {
+            const juce::SpinLock::ScopedTryLockType lock(arpStateLock);
+            if (lock.isLocked()) {
+                audioArpConfig = arpConfig;
+                for (int i = 0; i < ArpeggiatorEngine::kMaxSteps; ++i)
+                    audioArpSteps[static_cast<size_t>(i)] = arpeggiator.getStep(i);
+            }
+        }
+        arpeggiator.processBlock(partMidi,
+                                 numSamples,
+                                 audioArpConfig,
+                                 audioArpSteps,
+                                 hostBpm,
+                                 hostIsPlaying);
     }
 
     // Clears the part's stereo scratch buffer before voices render into it
@@ -324,8 +374,6 @@ public:
 
     // Public state structs for UI / Serializer access
     PartRoutingConfig routing {};
-    ArpeggiatorEngine arpeggiator {};
-    ArpConfig arpConfig {};
     SoftKnobBank softKnobs {};
 
     Redtails::FX::PartEQCharacter eqCharacter {};
@@ -344,6 +392,11 @@ public:
 private:
     int partIndex = 0;
     double sampleRate = 44100.0;
+    mutable juce::SpinLock arpStateLock;
+    ArpeggiatorEngine arpeggiator {};
+    ArpConfig arpConfig {};
+    ArpConfig audioArpConfig {};
+    ArpeggiatorEngine::StepArray audioArpSteps {};
     AtomicRoutingSnapshot audioRouting {};
     juce::AudioBuffer<float> partBuffer;
     juce::MidiBuffer partMidi;

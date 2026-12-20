@@ -22,7 +22,7 @@ public:
     // Fast 4/8-lane parallel cubic Hermite wavetable lookup for unison voices.
     // `table` must have at least kTableSize + 4 guard samples (matching WavetableData.h).
     // `phases` are normalized [0, 1); `phaseIncs` are freq / sampleRate.
-    static inline Vec renderCubicLanes(const float* JUCE_RESTRICT table,
+    static inline Vec renderCubicLanes(const float* table,
                                        Vec& phases,
                                        const Vec& phaseIncs) noexcept
     {
@@ -76,7 +76,13 @@ public:
         const Vec x2 = clamped * clamped;
         const Vec num = clamped * (Vec::expand(27.0f) + x2);
         const Vec den = Vec::expand(27.0f) + Vec::expand(9.0f) * x2;
-        return num / den;
+
+        // JUCE's SIMDRegister has no vector division operator.
+        Vec result;
+        for (size_t lane = 0; lane < kLanes; ++lane)
+            result.set(lane, num.get(lane) / den.get(lane));
+
+        return result;
     }
 };
 

@@ -1,7 +1,9 @@
 #include "PatchTranslator.h"
 #include "FactoryPresetBank.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 namespace Redtails::Synth {
@@ -380,6 +382,56 @@ void PatchTranslator::migrateStateTree(juce::ValueTree& stateTree)
 {
     if (!stateTree.isValid())
         return;
+
+    constexpr int kCurrentStateFormatVersion = 2;
+    const int stateFormatVersion = static_cast<int>(stateTree.getProperty("stateFormatVersion", 0));
+    if (stateFormatVersion < kCurrentStateFormatVersion) {
+        for (int i = 0; i < stateTree.getNumChildren(); ++i) {
+            auto child = stateTree.getChild(i);
+            if (!child.hasType("PARAM") || child.getProperty("id").toString() != "arpMode")
+                continue;
+
+            const int legacyMode = static_cast<int>(child.getProperty("value", 0));
+            int migratedMode = legacyMode;
+            switch (legacyMode) {
+                case 4: migratedMode = 5; break;
+                case 5: migratedMode = 6; break;
+                case 6: migratedMode = 4; break;
+                default: break;
+            }
+            child.setProperty("value", std::clamp(migratedMode, 0, 8), nullptr);
+        }
+        stateTree.setProperty("stateFormatVersion", kCurrentStateFormatVersion, nullptr);
+    }
+
+    static constexpr std::array<std::pair<const char*, const char*>, 6> kParamAliases {{
+        { "osc3Mode", "osc3_mode" },
+        { "oscFmMode", "osc_fm_mode" },
+        { "oscFmAmount", "osc_fm_amount" },
+        { "oscPunch", "osc_punch" },
+        { "oscPhaseInit", "osc_phase_init" },
+        { "wtFormantShift", "wt_formant_shift" }
+    }};
+    for (const auto& alias : kParamAliases) {
+        juce::ValueTree legacyParam;
+        juce::ValueTree canonicalParam;
+        for (int i = 0; i < stateTree.getNumChildren(); ++i) {
+            auto child = stateTree.getChild(i);
+            if (!child.hasType("PARAM"))
+                continue;
+            const auto id = child.getProperty("id").toString();
+            if (id == alias.first)
+                legacyParam = child;
+            else if (id == alias.second)
+                canonicalParam = child;
+        }
+        if (!legacyParam.isValid())
+            continue;
+        if (canonicalParam.isValid())
+            stateTree.removeChild(legacyParam, nullptr);
+        else
+            legacyParam.setProperty("id", alias.second, nullptr);
+    }
 
     auto findParam = [&](const juce::String& id) -> juce::ValueTree {
         for (int i = 0; i < stateTree.getNumChildren(); ++i) {

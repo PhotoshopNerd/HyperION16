@@ -11,14 +11,14 @@ namespace Redtails::Synth {
 
 enum class ArpMode : int {
     Off = 0,
-    Up,
-    Down,
-    UpDown,
-    Random,
-    Chord,
-    AsPlayed,
-    Converge,
-    Diverge
+    Up = 1,
+    Down = 2,
+    UpDown = 3,
+    DownUp = 4,
+    Random = 5,
+    Chord = 6,
+    Converge = 7,
+    Diverge = 8
 };
 
 enum class ArpRateDivision : int {
@@ -126,6 +126,7 @@ public:
     static constexpr int kNumParamLanes = 3;
     static constexpr int kNumModDests = 23;
     static constexpr int kNumFactoryPatterns = 24;
+    using StepArray = std::array<ArpStep, static_cast<size_t>(kMaxSteps)>;
 
     ArpeggiatorEngine() {
         for (size_t i = 0; i < static_cast<size_t>(kMaxSteps); ++i) {
@@ -145,10 +146,11 @@ public:
         clearParamLaneOutputs();
     }
 
-    void prepare(double newSampleRate) noexcept {
+    void prepare(double newSampleRate, int maxBlockSize = 512) noexcept {
         sampleRate = std::max(1.0, newSampleRate);
-        inputMidiScratch.ensureSize(2048);
-        outputBuffer.ensureSize(2048);
+        const auto midiCapacity = static_cast<size_t>(std::max(1, maxBlockSize)) * 128u + 4096u;
+        inputMidiScratch.ensureSize(midiCapacity);
+        outputBuffer.ensureSize(midiCapacity);
         reset();
     }
 
@@ -390,7 +392,7 @@ public:
                 break;
 
             case 3: // Acid 303 Slide & Accent
-                cfg.mode = ArpMode::AsPlayed; cfg.rate = ArpRateDivision::Div1_16; cfg.octaveRange = 1; cfg.swing01 = 0.18f;
+                cfg.mode = ArpMode::DownUp; cfg.rate = ArpRateDivision::Div1_16; cfg.octaveRange = 1; cfg.swing01 = 0.18f;
                 setGateMask(0b1101110110111011u, 16);
                 setHoldMask(0b0010010000100100u, 16);
                 for (size_t i = 0; i < 16; ++i) {
@@ -522,7 +524,7 @@ public:
                 break;
 
             case 21: // Cinematic Ostinato
-                cfg.mode = ArpMode::AsPlayed; cfg.rate = ArpRateDivision::Div1_16; cfg.octaveRange = 2; cfg.globalGate01 = 0.78f;
+                cfg.mode = ArpMode::DownUp; cfg.rate = ArpRateDivision::Div1_16; cfg.octaveRange = 2; cfg.globalGate01 = 0.78f;
                 setGateMask(0b1111111111111111u, 16);
                 for (size_t i = 0; i < 16; ++i) {
                     steps[i].velocity = (i % 3u == 0u) ? 120 : 82;
@@ -549,6 +551,16 @@ public:
     void processBlock(juce::MidiBuffer& midiMessages,
                       int numSamples,
                       const ArpConfig& cfg,
+                      double hostBpm,
+                      bool hostIsPlaying) noexcept
+    {
+        processBlock(midiMessages, numSamples, cfg, steps, hostBpm, hostIsPlaying);
+    }
+
+    void processBlock(juce::MidiBuffer& midiMessages,
+                      int numSamples,
+                      const ArpConfig& cfg,
+                      const StepArray& stepSnapshot,
                       double hostBpm,
                       bool hostIsPlaying) noexcept
     {
@@ -636,13 +648,17 @@ public:
 
                 currentStepIndex = laneStep[0];
 
-                const bool stepActive = cfg.lanes[0].enabled ? steps[static_cast<size_t>(laneStep[0])].active : true;
-                const bool stepTie    = cfg.lanes[1].enabled ? steps[static_cast<size_t>(laneStep[1])].tie    : false;
-                const int  stepOctOff = cfg.lanes[2].enabled ? static_cast<int>(steps[static_cast<size_t>(laneStep[2])].octaveOffset) : 0;
-                const uint8_t stepVel = cfg.lanes[3].enabled ? steps[static_cast<size_t>(laneStep[3])].velocity : static_cast<uint8_t>(100);
+                const bool stepActive = cfg.lanes[0].enabled ? stepSnapshot[static_cast<size_t>(laneStep[0])].active : true;
+                const bool stepTie    = cfg.lanes[1].enabled ? stepSnapshot[static_cast<size_t>(laneStep[1])].tie : false;
+                const int stepOctOff = cfg.lanes[2].enabled
+                    ? static_cast<int>(stepSnapshot[static_cast<size_t>(laneStep[2])].octaveOffset)
+                    : 0;
+                const uint8_t stepVel = cfg.lanes[3].enabled
+                    ? stepSnapshot[static_cast<size_t>(laneStep[3])].velocity
+                    : static_cast<uint8_t>(100);
 
                 // Update 3 Patch Parameter lane modulation outputs
-                updateParamLaneOutputs(cfg, laneStep);
+                updateParamLaneOutputs(cfg, laneStep, stepSnapshot);
 
                 // Apply swing: odd steps shortened, even steps lengthened
                 const bool isEvenStep = (currentStepIndex % 2) == 0;
@@ -658,7 +674,8 @@ public:
 
                 // Schedule gate-off unless tied (combines per-step gateLength01 with globalGate01)
                 if (stepActive && !stepTie) {
-                    const float stepGate = std::clamp(steps[static_cast<size_t>(currentStepIndex)].gateLength01, 0.10f, 1.0f);
+                    const float stepGate = std::clamp(
+                        stepSnapshot[static_cast<size_t>(currentStepIndex)].gateLength01, 0.10f, 1.0f);
                     const float gateFrac = std::clamp(cfg.globalGate01 * (stepGate / 0.65f), 0.10f, 0.99f);
                     samplesUntilGateOff = thisStepSamples * static_cast<double>(gateFrac);
                 } else if (!stepActive) {
@@ -761,7 +778,9 @@ private:
             a.store(0.0f, std::memory_order_relaxed);
     }
 
-    void updateParamLaneOutputs(const ArpConfig& cfg, const std::array<int, kNumLanes>& laneStep) noexcept {
+    void updateParamLaneOutputs(const ArpConfig& cfg,
+                                const std::array<int, kNumLanes>& laneStep,
+                                const StepArray& stepSnapshot) noexcept {
         std::array<float, kNumModDests> accum {};
         for (int p = 0; p < kNumParamLanes; ++p) {
             const int laneIdx = static_cast<int>(ArpLaneId::Param1) + p;
@@ -769,7 +788,8 @@ private:
                 continue;
             const auto& pCfg = cfg.paramLanes[static_cast<size_t>(p)];
             const auto stepIdx = static_cast<size_t>(laneStep[static_cast<size_t>(laneIdx)]);
-            const float rawVal = std::clamp(steps[stepIdx].paramValues[static_cast<size_t>(p)], 0.0f, 1.0f);
+            const float rawVal = std::clamp(
+                stepSnapshot[stepIdx].paramValues[static_cast<size_t>(p)], 0.0f, 1.0f);
             if (p == 0)
                 currentModOutput = rawVal;
             if (pCfg.destIndex > 0 && pCfg.destIndex < kNumModDests) {
@@ -883,10 +903,8 @@ private:
 
         // Build sorted/ordered playback pool
         std::array<HeldNote, kMaxHeldNotes> pool = src;
-        if (cfg.mode != ArpMode::AsPlayed) {
-            std::sort(pool.begin(), pool.begin() + srcCount,
-                      [](const HeldNote& a, const HeldNote& b) { return a.noteNumber < b.noteNumber; });
-        }
+        std::sort(pool.begin(), pool.begin() + srcCount,
+                  [](const HeldNote& a, const HeldNote& b) { return a.noteNumber < b.noteNumber; });
 
         const int octaves = std::clamp(cfg.octaveRange, 1, 4);
         const int totalEntries = srcCount * octaves;
@@ -904,7 +922,6 @@ private:
         int idx = 0;
         switch (cfg.mode) {
             case ArpMode::Up:
-            case ArpMode::AsPlayed:
                 idx = noteCursor % totalEntries;
                 noteCursor = (noteCursor + 1) % totalEntries;
                 break;
@@ -923,6 +940,21 @@ private:
                         if (++noteCursor >= totalEntries - 1) upDownAscending = false;
                     } else {
                         if (--noteCursor <= 0) upDownAscending = true;
+                    }
+                }
+                break;
+
+            case ArpMode::DownUp:
+                if (totalEntries == 1) {
+                    idx = 0;
+                } else {
+                    if (noteCursor == 0 && upDownAscending)
+                        noteCursor = totalEntries - 1;
+                    idx = std::clamp(noteCursor, 0, totalEntries - 1);
+                    if (!upDownAscending) {
+                        if (++noteCursor >= totalEntries - 1) upDownAscending = true;
+                    } else {
+                        if (--noteCursor <= 0) upDownAscending = false;
                     }
                 }
                 break;

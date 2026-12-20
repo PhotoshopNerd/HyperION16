@@ -54,11 +54,13 @@ public:
             p2.routing.highKey = 96;
             p2.routing.outputBusIndex = 4; // Out 9/10
             p2.routing.reverbSend = 0.42f;
-            p2.arpConfig.mode = Redtails::Synth::ArpMode::UpDown;
-            p2.arpConfig.numSteps = 16;
-            p2.arpConfig.swing01 = 0.35f;
-            p2.arpeggiator.getStep(5).tie = true;
-            p2.arpeggiator.getStep(5).velocity = 121;
+            p2.updateArpeggiatorState([](auto& config, auto& arpeggiator) {
+                config.mode = Redtails::Synth::ArpMode::UpDown;
+                config.numSteps = 16;
+                config.swing01 = 0.35f;
+                arpeggiator.getStep(5).tie = true;
+                arpeggiator.getStep(5).velocity = 121;
+            });
             p2.softKnobs.getAssignment(0).customLabel = "Bite";
             p2.softKnobs.getAssignment(0).targetParamId = "satDrive";
 
@@ -79,9 +81,10 @@ public:
             expectEquals(r2.routing.highKey, 96);
             expectEquals(r2.routing.outputBusIndex, 4);
             expectWithinAbsoluteError(r2.routing.reverbSend, 0.42f, 1.0e-4f);
-            expect(r2.arpConfig.mode == Redtails::Synth::ArpMode::UpDown);
-            expect(r2.arpeggiator.getStep(5).tie);
-            expectEquals(static_cast<int>(r2.arpeggiator.getStep(5).velocity), 121);
+            const auto arpState = r2.getArpeggiatorStateSnapshot();
+            expect(arpState.config.mode == Redtails::Synth::ArpMode::UpDown);
+            expect(arpState.steps[5].tie);
+            expectEquals(static_cast<int>(arpState.steps[5].velocity), 121);
             expectEquals(r2.softKnobs.getAssignment(0).customLabel, juce::String("Bite"));
             expectEquals(r2.softKnobs.getAssignment(0).targetParamId, juce::String("satDrive"));
         }
@@ -204,9 +207,88 @@ public:
     }
 };
 
+class MultiTimbralRoutingTests final : public juce::UnitTest {
+public:
+    MultiTimbralRoutingTests() : juce::UnitTest("HyperION16 Multi-Timbral Routing") {}
+
+    void runTest() override {
+        beginTest("Muted solo parts do not solo the performance");
+        {
+            Redtails::Synth::MultiTimbralEngine engine;
+            auto& part = engine.getPart(0);
+            part.routing.solo = true;
+            part.routing.muted = true;
+            part.syncRoutingToAudio();
+            expect(!engine.isAnyPartSoloed());
+
+            part.routing.muted = false;
+            part.syncRoutingToAudio();
+            expect(engine.isAnyPartSoloed());
+        }
+    }
+};
+
+class ArpeggiatorModeTests final : public juce::UnitTest {
+public:
+    ArpeggiatorModeTests() : juce::UnitTest("HyperION16 Canonical Arpeggiator Modes") {}
+
+    void runTest() override {
+        beginTest("Canonical host-visible mode indices remain stable");
+        expectEquals(static_cast<int>(Redtails::Synth::ArpMode::DownUp), 4);
+        expectEquals(static_cast<int>(Redtails::Synth::ArpMode::Random), 5);
+        expectEquals(static_cast<int>(Redtails::Synth::ArpMode::Chord), 6);
+        expectEquals(static_cast<int>(Redtails::Synth::ArpMode::Converge), 7);
+        expectEquals(static_cast<int>(Redtails::Synth::ArpMode::Diverge), 8);
+
+        beginTest("Arpeggiator emits the first note at the incoming MIDI sample offset");
+        {
+            Redtails::Synth::ArpeggiatorEngine arp;
+            arp.prepare(48000.0, 64);
+            Redtails::Synth::ArpConfig config;
+            config.mode = Redtails::Synth::ArpMode::Up;
+
+            juce::MidiBuffer midi;
+            midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 7);
+            arp.processBlock(midi, 32, config, 120.0, true);
+
+            bool foundNoteOnAtInputOffset = false;
+            for (const auto event : midi) {
+                if (event.getMessage().isNoteOn() && event.samplePosition == 7)
+                    foundNoteOnAtInputOffset = true;
+            }
+            expect(foundNoteOnAtInputOffset);
+        }
+
+        beginTest("Schema-v2 multi parts migrate their legacy mode indices");
+        {
+            Redtails::Synth::MultiTimbralEngine engine;
+            auto legacyPart = Redtails::Synth::MultiPerformanceSerializer::serializePart(
+                engine.getPart(0));
+            legacyPart.setProperty("schemaVersion", 2, nullptr);
+            auto arpTree = legacyPart.getChildWithName("Arpeggiator");
+            arpTree.setProperty("mode", 6, nullptr);
+            juce::ValueTree parameterTree("PARAMETERS");
+            juce::ValueTree arpModeParameter("PARAM");
+            arpModeParameter.setProperty("id", "arpMode", nullptr);
+            arpModeParameter.setProperty("value", 6.0f, nullptr);
+            parameterTree.appendChild(arpModeParameter, nullptr);
+            legacyPart.appendChild(parameterTree, nullptr);
+
+            Redtails::Synth::SynthPart restored;
+            Redtails::Synth::MultiPerformanceSerializer::deserializePart(legacyPart, restored);
+            const auto arpState = restored.getArpeggiatorStateSnapshot();
+            expect(arpState.config.mode == Redtails::Synth::ArpMode::DownUp);
+            const auto migratedArpMode = restored.patchState.getChild(0);
+            expectWithinAbsoluteError(static_cast<float>(migratedArpMode.getProperty("value")), 4.0f, 1.0e-6f);
+        }
+    }
+};
+
 static PresetMigrationTests presetMigrationTests;
 static SIMDKernelTests simdKernelTests;
 static ControlRateDecimationTests controlRateDecimationTests;
+static MultiTimbralRoutingTests multiTimbralRoutingTests;
+static ArpeggiatorModeTests arpeggiatorModeTests;
 
 } // namespace Redtails::Tests
 
