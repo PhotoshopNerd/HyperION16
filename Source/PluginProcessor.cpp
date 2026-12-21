@@ -1122,12 +1122,18 @@ void HyperION16AudioProcessor::syncActivePartParamValuesFromLiveAPVTS(int active
         if (changed) {
             auto& part = multiEngine.getPart(clampedPart);
             if (part.tryUpdateArpeggiatorConfig([&](auto& ac) {
-                    ac.mode = static_cast<Redtails::Synth::ArpMode>(std::clamp(aMode, 0, 8));
-                    ac.rate = static_cast<Redtails::Synth::ArpRateDivision>(std::clamp(aRate, 0, 7));
-                    ac.octaveRange = std::clamp(aOctaves, 1, 4);
-                    ac.swing01 = std::clamp(aSwing, 0.0f, 1.0f);
-                    ac.globalGate01 = std::clamp(aGate, 0.05f, 1.0f);
-                    ac.holdLatch = aHold > 0.5f;
+                    if (aMode != applied.mode.load(std::memory_order_relaxed))
+                        ac.mode = static_cast<Redtails::Synth::ArpMode>(std::clamp(aMode, 0, 8));
+                    if (aRate != applied.rate.load(std::memory_order_relaxed))
+                        ac.rate = static_cast<Redtails::Synth::ArpRateDivision>(std::clamp(aRate, 0, 7));
+                    if (aOctaves != applied.octaveRange.load(std::memory_order_relaxed))
+                        ac.octaveRange = std::clamp(aOctaves, 1, 4);
+                    if (std::abs(aSwing - applied.swing.load(std::memory_order_relaxed)) > 1.0e-6f)
+                        ac.swing01 = std::clamp(aSwing, 0.0f, 1.0f);
+                    if (std::abs(aGate - applied.gate.load(std::memory_order_relaxed)) > 1.0e-6f)
+                        ac.globalGate01 = std::clamp(aGate, 0.05f, 1.0f);
+                    if (std::abs(aHold - applied.hold.load(std::memory_order_relaxed)) > 1.0e-6f)
+                        ac.holdLatch = aHold > 0.5f;
                 })) {
                 applied.mode.store(aMode, std::memory_order_relaxed);
                 applied.rate.store(aRate, std::memory_order_relaxed);
