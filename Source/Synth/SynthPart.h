@@ -119,7 +119,8 @@ public:
         partBuffer.setSize(2, std::max(64, maxBlockSize), false, true, true);
         partMidi.ensureSize(static_cast<size_t>(std::max(1, maxBlockSize)) * 128u + 4096u);
         passthroughNoteOffMidi.ensureSize(static_cast<size_t>(std::max(1, maxBlockSize)) * 128u + 4096u);
-        activeTransposedNote.fill(-1);
+        mergedMidi.ensureSize((static_cast<size_t>(std::max(1, maxBlockSize)) * 128u + 4096u) * 2u);
+        clearActiveTransposedNotes();
         clearPassthroughNoteOns();
         tailSilentSamples = 0;
         isSleeping = true;
@@ -146,7 +147,7 @@ public:
         partBuffer.clear();
         partMidi.clear();
         passthroughNoteOffMidi.clear();
-        activeTransposedNote.fill(-1);
+        clearActiveTransposedNotes();
         clearPassthroughNoteOns();
         tailSilentSamples = 0;
         isSleeping = true;
@@ -205,7 +206,7 @@ public:
         partMidi.clear();
         passthroughNoteOffMidi.clear();
         if (!audioRouting.enabled.load(std::memory_order_acquire)) {
-            activeTransposedNote.fill(-1);
+            clearActiveTransposedNotes();
             clearPassthroughNoteOns();
             return;
         }
@@ -244,11 +245,11 @@ public:
                     continue;
 
                 const int transposed = std::clamp(note + transpose, 0, 127);
+                const auto channel = static_cast<size_t>(std::clamp(msg.getChannel() - 1, 0, 15));
                 if (note >= 0 && note < 128)
-                    activeTransposedNote[static_cast<size_t>(note)] = static_cast<int8_t>(transposed);
+                    activeTransposedNote[channel][static_cast<size_t>(note)] = static_cast<int8_t>(transposed);
                 if (!arpEnabled) {
-                    const auto channel = static_cast<size_t>(std::clamp(msg.getChannel() - 1, 0, 15));
-                    auto& count = passthroughNoteOns[channel][static_cast<size_t>(transposed)];
+                    auto& count = passthroughNoteOns[channel][static_cast<size_t>(note)];
                     if (count < std::numeric_limits<uint16_t>::max())
                         ++count;
                 }
@@ -258,12 +259,14 @@ public:
             } else if (msg.isNoteOff()) {
                 const int note = msg.getNoteNumber();
                 int transposed = std::clamp(note + transpose, 0, 127);
-                if (note >= 0 && note < 128 && activeTransposedNote[static_cast<size_t>(note)] >= 0) {
-                    transposed = static_cast<int>(activeTransposedNote[static_cast<size_t>(note)]);
-                    activeTransposedNote[static_cast<size_t>(note)] = -1;
-                }
                 const auto channel = static_cast<size_t>(std::clamp(msg.getChannel() - 1, 0, 15));
-                auto& count = passthroughNoteOns[channel][static_cast<size_t>(transposed)];
+                if (note >= 0 && note < 128
+                    && activeTransposedNote[channel][static_cast<size_t>(note)] >= 0) {
+                    transposed = static_cast<int>(activeTransposedNote[channel][static_cast<size_t>(note)]);
+                    activeTransposedNote[channel][static_cast<size_t>(note)] = -1;
+                }
+                const auto noteIndex = static_cast<size_t>(std::clamp(note, 0, 127));
+                auto& count = passthroughNoteOns[channel][noteIndex];
                 if (count > 0) {
                     --count;
                     if (arpEnabled) {
@@ -276,8 +279,9 @@ public:
                 partMidi.addEvent(juce::MidiMessage::noteOff(msg.getChannel(), transposed, msg.getVelocity()), samplePos);
             } else {
                 if (msg.isAllNotesOff() || msg.isAllSoundOff()) {
-                    activeTransposedNote.fill(-1);
-                    clearPassthroughNoteOns();
+                    const auto channel = static_cast<size_t>(std::clamp(msg.getChannel() - 1, 0, 15));
+                    activeTransposedNote[channel].fill(-1);
+                    passthroughNoteOns[channel].fill(0);
                 }
                 // Pass CC, PitchBend, Aftertouch, Sustain, AllNotesOff
                 partMidi.addEvent(msg, samplePos);
@@ -290,8 +294,28 @@ public:
                                  audioArpSteps,
                                  hostBpm,
                                  hostIsPlaying);
-        if (arpEnabled)
-            partMidi.addEvents(passthroughNoteOffMidi, 0, numSamples, 0);
+        if (arpEnabled && !passthroughNoteOffMidi.isEmpty()) {
+            mergedMidi.clear();
+            auto arpEvent = partMidi.cbegin();
+            const auto arpEnd = partMidi.cend();
+            auto passthroughEvent = passthroughNoteOffMidi.cbegin();
+            const auto passthroughEnd = passthroughNoteOffMidi.cend();
+
+            while (arpEvent != arpEnd || passthroughEvent != passthroughEnd) {
+                const bool takePassthrough =
+                    passthroughEvent != passthroughEnd
+                    && (arpEvent == arpEnd
+                        || (*passthroughEvent).samplePosition <= (*arpEvent).samplePosition);
+                if (takePassthrough) {
+                    const auto event = *passthroughEvent++;
+                    mergedMidi.addEvent(event.getMessage(), event.samplePosition);
+                } else {
+                    const auto event = *arpEvent++;
+                    mergedMidi.addEvent(event.getMessage(), event.samplePosition);
+                }
+            }
+            partMidi.swapWith(mergedMidi);
+        }
     }
 
     // Clears the part's stereo scratch buffer before voices render into it
@@ -429,6 +453,11 @@ private:
             channel.fill(0);
     }
 
+    void clearActiveTransposedNotes() noexcept {
+        for (auto& channel : activeTransposedNote)
+            channel.fill(-1);
+    }
+
     int partIndex = 0;
     double sampleRate = 44100.0;
     mutable juce::SpinLock arpStateLock;
@@ -440,11 +469,13 @@ private:
     juce::AudioBuffer<float> partBuffer;
     juce::MidiBuffer partMidi;
     juce::MidiBuffer passthroughNoteOffMidi;
+    juce::MidiBuffer mergedMidi;
     std::array<std::array<uint16_t, 128>, 16> passthroughNoteOns {};
-    std::array<int8_t, 128> activeTransposedNote = [] {
-        std::array<int8_t, 128> arr {};
-        arr.fill(-1);
-        return arr;
+    std::array<std::array<int8_t, 128>, 16> activeTransposedNote = [] {
+        std::array<std::array<int8_t, 128>, 16> notes {};
+        for (auto& channel : notes)
+            channel.fill(-1);
+        return notes;
     }();
     int tailSilentSamples = 0;
     bool isSleeping = true;

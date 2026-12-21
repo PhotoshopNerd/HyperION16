@@ -15,7 +15,14 @@ public:
     static inline const juce::String kMultiPerfExtension   { ".h16m" };
 
     static int migrateLegacyArpMode(int mode) noexcept {
-        return std::clamp(mode, 0, 6);
+        switch (mode) {
+            case 4: return static_cast<int>(ArpMode::Random);
+            case 5: return static_cast<int>(ArpMode::Chord);
+            case 6: return static_cast<int>(ArpMode::DownUp);
+            case 7: return static_cast<int>(ArpMode::Converge);
+            case 8: return static_cast<int>(ArpMode::Diverge);
+            default: return std::clamp(mode, 0, 8);
+        }
     }
 
     static int migrateCanonicalArpMode(int mode) noexcept {

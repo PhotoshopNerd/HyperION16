@@ -2,9 +2,11 @@
 #include <cmath>
 #include <array>
 #include <iostream>
+#include <utility>
 
 #include "../Source/Synth/SIMDVoiceKernels.h"
 #include "../Source/Synth/ControlRateModulator.h"
+#include "../Source/Synth/FactoryPresetBank.h"
 #include "../Source/Synth/MultiPerformanceSerializer.h"
 
 namespace Redtails::Tests {
@@ -238,6 +240,30 @@ public:
         expectEquals(static_cast<int>(Redtails::Synth::ArpMode::DownUp), 7);
         expectEquals(static_cast<int>(Redtails::Synth::ArpMode::Converge), 8);
         expectEquals(static_cast<int>(Redtails::Synth::ArpMode::Diverge), 9);
+        expect(Redtails::Synth::arpModeFromParameters(4, 1) == Redtails::Synth::ArpMode::Random);
+        expect(Redtails::Synth::arpModeFromParameters(0, 3) == Redtails::Synth::ArpMode::Off);
+        expect(Redtails::Synth::arpModeFromParameters(6, 0) == Redtails::Synth::ArpMode::AsPlayed);
+        expect(Redtails::Synth::arpModeFromParameters(6, 1) == Redtails::Synth::ArpMode::DownUp);
+        {
+            static constexpr std::array<Redtails::Synth::ArpMode, 9> expectedModes {
+                Redtails::Synth::ArpMode::Off,
+                Redtails::Synth::ArpMode::Up,
+                Redtails::Synth::ArpMode::Down,
+                Redtails::Synth::ArpMode::UpDown,
+                Redtails::Synth::ArpMode::DownUp,
+                Redtails::Synth::ArpMode::Random,
+                Redtails::Synth::ArpMode::Chord,
+                Redtails::Synth::ArpMode::Converge,
+                Redtails::Synth::ArpMode::Diverge
+            };
+            for (int canonicalMode = 0; canonicalMode < static_cast<int>(expectedModes.size()); ++canonicalMode) {
+                int legacyMode = 0;
+                int extensionMode = 0;
+                Redtails::Synth::mapCanonicalArpModeToParameters(canonicalMode, legacyMode, extensionMode);
+                expect(Redtails::Synth::arpModeFromParameters(legacyMode, extensionMode)
+                       == expectedModes[static_cast<size_t>(canonicalMode)]);
+            }
+        }
         {
             int legacyMode = 0;
             int extensionMode = 0;
@@ -247,6 +273,28 @@ public:
             Redtails::Synth::mapCanonicalArpModeToParameters(8, legacyMode, extensionMode);
             expectEquals(legacyMode, 6);
             expectEquals(extensionMode, 3);
+        }
+
+        beginTest("Factory presets retain their original canonical mode meanings");
+        {
+            Redtails::Synth::FactoryPresetBank factoryBank;
+            int presetIndex = -1;
+            for (int i = 0; i < factoryBank.getNumPresets(); ++i) {
+                if (factoryBank.getPresetName(i) == "Modular 16th Arp Bass") {
+                    presetIndex = i;
+                    break;
+                }
+            }
+            expect(presetIndex >= 0);
+            if (presetIndex >= 0) {
+                const auto& preset = factoryBank.getPreset(presetIndex);
+                expectWithinAbsoluteError(preset.params.at("arpMode"), 6.0f, 1.0e-6f);
+                expectWithinAbsoluteError(preset.params.at("arpModeExtended"), 1.0f, 1.0e-6f);
+                expect(Redtails::Synth::arpModeFromParameters(
+                           static_cast<int>(preset.params.at("arpMode")),
+                           static_cast<int>(preset.params.at("arpModeExtended")))
+                       == Redtails::Synth::ArpMode::DownUp);
+            }
         }
 
         beginTest("Factory patterns retain As Played behavior");
@@ -319,21 +367,50 @@ public:
             auto arpTree = legacyPart.getChildWithName("Arpeggiator");
             arpTree.setProperty("mode", 6, nullptr);
             juce::ValueTree parameterTree("PARAMETERS");
+            parameterTree.setProperty("stateFormatVersion", 2, nullptr);
             juce::ValueTree arpModeParameter("PARAM");
             arpModeParameter.setProperty("id", "arpMode", nullptr);
-            arpModeParameter.setProperty("value", 6.0f, nullptr);
+            arpModeParameter.setProperty("value", 4.0f, nullptr);
             parameterTree.appendChild(arpModeParameter, nullptr);
             legacyPart.appendChild(parameterTree, nullptr);
 
             Redtails::Synth::SynthPart restored;
             Redtails::Synth::MultiPerformanceSerializer::deserializePart(legacyPart, restored);
             const auto arpState = restored.getArpeggiatorStateSnapshot();
-            expect(arpState.config.mode == Redtails::Synth::ArpMode::AsPlayed);
+            expect(arpState.config.mode == Redtails::Synth::ArpMode::DownUp);
             const auto migratedArpMode = restored.patchState.getChild(0);
             expectWithinAbsoluteError(static_cast<float>(migratedArpMode.getProperty("value")), 6.0f, 1.0e-6f);
             const auto migratedExtension = restored.patchState.getChild(1);
             expect(migratedExtension.getProperty("id").toString() == "arpModeExtended");
-            expectWithinAbsoluteError(static_cast<float>(migratedExtension.getProperty("value")), 0.0f, 1.0e-6f);
+            expectWithinAbsoluteError(static_cast<float>(migratedExtension.getProperty("value")), 1.0f, 1.0e-6f);
+        }
+
+        beginTest("Schema-v2 Converge and Diverge modes retain their meanings");
+        {
+            expectEquals(Redtails::Synth::MultiPerformanceSerializer::migrateLegacyArpMode(4),
+                         static_cast<int>(Redtails::Synth::ArpMode::Random));
+            expectEquals(Redtails::Synth::MultiPerformanceSerializer::migrateLegacyArpMode(5),
+                         static_cast<int>(Redtails::Synth::ArpMode::Chord));
+            expectEquals(Redtails::Synth::MultiPerformanceSerializer::migrateLegacyArpMode(6),
+                         static_cast<int>(Redtails::Synth::ArpMode::DownUp));
+            expectEquals(Redtails::Synth::MultiPerformanceSerializer::migrateLegacyArpMode(7),
+                         static_cast<int>(Redtails::Synth::ArpMode::Converge));
+            expectEquals(Redtails::Synth::MultiPerformanceSerializer::migrateLegacyArpMode(8),
+                         static_cast<int>(Redtails::Synth::ArpMode::Diverge));
+
+            Redtails::Synth::MultiTimbralEngine engine;
+            for (const auto& testCase : std::array<std::pair<int, Redtails::Synth::ArpMode>, 2> {{
+                     { 7, Redtails::Synth::ArpMode::Converge },
+                     { 8, Redtails::Synth::ArpMode::Diverge }
+                 }}) {
+                auto legacyPart = Redtails::Synth::MultiPerformanceSerializer::serializePart(
+                    engine.getPart(0));
+                legacyPart.setProperty("schemaVersion", 2, nullptr);
+                legacyPart.getChildWithName("Arpeggiator").setProperty("mode", testCase.first, nullptr);
+                Redtails::Synth::SynthPart restored;
+                Redtails::Synth::MultiPerformanceSerializer::deserializePart(legacyPart, restored);
+                expect(restored.getArpeggiatorStateSnapshot().config.mode == testCase.second);
+            }
         }
 
         beginTest("Schema-v3 canonical multi parts migrate to extended parameters");
@@ -435,6 +512,196 @@ public:
                     foundArpNoteOff = true;
             }
             expect(foundArpNoteOff);
+        }
+
+        beginTest("Transposed note ownership is keyed by the original note");
+        {
+            Redtails::Synth::SynthPart part;
+            part.initialise(0);
+            part.prepare(48000.0, 64);
+            part.routing.midiChannel = 0;
+            part.routing.transposeSemitones = 12;
+            part.syncRoutingToAudio();
+
+            juce::MidiBuffer directNoteOn;
+            directNoteOn.addEvent(juce::MidiMessage::noteOn(1, 127, static_cast<juce::uint8>(100)), 0);
+            part.preparePartMidi(directNoteOn, 64, 120.0, true);
+
+            part.updateArpeggiatorState([](auto& config, auto&) {
+                config.mode = Redtails::Synth::ArpMode::Up;
+            });
+            juce::MidiBuffer arpNoteOn;
+            arpNoteOn.addEvent(juce::MidiMessage::noteOn(1, 115, static_cast<juce::uint8>(100)), 0);
+            part.preparePartMidi(arpNoteOn, 64, 120.0, true);
+            juce::MidiBuffer arpNoteOff;
+            arpNoteOff.addEvent(juce::MidiMessage::noteOff(1, 115), 11);
+            part.preparePartMidi(arpNoteOff, 64, 120.0, true);
+
+            bool foundArpNoteOff = false;
+            for (const auto event : part.getMidiBuffer()) {
+                if (event.getMessage().isNoteOff()
+                    && event.getMessage().getNoteNumber() == 127
+                    && event.samplePosition == 11)
+                    foundArpNoteOff = true;
+            }
+            expect(foundArpNoteOff);
+        }
+
+        beginTest("Same notes on separate channels retain their own transposed pitches");
+        {
+            Redtails::Synth::SynthPart part;
+            part.initialise(0);
+            part.prepare(48000.0, 64);
+            part.routing.midiChannel = 0;
+            part.routing.transposeSemitones = 12;
+            part.syncRoutingToAudio();
+
+            juce::MidiBuffer firstNoteOn;
+            firstNoteOn.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+            part.preparePartMidi(firstNoteOn, 64, 120.0, true);
+
+            part.routing.transposeSemitones = 24;
+            part.syncRoutingToAudio();
+            juce::MidiBuffer secondNoteOn;
+            secondNoteOn.addEvent(juce::MidiMessage::noteOn(2, 60, static_cast<juce::uint8>(100)), 0);
+            part.preparePartMidi(secondNoteOn, 64, 120.0, true);
+
+            part.routing.transposeSemitones = 0;
+            part.syncRoutingToAudio();
+            part.updateArpeggiatorState([](auto& config, auto&) {
+                config.mode = Redtails::Synth::ArpMode::Up;
+            });
+            juce::MidiBuffer noteOffs;
+            noteOffs.addEvent(juce::MidiMessage::noteOff(1, 60), 5);
+            noteOffs.addEvent(juce::MidiMessage::noteOff(2, 60), 6);
+            part.preparePartMidi(noteOffs, 64, 120.0, true);
+
+            bool foundChannelOneRelease = false;
+            bool foundChannelTwoRelease = false;
+            for (const auto event : part.getMidiBuffer()) {
+                if (!event.getMessage().isNoteOff())
+                    continue;
+                foundChannelOneRelease |= event.getMessage().getChannel() == 1
+                    && event.getMessage().getNoteNumber() == 72;
+                foundChannelTwoRelease |= event.getMessage().getChannel() == 2
+                    && event.getMessage().getNoteNumber() == 84;
+            }
+            expect(foundChannelOneRelease);
+            expect(foundChannelTwoRelease);
+        }
+
+        beginTest("All Notes Off clears passthrough ownership only on its channel");
+        {
+            Redtails::Synth::SynthPart part;
+            part.initialise(0);
+            part.prepare(48000.0, 64);
+            part.routing.midiChannel = 0;
+            part.syncRoutingToAudio();
+
+            juce::MidiBuffer directNoteOn;
+            directNoteOn.addEvent(juce::MidiMessage::noteOn(2, 60, static_cast<juce::uint8>(100)), 0);
+            part.preparePartMidi(directNoteOn, 64, 120.0, true);
+
+            juce::MidiBuffer allNotesOff;
+            allNotesOff.addEvent(juce::MidiMessage::allNotesOff(1), 0);
+            part.preparePartMidi(allNotesOff, 64, 120.0, true);
+            part.updateArpeggiatorState([](auto& config, auto&) {
+                config.mode = Redtails::Synth::ArpMode::Up;
+            });
+            juce::MidiBuffer noteOff;
+            noteOff.addEvent(juce::MidiMessage::noteOff(2, 60), 7);
+            part.preparePartMidi(noteOff, 64, 120.0, true);
+
+            bool foundDirectNoteOff = false;
+            for (const auto event : part.getMidiBuffer()) {
+                if (event.getMessage().isNoteOff()
+                    && event.getMessage().getChannel() == 2
+                    && event.getMessage().getNoteNumber() == 60)
+                    foundDirectNoteOff = true;
+            }
+            expect(foundDirectNoteOff);
+        }
+
+        beginTest("All Notes Off on one channel preserves arp notes on other channels");
+        {
+            Redtails::Synth::SynthPart part;
+            part.initialise(0);
+            part.prepare(48000.0, 64);
+            part.routing.midiChannel = 0;
+            part.syncRoutingToAudio();
+            part.updateArpeggiatorState([](auto& config, auto&) {
+                config.mode = Redtails::Synth::ArpMode::Chord;
+            });
+
+            juce::MidiBuffer noteOns;
+            noteOns.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+            noteOns.addEvent(juce::MidiMessage::noteOn(2, 60, static_cast<juce::uint8>(100)), 0);
+            part.preparePartMidi(noteOns, 64, 120.0, true);
+
+            juce::MidiBuffer allNotesOff;
+            allNotesOff.addEvent(juce::MidiMessage::allNotesOff(1), 5);
+            part.preparePartMidi(allNotesOff, 64, 120.0, true);
+            bool foundChannelOneRelease = false;
+            bool foundChannelTwoRelease = false;
+            for (const auto event : part.getMidiBuffer()) {
+                if (!event.getMessage().isNoteOff())
+                    continue;
+                foundChannelOneRelease |= event.getMessage().getChannel() == 1;
+                foundChannelTwoRelease |= event.getMessage().getChannel() == 2;
+            }
+            expect(foundChannelOneRelease);
+            expect(!foundChannelTwoRelease);
+
+            juce::MidiBuffer channelTwoNoteOff;
+            channelTwoNoteOff.addEvent(juce::MidiMessage::noteOff(2, 60), 8);
+            part.preparePartMidi(channelTwoNoteOff, 64, 120.0, true);
+            foundChannelTwoRelease = false;
+            for (const auto event : part.getMidiBuffer()) {
+                if (event.getMessage().isNoteOff()
+                    && event.getMessage().getChannel() == 2
+                    && event.getMessage().getNoteNumber() == 60)
+                    foundChannelTwoRelease = true;
+            }
+            expect(foundChannelTwoRelease);
+        }
+
+        beginTest("Same-sample direct releases precede generated arpeggiator notes");
+        {
+            Redtails::Synth::SynthPart part;
+            part.initialise(0);
+            part.prepare(48000.0, 64);
+            part.routing.midiChannel = 0;
+            part.syncRoutingToAudio();
+
+            juce::MidiBuffer directNoteOn;
+            directNoteOn.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+            part.preparePartMidi(directNoteOn, 64, 120.0, true);
+            part.updateArpeggiatorState([](auto& config, auto&) {
+                config.mode = Redtails::Synth::ArpMode::Up;
+            });
+
+            juce::MidiBuffer retrigger;
+            retrigger.addEvent(juce::MidiMessage::noteOff(1, 60), 5);
+            retrigger.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 5);
+            part.preparePartMidi(retrigger, 64, 120.0, true);
+
+            bool foundRelease = false;
+            bool foundNewNote = false;
+            for (const auto event : part.getMidiBuffer()) {
+                if (event.samplePosition != 5)
+                    continue;
+                if (event.getMessage().isNoteOff()
+                    && event.getMessage().getChannel() == 1
+                    && event.getMessage().getNoteNumber() == 60
+                    && !foundNewNote)
+                    foundRelease = true;
+                if (event.getMessage().isNoteOn()) {
+                    expect(foundRelease);
+                    foundNewNote = true;
+                }
+            }
+            expect(foundRelease);
+            expect(foundNewNote);
         }
     }
 };

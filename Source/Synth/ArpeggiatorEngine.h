@@ -23,11 +23,14 @@ enum class ArpMode : int {
 };
 
 inline ArpMode arpModeFromParameters(int legacyMode, int extensionMode) noexcept {
+    if (legacyMode != 6)
+        return static_cast<ArpMode>(std::clamp(legacyMode, 0, 6));
+
     switch (std::clamp(extensionMode, 0, 3)) {
         case 1: return ArpMode::DownUp;
         case 2: return ArpMode::Converge;
         case 3: return ArpMode::Diverge;
-        default: return static_cast<ArpMode>(std::clamp(legacyMode, 0, 6));
+        default: return ArpMode::AsPlayed;
     }
 }
 
@@ -672,11 +675,9 @@ public:
                 if (msg.isNoteOn()) {
                     handleNoteOn(msg.getNoteNumber(), msg.getChannel(), cfg.holdLatch);
                 } else if (msg.isNoteOff()) {
-                    handleNoteOff(msg.getNoteNumber(), cfg.holdLatch);
+                    handleNoteOff(msg.getNoteNumber(), msg.getChannel(), cfg.holdLatch);
                 } else if (msg.isAllNotesOff() || msg.isAllSoundOff()) {
-                    heldNotesCount = 0;
-                    latchedNotesCount = 0;
-                    flushActiveNotes(outputBuffer, s);
+                    clearChannelNotes(outputBuffer, s, msg.getChannel());
                     outputBuffer.addEvent(msg, s);
                 } else {
                     outputBuffer.addEvent(msg, s);
@@ -766,11 +767,9 @@ public:
             if (msg.isNoteOn()) {
                 handleNoteOn(msg.getNoteNumber(), msg.getChannel(), cfg.holdLatch);
             } else if (msg.isNoteOff()) {
-                handleNoteOff(msg.getNoteNumber(), cfg.holdLatch);
+                handleNoteOff(msg.getNoteNumber(), msg.getChannel(), cfg.holdLatch);
             } else if (msg.isAllNotesOff() || msg.isAllSoundOff()) {
-                heldNotesCount = 0;
-                latchedNotesCount = 0;
-                flushActiveNotes(outputBuffer, lastSample);
+                clearChannelNotes(outputBuffer, lastSample, msg.getChannel());
                 outputBuffer.addEvent(msg, lastSample);
             } else {
                 outputBuffer.addEvent(msg, lastSample);
@@ -935,8 +934,8 @@ private:
         }
     }
 
-    void handleNoteOff(int note, bool latch) noexcept {
-        removeNote(heldNotes, heldNotesCount, note);
+    void handleNoteOff(int note, int channel, bool latch) noexcept {
+        removeNote(heldNotes, heldNotesCount, note, channel);
         if (!latch) {
             latchedNotesCount = 0;
         }
@@ -944,22 +943,55 @@ private:
 
     static void addUniqueNote(std::array<HeldNote, kMaxHeldNotes>& arr, int& count, int note, int ch) noexcept {
         for (int i = 0; i < count; ++i) {
-            if (arr[static_cast<size_t>(i)].noteNumber == note) return;
+            const auto& held = arr[static_cast<size_t>(i)];
+            if (held.noteNumber == note && held.channel == ch) return;
         }
         if (count < kMaxHeldNotes) {
             arr[static_cast<size_t>(count++)] = { note, ch };
         }
     }
 
-    static void removeNote(std::array<HeldNote, kMaxHeldNotes>& arr, int& count, int note) noexcept {
+    static void removeNote(std::array<HeldNote, kMaxHeldNotes>& arr, int& count,
+                           int note, int channel) noexcept {
         for (int i = 0; i < count; ++i) {
-            if (arr[static_cast<size_t>(i)].noteNumber == note) {
+            const auto& held = arr[static_cast<size_t>(i)];
+            if (held.noteNumber == note && held.channel == channel) {
                 for (int j = i; j < count - 1; ++j)
                     arr[static_cast<size_t>(j)] = arr[static_cast<size_t>(j + 1)];
                 --count;
                 return;
             }
         }
+    }
+
+    static void removeChannelNotes(std::array<HeldNote, kMaxHeldNotes>& arr,
+                                   int& count, int channel) noexcept {
+        int kept = 0;
+        for (int i = 0; i < count; ++i) {
+            const auto note = arr[static_cast<size_t>(i)];
+            if (note.channel != channel)
+                arr[static_cast<size_t>(kept++)] = note;
+        }
+        count = kept;
+    }
+
+    void flushActiveNotesForChannel(juce::MidiBuffer& out, int samplePos, int channel) noexcept {
+        int kept = 0;
+        for (int i = 0; i < activeOutNotesCount; ++i) {
+            const auto note = activeOutNotes[static_cast<size_t>(i)];
+            if (note.channel == channel) {
+                out.addEvent(juce::MidiMessage::noteOff(note.channel, note.noteNumber), samplePos);
+            } else {
+                activeOutNotes[static_cast<size_t>(kept++)] = note;
+            }
+        }
+        activeOutNotesCount = kept;
+    }
+
+    void clearChannelNotes(juce::MidiBuffer& out, int samplePos, int channel) noexcept {
+        removeChannelNotes(heldNotes, heldNotesCount, channel);
+        removeChannelNotes(latchedNotes, latchedNotesCount, channel);
+        flushActiveNotesForChannel(out, samplePos, channel);
     }
 
     void flushActiveNotes(juce::MidiBuffer& out, int samplePos) noexcept {
