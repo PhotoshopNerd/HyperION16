@@ -249,6 +249,16 @@ public:
             expectEquals(extensionMode, 3);
         }
 
+        beginTest("Factory patterns retain As Played behavior");
+        {
+            Redtails::Synth::ArpeggiatorEngine arp;
+            Redtails::Synth::ArpConfig config;
+            arp.loadFactoryPattern(3, config);
+            expect(config.mode == Redtails::Synth::ArpMode::AsPlayed);
+            arp.loadFactoryPattern(21, config);
+            expect(config.mode == Redtails::Synth::ArpMode::AsPlayed);
+        }
+
         beginTest("Root state version 2 canonical modes migrate once");
         {
             juce::ValueTree state("PARAMETERS");

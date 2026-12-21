@@ -460,7 +460,7 @@ public:
                 break;
 
             case 3: // Acid 303 Slide & Accent
-                cfg.mode = ArpMode::DownUp; cfg.rate = ArpRateDivision::Div1_16; cfg.octaveRange = 1; cfg.swing01 = 0.18f;
+                cfg.mode = ArpMode::AsPlayed; cfg.rate = ArpRateDivision::Div1_16; cfg.octaveRange = 1; cfg.swing01 = 0.18f;
                 setGateMask(0b1101110110111011u, 16);
                 setHoldMask(0b0010010000100100u, 16);
                 for (size_t i = 0; i < 16; ++i) {
@@ -592,7 +592,7 @@ public:
                 break;
 
             case 21: // Cinematic Ostinato
-                cfg.mode = ArpMode::DownUp; cfg.rate = ArpRateDivision::Div1_16; cfg.octaveRange = 2; cfg.globalGate01 = 0.78f;
+                cfg.mode = ArpMode::AsPlayed; cfg.rate = ArpRateDivision::Div1_16; cfg.octaveRange = 2; cfg.globalGate01 = 0.78f;
                 setGateMask(0b1111111111111111u, 16);
                 for (size_t i = 0; i < 16; ++i) {
                     steps[i].velocity = (i % 3u == 0u) ? 120 : 82;

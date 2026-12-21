@@ -438,9 +438,9 @@ private:
     void processBlockChunk(juce::AudioBuffer<float>&, juce::MidiBuffer&);
     void sanitizeLoadedPresetState();
     void sanitizePatchTree(juce::ValueTree& stateTree);
-    void syncActivePartFromProcessorState();
+    void syncActivePartFromProcessorState(bool forceArp = false);
     void syncPartParamValuesFromTree(int partIndex, const juce::ValueTree& stateTree);
-    void syncActivePartParamValuesFromLiveAPVTS(int activePartIdx) noexcept;
+    void syncActivePartParamValuesFromLiveAPVTS(int activePartIdx, bool forceArp = false) noexcept;
 
     ParamPointers cachedParams;
     std::array<PartParamValues, Redtails::Synth::MultiTimbralEngine::kNumParts> partParamValues;
