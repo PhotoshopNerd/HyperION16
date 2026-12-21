@@ -41,11 +41,12 @@ public:
         modeBox.addItem("Up", 2);
         modeBox.addItem("Down", 3);
         modeBox.addItem("Up/Down", 4);
-        modeBox.addItem("Down/Up", 5);
-        modeBox.addItem("Random", 6);
-        modeBox.addItem("Chord", 7);
-        modeBox.addItem("Converge", 8);
-        modeBox.addItem("Diverge", 9);
+        modeBox.addItem("Random", 5);
+        modeBox.addItem("Chord", 6);
+        modeBox.addItem("As Played", 7);
+        modeBox.addItem("Down/Up", 8);
+        modeBox.addItem("Converge", 9);
+        modeBox.addItem("Diverge", 10);
         modeBox.onChange = [this] {
             getActivePart().updateArpeggiatorState([this](auto& config, auto&) {
                 config.mode = static_cast<Redtails::Synth::ArpMode>(modeBox.getSelectedId() - 1);
