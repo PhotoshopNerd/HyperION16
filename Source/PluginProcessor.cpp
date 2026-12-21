@@ -782,7 +782,7 @@ HyperION16AudioProcessor::HyperION16AudioProcessor()
       apvts(*this, nullptr, "PARAMETERS", createParameterLayout())
 {
     cacheParameterPointers();
-    apvts.state.setProperty("stateFormatVersion", 2, nullptr);
+    apvts.state.setProperty("stateFormatVersion", 3, nullptr);
 
     // Seed all 16 parts with the initial APVTS state, patch metadata & lock-free voice params
     const auto initialTree = apvts.copyState();
@@ -945,12 +945,17 @@ void HyperION16AudioProcessor::syncPartParamValuesFromTree(int partIndex, const 
     dst.env4R.store(readParam(Redtails::Synth::ParamIDs::env4R, 0.400f), std::memory_order_relaxed);
 
     const int pArpMode = static_cast<int>(readParam(Redtails::Synth::ParamIDs::arpMode, 0.0f));
+    const int pArpModeExtended = static_cast<int>(
+        readParam(Redtails::Synth::ParamIDs::arpModeExtended, 0.0f));
+    const int pEngineArpMode = static_cast<int>(
+        Redtails::Synth::arpModeFromParameters(pArpMode, pArpModeExtended));
     const int pArpRate = static_cast<int>(readParam(Redtails::Synth::ParamIDs::arpRate, 4.0f));
     const int pArpOct  = static_cast<int>(readParam(Redtails::Synth::ParamIDs::arpOctaves, 1.0f));
     const float pArpSw = readParam(Redtails::Synth::ParamIDs::arpSwing, 0.0f);
     const float pArpGt = readParam(Redtails::Synth::ParamIDs::arpNoteLength, 0.50f);
     const bool pArpHld = readParam(Redtails::Synth::ParamIDs::arpHold, 0.0f) > 0.5f;
     dst.arpMode.store(static_cast<float>(pArpMode), std::memory_order_relaxed);
+    dst.arpModeExtended.store(static_cast<float>(pArpModeExtended), std::memory_order_relaxed);
     dst.arpRate.store(static_cast<float>(pArpRate), std::memory_order_relaxed);
     dst.arpOctaves.store(static_cast<float>(pArpOct), std::memory_order_relaxed);
     dst.arpSwing.store(pArpSw, std::memory_order_relaxed);
@@ -960,7 +965,7 @@ void HyperION16AudioProcessor::syncPartParamValuesFromTree(int partIndex, const 
     {
         auto& part = multiEngine.getPart(clamped);
         part.updateArpeggiatorState([&](auto& ac, auto&) {
-        ac.mode         = static_cast<Redtails::Synth::ArpMode>(std::clamp(pArpMode, 0, 8));
+        ac.mode         = static_cast<Redtails::Synth::ArpMode>(pEngineArpMode);
         ac.rate         = static_cast<Redtails::Synth::ArpRateDivision>(std::clamp(pArpRate, 0, 7));
         ac.octaveRange  = std::clamp(pArpOct, 1, 4);
         ac.swing01      = std::clamp(pArpSw, 0.0f, 1.0f);
@@ -968,7 +973,7 @@ void HyperION16AudioProcessor::syncPartParamValuesFromTree(int partIndex, const 
         ac.holdLatch    = pArpHld;
         });
         auto& applied = lastAppliedArpParameters[static_cast<size_t>(clamped)];
-        applied.mode.store(pArpMode, std::memory_order_relaxed);
+        applied.mode.store(pEngineArpMode, std::memory_order_relaxed);
         applied.rate.store(pArpRate, std::memory_order_relaxed);
         applied.octaveRange.store(pArpOct, std::memory_order_relaxed);
         applied.swing.store(pArpSw, std::memory_order_relaxed);
@@ -1099,7 +1104,11 @@ void HyperION16AudioProcessor::syncActivePartParamValuesFromLiveAPVTS(int active
 
     if (cachedParams.arpMode) {
         const int clampedPart = std::clamp(activePartIdx, 0, Redtails::Synth::MultiTimbralEngine::kNumParts - 1);
-        const int aMode = static_cast<int>(cachedParams.arpMode->load(std::memory_order_relaxed));
+        const int arpModeParameter = static_cast<int>(cachedParams.arpMode->load(std::memory_order_relaxed));
+        const int arpModeExtension = cachedParams.arpModeExtended
+            ? static_cast<int>(cachedParams.arpModeExtended->load(std::memory_order_relaxed)) : 0;
+        const int aMode = static_cast<int>(
+            Redtails::Synth::arpModeFromParameters(arpModeParameter, arpModeExtension));
         const int aRate = cachedParams.arpRate
             ? static_cast<int>(cachedParams.arpRate->load(std::memory_order_relaxed)) : 4;
         const int aOctaves = cachedParams.arpOctaves
@@ -1110,7 +1119,8 @@ void HyperION16AudioProcessor::syncActivePartParamValuesFromLiveAPVTS(int active
             ? cachedParams.arpNoteLength->load(std::memory_order_relaxed) : 0.50f;
         const float aHold = cachedParams.arpHold
             ? cachedParams.arpHold->load(std::memory_order_relaxed) : 0.0f;
-        dst.arpMode.store(static_cast<float>(aMode), std::memory_order_relaxed);
+        dst.arpMode.store(static_cast<float>(arpModeParameter), std::memory_order_relaxed);
+        dst.arpModeExtended.store(static_cast<float>(arpModeExtension), std::memory_order_relaxed);
         auto& applied = lastAppliedArpParameters[static_cast<size_t>(clampedPart)];
         const bool changed =
             aMode != applied.mode.load(std::memory_order_relaxed)
@@ -1123,7 +1133,7 @@ void HyperION16AudioProcessor::syncActivePartParamValuesFromLiveAPVTS(int active
             auto& part = multiEngine.getPart(clampedPart);
             if (part.tryUpdateArpeggiatorConfig([&](auto& ac) {
                     if (aMode != applied.mode.load(std::memory_order_relaxed))
-                        ac.mode = static_cast<Redtails::Synth::ArpMode>(std::clamp(aMode, 0, 8));
+                        ac.mode = static_cast<Redtails::Synth::ArpMode>(std::clamp(aMode, 0, 9));
                     if (aRate != applied.rate.load(std::memory_order_relaxed))
                         ac.rate = static_cast<Redtails::Synth::ArpRateDivision>(std::clamp(aRate, 0, 7));
                     if (aOctaves != applied.octaveRange.load(std::memory_order_relaxed))
@@ -1174,13 +1184,16 @@ void HyperION16AudioProcessor::selectActiveEditPart(int newPartIndex) {
     if (incoming.patchState.isValid() && incoming.patchState.getNumChildren() > 0) {
         auto incomingState = incoming.patchState.createCopy();
         const auto currentState = apvts.copyState();
-        static constexpr std::array<const char*, 22> globalParameterIds {
+        static constexpr std::array<const char*, 23> globalParameterIds {
             "phaserMix", "phaserRate", "phaserDepth", "phaserFeedback",
             "chorusMix", "chorusRate", "chorusDepth",
-            "delayMix", "delayTime", "delayFeedback", "delayTapeMode", "delayFeedback200",
+            "delayMix", "delayTime", "delayFeedback",
+            Redtails::Synth::ParamIDs::delayTapeMode,
+            Redtails::Synth::ParamIDs::delayFeedback200,
             "reverbMix", "reverbDecay", "reverbSize", "reverbDamp",
             "masterGain", "glueThresh", "glueRatio", "glueMakeup", "limiterCeiling",
-            "knobQuantizeMode"
+            Redtails::Synth::ParamIDs::knobQuantizeMode,
+            Redtails::Synth::ParamIDs::delayClockDiv
         };
         for (int i = 0; i < currentState.getNumChildren(); ++i) {
             const auto source = currentState.getChild(i);
@@ -1444,6 +1457,7 @@ void HyperION16AudioProcessor::cacheParameterPointers() {
     cachedParams.env4S               = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::env4S);
     cachedParams.env4R               = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::env4R);
     cachedParams.arpMode             = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::arpMode);
+    cachedParams.arpModeExtended     = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::arpModeExtended);
     cachedParams.arpRate             = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::arpRate);
     cachedParams.arpOctaves          = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::arpOctaves);
     cachedParams.arpSwing            = apvts.getRawParameterValue(Redtails::Synth::ParamIDs::arpSwing);
@@ -2488,7 +2502,8 @@ bool HyperION16AudioProcessor::saveMultiPerformanceFile(const juce::File& file, 
         Redtails::Synth::ParamIDs::delayFeedback200,
         "reverbMix", "reverbDecay", "reverbSize", "reverbDamp",
         "masterGain", "glueThresh", "glueRatio", "glueMakeup", "limiterCeiling",
-        Redtails::Synth::ParamIDs::knobQuantizeMode
+        Redtails::Synth::ParamIDs::knobQuantizeMode,
+        Redtails::Synth::ParamIDs::delayClockDiv
     };
     for (const char* paramId : kMasterFxIds) {
         if (auto* raw = apvts.getRawParameterValue(paramId))
@@ -2593,7 +2608,7 @@ bool HyperION16AudioProcessor::loadMultiPerformanceFile(const juce::File& file) 
 
 void HyperION16AudioProcessor::getStateInformation(juce::MemoryBlock& destData) {
     auto state = apvts.copyState();
-    state.setProperty("stateFormatVersion", 2, nullptr);
+    state.setProperty("stateFormatVersion", 3, nullptr);
     {
         const juce::SpinLock::ScopedLockType lock(stateStringLock);
         state.setProperty("customWavPath", lastCustomWavPath, nullptr);

@@ -1,5 +1,7 @@
 #include "PatchTranslator.h"
 #include "FactoryPresetBank.h"
+#include "ArpeggiatorEngine.h"
+#include "MultiPerformanceSerializer.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -383,26 +385,7 @@ void PatchTranslator::migrateStateTree(juce::ValueTree& stateTree)
     if (!stateTree.isValid())
         return;
 
-    constexpr int kCurrentStateFormatVersion = 2;
-    const int stateFormatVersion = static_cast<int>(stateTree.getProperty("stateFormatVersion", 0));
-    if (stateFormatVersion < kCurrentStateFormatVersion) {
-        for (int i = 0; i < stateTree.getNumChildren(); ++i) {
-            auto child = stateTree.getChild(i);
-            if (!child.hasType("PARAM") || child.getProperty("id").toString() != "arpMode")
-                continue;
-
-            const int legacyMode = static_cast<int>(child.getProperty("value", 0));
-            int migratedMode = legacyMode;
-            switch (legacyMode) {
-                case 4: migratedMode = 5; break;
-                case 5: migratedMode = 6; break;
-                case 6: migratedMode = 4; break;
-                default: break;
-            }
-            child.setProperty("value", std::clamp(migratedMode, 0, 8), nullptr);
-        }
-        stateTree.setProperty("stateFormatVersion", kCurrentStateFormatVersion, nullptr);
-    }
+    Redtails::Synth::migrateArpModeParameterState(stateTree);
 
     static constexpr std::array<std::pair<const char*, const char*>, 6> kParamAliases {{
         { "osc3Mode", "osc3_mode" },
@@ -1249,13 +1232,13 @@ PatchTranslator::TranslationResult PatchTranslator::importMidiFile(
 juce::ValueTree PatchTranslator::ExtractedMultiPerformance::toMultiValueTree() const
 {
     juce::ValueTree multiTree("HyperION16Multi");
-    multiTree.setProperty("schemaVersion", 2, nullptr);
+    multiTree.setProperty("schemaVersion", MultiPerformanceSerializer::kCurrentSchemaVersion, nullptr);
     multiTree.setProperty("name", name.isNotEmpty() ? name : "Imported Multi", nullptr);
 
     for (int i = 0; i < 16; ++i) {
         const auto& slot = parts[static_cast<size_t>(i)];
         juce::ValueTree partTree("HyperION16Part");
-        partTree.setProperty("schemaVersion", 2, nullptr);
+        partTree.setProperty("schemaVersion", MultiPerformanceSerializer::kCurrentSchemaVersion, nullptr);
         partTree.setProperty("partIndex", i, nullptr);
 
         juce::ValueTree routing("Routing");

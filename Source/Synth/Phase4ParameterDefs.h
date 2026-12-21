@@ -74,6 +74,7 @@ inline constexpr const char* env4S               = "env4S";
 inline constexpr const char* env4R               = "env4R";
 
 inline constexpr const char* arpMode             = "arpMode";
+inline constexpr const char* arpModeExtended     = "arpModeExtended";
 inline constexpr const char* arpRate             = "arpRate";
 inline constexpr const char* arpOctaves          = "arpOctaves";
 inline constexpr const char* arpSwing            = "arpSwing";
@@ -188,7 +189,9 @@ inline void addPhase4Parameters(juce::AudioProcessorValueTreeState::ParameterLay
 
     // Arpeggiator (Patch-level APVTS mirror)
     layout.add(std::make_unique<APC>(arpMode, "Arp Mode",
-        juce::StringArray{ "Off", "Up", "Down", "Up & Down", "Down & Up", "Random", "Chord", "Converge", "Diverge" }, 0));
+        juce::StringArray{ "Off", "Up", "Down", "Up & Down", "Random", "Chord", "As Played" }, 0));
+    layout.add(std::make_unique<APC>(arpModeExtended, "Arp Mode Extension",
+        juce::StringArray{ "Classic", "Down & Up", "Converge", "Diverge" }, 0));
     layout.add(std::make_unique<APC>(arpRate, "Arp Rate",
         juce::StringArray{ "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/8T", "1/16T" }, 4));
     layout.add(std::make_unique<API>(arpOctaves, "Arp Octaves", 1, 4, 1));

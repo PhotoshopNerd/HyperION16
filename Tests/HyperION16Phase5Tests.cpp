@@ -284,11 +284,87 @@ public:
     }
 };
 
+class SynthPartPassthroughNoteTests final : public juce::UnitTest {
+public:
+    SynthPartPassthroughNoteTests() : juce::UnitTest("HyperION16 Arpeggiator Passthrough Note Ownership") {}
+
+    void runTest() override {
+        beginTest("Note-off reaches voices when arp is enabled after a direct note-on");
+        {
+            Redtails::Synth::SynthPart part;
+            part.initialise(0);
+            part.prepare(48000.0, 64);
+            part.routing.midiChannel = 0;
+            part.syncRoutingToAudio();
+
+            juce::MidiBuffer noteOn;
+            noteOn.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 2);
+            part.preparePartMidi(noteOn, 64, 120.0, true);
+
+            part.updateArpeggiatorState([](auto& config, auto&) {
+                config.mode = Redtails::Synth::ArpMode::Up;
+            });
+            juce::MidiBuffer noteOff;
+            noteOff.addEvent(juce::MidiMessage::noteOff(1, 60), 11);
+            part.preparePartMidi(noteOff, 64, 120.0, true);
+
+            bool foundNoteOff = false;
+            for (const auto event : part.getMidiBuffer()) {
+                if (event.getMessage().isNoteOff()
+                    && event.getMessage().getNoteNumber() == 60
+                    && event.samplePosition == 11)
+                    foundNoteOff = true;
+            }
+            expect(foundNoteOff);
+        }
+
+        beginTest("Disabling a part clears direct-note ownership before it is re-enabled");
+        {
+            Redtails::Synth::SynthPart part;
+            part.initialise(0);
+            part.prepare(48000.0, 64);
+            part.routing.midiChannel = 0;
+            part.syncRoutingToAudio();
+
+            juce::MidiBuffer oldNoteOn;
+            oldNoteOn.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+            part.preparePartMidi(oldNoteOn, 64, 120.0, true);
+
+            part.routing.enabled = false;
+            part.syncRoutingToAudio();
+            juce::MidiBuffer empty;
+            part.preparePartMidi(empty, 64, 120.0, true);
+
+            part.routing.enabled = true;
+            part.syncRoutingToAudio();
+            part.updateArpeggiatorState([](auto& config, auto&) {
+                config.mode = Redtails::Synth::ArpMode::Up;
+            });
+            juce::MidiBuffer newNoteOn;
+            newNoteOn.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+            part.preparePartMidi(newNoteOn, 64, 120.0, true);
+
+            juce::MidiBuffer newNoteOff;
+            newNoteOff.addEvent(juce::MidiMessage::noteOff(1, 60), 3);
+            part.preparePartMidi(newNoteOff, 64, 120.0, true);
+
+            bool foundArpNoteOff = false;
+            for (const auto event : part.getMidiBuffer()) {
+                if (event.getMessage().isNoteOff()
+                    && event.getMessage().getNoteNumber() == 60)
+                    foundArpNoteOff = true;
+            }
+            expect(foundArpNoteOff);
+        }
+    }
+};
+
 static PresetMigrationTests presetMigrationTests;
 static SIMDKernelTests simdKernelTests;
 static ControlRateDecimationTests controlRateDecimationTests;
 static MultiTimbralRoutingTests multiTimbralRoutingTests;
 static ArpeggiatorModeTests arpeggiatorModeTests;
+static SynthPartPassthroughNoteTests synthPartPassthroughNoteTests;
 
 } // namespace Redtails::Tests
 

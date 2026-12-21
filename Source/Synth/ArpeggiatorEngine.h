@@ -14,12 +14,76 @@ enum class ArpMode : int {
     Up = 1,
     Down = 2,
     UpDown = 3,
-    DownUp = 4,
-    Random = 5,
-    Chord = 6,
-    Converge = 7,
-    Diverge = 8
+    Random = 4,
+    Chord = 5,
+    AsPlayed = 6,
+    DownUp = 7,
+    Converge = 8,
+    Diverge = 9
 };
+
+inline ArpMode arpModeFromParameters(int legacyMode, int extensionMode) noexcept {
+    switch (std::clamp(extensionMode, 0, 3)) {
+        case 1: return ArpMode::DownUp;
+        case 2: return ArpMode::Converge;
+        case 3: return ArpMode::Diverge;
+        default: return static_cast<ArpMode>(std::clamp(legacyMode, 0, 6));
+    }
+}
+
+inline void mapCanonicalArpModeToParameters(int mode, int& legacyMode, int& extensionMode) noexcept {
+    extensionMode = 0;
+    switch (mode) {
+        case 4: legacyMode = 6; extensionMode = 1; break;
+        case 5: legacyMode = 4; break;
+        case 6: legacyMode = 5; break;
+        case 7: legacyMode = 6; extensionMode = 2; break;
+        case 8: legacyMode = 6; extensionMode = 3; break;
+        default: legacyMode = std::clamp(mode, 0, 3); break;
+    }
+}
+
+inline void migrateArpModeParameterState(juce::ValueTree& stateTree) {
+    constexpr int kCurrentStateFormatVersion = 3;
+    const int version = static_cast<int>(stateTree.getProperty("stateFormatVersion", 0));
+    if (version >= kCurrentStateFormatVersion)
+        return;
+
+    int legacyMode = 0;
+    int extensionMode = 0;
+    juce::ValueTree arpModeNode;
+    juce::ValueTree extensionNode;
+    for (int i = 0; i < stateTree.getNumChildren(); ++i) {
+        const auto child = stateTree.getChild(i);
+        if (!child.hasType("PARAM"))
+            continue;
+
+        const auto id = child.getProperty("id").toString();
+        if (id == "arpMode") {
+            legacyMode = static_cast<int>(child.getProperty("value", 0));
+            arpModeNode = child;
+        } else if (id == "arpModeExtended") {
+            extensionNode = child;
+        }
+    }
+
+    if (version == 2 && arpModeNode.isValid()) {
+        mapCanonicalArpModeToParameters(legacyMode, legacyMode, extensionMode);
+        arpModeNode.setProperty("value", legacyMode, nullptr);
+    } else if (extensionNode.isValid()) {
+        extensionMode = static_cast<int>(extensionNode.getProperty("value", 0));
+    }
+
+    if (extensionNode.isValid()) {
+        extensionNode.setProperty("value", extensionMode, nullptr);
+    } else {
+        juce::ValueTree extension("PARAM");
+        extension.setProperty("id", "arpModeExtended", nullptr);
+        extension.setProperty("value", extensionMode, nullptr);
+        stateTree.addChild(extension, -1, nullptr);
+    }
+    stateTree.setProperty("stateFormatVersion", kCurrentStateFormatVersion, nullptr);
+}
 
 enum class ArpRateDivision : int {
     Div1_4 = 0,   // Quarter note (1.0 beat)
@@ -254,7 +318,7 @@ public:
             auto& st = steps[i];
             if (st.stepLocked[ul])
                 continue;
-            const uint32_t r = nextRand();
+            const uint32_t r = nextEditorRand();
             switch (static_cast<ArpLaneId>(l)) {
                 case ArpLaneId::Gate:
                     st.active = (r % 100u) < 72u;
@@ -720,10 +784,18 @@ private:
     };
 
     uint32_t nextRand() noexcept {
-        rngState ^= rngState << 13;
-        rngState ^= rngState >> 17;
-        rngState ^= rngState << 5;
-        return rngState;
+        return advanceRandomState(rngState);
+    }
+
+    uint32_t nextEditorRand() noexcept {
+        return advanceRandomState(editorRngState);
+    }
+
+    static uint32_t advanceRandomState(uint32_t& state) noexcept {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        return state;
     }
 
     int advanceLaneIndex(int lane, int length, ArpLaneDirection dir) noexcept {
@@ -903,8 +975,10 @@ private:
 
         // Build sorted/ordered playback pool
         std::array<HeldNote, kMaxHeldNotes> pool = src;
-        std::sort(pool.begin(), pool.begin() + srcCount,
-                  [](const HeldNote& a, const HeldNote& b) { return a.noteNumber < b.noteNumber; });
+        if (cfg.mode != ArpMode::AsPlayed) {
+            std::sort(pool.begin(), pool.begin() + srcCount,
+                      [](const HeldNote& a, const HeldNote& b) { return a.noteNumber < b.noteNumber; });
+        }
 
         const int octaves = std::clamp(cfg.octaveRange, 1, 4);
         const int totalEntries = srcCount * octaves;
@@ -979,6 +1053,11 @@ private:
                 idx = static_cast<int>(nextRand() % static_cast<uint32_t>(totalEntries));
                 break;
 
+            case ArpMode::AsPlayed:
+                idx = noteCursor % totalEntries;
+                noteCursor = (noteCursor + 1) % totalEntries;
+                break;
+
             case ArpMode::Off:
             case ArpMode::Chord:
             default:
@@ -1022,6 +1101,7 @@ private:
     double samplesUntilGateOff = -1.0;
     float currentModOutput = 0.0f;
     uint32_t rngState = 0x12345678u;
+    uint32_t editorRngState = 0x9E3779B9u;
 
     juce::MidiBuffer inputMidiScratch;
     juce::MidiBuffer outputBuffer;

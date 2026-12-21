@@ -3,6 +3,7 @@
 #include <vector>
 #include <map>
 #include <algorithm>
+#include "ArpeggiatorEngine.h"
 
 namespace Redtails::Synth {
 
@@ -1265,6 +1266,18 @@ private:
         appendExpandedFactoryPresets2(presets);
         appendExpandedFactoryPresets3(presets);
         appendMegaFactoryPresets(presets);
+
+        for (auto& preset : presets) {
+            auto mode = preset.params.find("arpMode");
+            if (mode == preset.params.end())
+                continue;
+
+            int legacyMode = 0;
+            int extensionMode = 0;
+            mapCanonicalArpModeToParameters(static_cast<int>(mode->second), legacyMode, extensionMode);
+            mode->second = static_cast<float>(legacyMode);
+            preset.params["arpModeExtended"] = static_cast<float>(extensionMode);
+        }
     }
 
     std::vector<FactoryPreset> presets;

@@ -10,7 +10,7 @@ namespace Redtails::Synth {
 // - Automatic v0.7.0 Monotimbral XML/ValueTree migration into Part 1
 class MultiPerformanceSerializer {
 public:
-    static constexpr int kCurrentSchemaVersion = 3; // v1 = monotimbral, v2 = 16-part, v3 = canonical arp modes
+    static constexpr int kCurrentSchemaVersion = 4; // v1 = monotimbral, v2 = 16-part, v3 = canonical arp modes
     static inline const juce::String kSinglePatchExtension { ".h16p" };
     static inline const juce::String kMultiPerfExtension   { ".h16m" };
 
@@ -19,7 +19,16 @@ public:
             case 4: return static_cast<int>(ArpMode::Random);
             case 5: return static_cast<int>(ArpMode::Chord);
             case 6: return static_cast<int>(ArpMode::DownUp);
-            default: return std::clamp(mode, 0, 8);
+            default: return std::clamp(mode, 0, 5);
+        }
+    }
+
+    static int migrateCanonicalArpMode(int mode) noexcept {
+        switch (mode) {
+            case 6: return static_cast<int>(ArpMode::DownUp);
+            case 7: return static_cast<int>(ArpMode::Converge);
+            case 8: return static_cast<int>(ArpMode::Diverge);
+            default: return std::clamp(mode, 0, 5);
         }
     }
 
@@ -152,9 +161,12 @@ public:
         if (auto arpTree = tree.getChildWithName("Arpeggiator"); arpTree.isValid()) {
             part.updateArpeggiatorState([&](auto& ac, auto& arpeggiator) {
                 int mode = static_cast<int>(arpTree.getProperty("mode", 0));
-                if (static_cast<int>(tree.getProperty("schemaVersion", 1)) < 3)
+                const int schemaVersion = static_cast<int>(tree.getProperty("schemaVersion", 1));
+                if (schemaVersion < 3)
                     mode = migrateLegacyArpMode(mode);
-                ac.mode               = static_cast<ArpMode>(std::clamp(mode, 0, 8));
+                else if (schemaVersion == 3)
+                    mode = migrateCanonicalArpMode(mode);
+                ac.mode               = static_cast<ArpMode>(std::clamp(mode, 0, 9));
                 ac.rate               = static_cast<ArpRateDivision>(static_cast<int>(arpTree.getProperty("rate", 3)));
                 ac.numSteps           = static_cast<int>(arpTree.getProperty("numSteps", 16));
                 ac.octaveRange        = static_cast<int>(arpTree.getProperty("octaveRange", 1));
@@ -215,15 +227,7 @@ public:
             patchTree = tree.getChildWithName("HyperION16Patch");
         if (patchTree.isValid()) {
             part.patchState = patchTree.createCopy();
-            if (static_cast<int>(tree.getProperty("schemaVersion", 1)) < 3) {
-                for (int i = 0; i < part.patchState.getNumChildren(); ++i) {
-                    auto parameter = part.patchState.getChild(i);
-                    if (parameter.getProperty("id").toString() == "arpMode") {
-                        const int legacyMode = static_cast<int>(parameter.getProperty("value", 0));
-                        parameter.setProperty("value", migrateLegacyArpMode(legacyMode), nullptr);
-                    }
-                }
-            }
+            migrateArpModeParameterState(part.patchState);
         }
 
         part.syncRoutingToAudio();
@@ -283,6 +287,7 @@ public:
         part0.routing.midiChannel = 0; // Omni for backward compatibility
         part0.routing.outputBusIndex = 0;
         part0.patchState = root.createCopy();
+        migrateArpModeParameterState(part0.patchState);
 
         for (int i = 1; i < MultiTimbralEngine::kNumParts; ++i)
             engine.getPart(i).routing.enabled = false;

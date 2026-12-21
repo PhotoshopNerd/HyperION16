@@ -165,6 +165,7 @@ public:
         std::atomic<float>* env4S               = nullptr;
         std::atomic<float>* env4R               = nullptr;
         std::atomic<float>* arpMode             = nullptr;
+        std::atomic<float>* arpModeExtended     = nullptr;
         std::atomic<float>* arpRate             = nullptr;
         std::atomic<float>* arpOctaves          = nullptr;
         std::atomic<float>* arpSwing            = nullptr;
@@ -272,6 +273,7 @@ public:
         std::atomic<float> pitchBendUp    { 2.0f };
         std::atomic<float> pitchBendDown  { 2.0f };
         std::atomic<float> arpMode        { 0.0f };
+        std::atomic<float> arpModeExtended{ 0.0f };
         std::atomic<float> arpRate        { 4.0f };
         std::atomic<float> arpOctaves     { 1.0f };
         std::atomic<float> arpSwing       { 0.0f };
