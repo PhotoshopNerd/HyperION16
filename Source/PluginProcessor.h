@@ -716,6 +716,7 @@ private:
     std::array<int, Redtails::Synth::MultiTimbralEngine::kNumParts> monoActiveNote {};
     juce::MidiBuffer monoMidiScratch;
     juce::MidiBuffer midiChunkScratch;
+    juce::AudioBuffer<float> chunkAudioScratch;
     int preparedBlockSize = 512;
 
     struct AppliedArpParameters {

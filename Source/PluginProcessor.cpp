@@ -1754,6 +1754,7 @@ bool HyperION16AudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts
 
 void HyperION16AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     preparedBlockSize = std::max(1, samplesPerBlock);
+    chunkAudioScratch.setSize(getTotalNumOutputChannels(), preparedBlockSize, false, false, true);
     for (auto& ps : partSynths)
         ps.setCurrentPlaybackSampleRate(sampleRate);
     for (auto& de : driftEngines)
@@ -1816,15 +1817,19 @@ void HyperION16AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBl
 void HyperION16AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) {
     const int totalSamples = buffer.getNumSamples();
     const int numChannels = buffer.getNumChannels();
+    if (numChannels > chunkAudioScratch.getNumChannels()) {
+        buffer.clear();
+        return;
+    }
+
     for (int blockStart = 0; blockStart < totalSamples; blockStart += preparedBlockSize) {
         const int blockLength = std::min(preparedBlockSize, totalSamples - blockStart);
-        juce::AudioBuffer<float> blockView(buffer.getArrayOfWritePointers(),
-                                           numChannels,
-                                           blockStart,
-                                           blockLength);
+        chunkAudioScratch.clear();
         midiChunkScratch.clear();
         midiChunkScratch.addEvents(midiMessages, blockStart, blockLength, -blockStart);
-        processBlockChunk(blockView, midiChunkScratch);
+        processBlockChunk(chunkAudioScratch, midiChunkScratch);
+        for (int channel = 0; channel < numChannels; ++channel)
+            buffer.copyFrom(channel, blockStart, chunkAudioScratch, channel, 0, blockLength);
     }
 }
 
