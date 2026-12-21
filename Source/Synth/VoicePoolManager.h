@@ -35,7 +35,7 @@ public:
 
     void setPartVoiceCap(int partIndex, int maxVoicesForPart) noexcept {
         if (partIndex >= 0 && partIndex < 16)
-            partVoiceCaps[partIndex] = std::clamp(maxVoicesForPart, 1, kMaxVoices);
+            partVoiceCaps[static_cast<size_t>(partIndex)] = std::clamp(maxVoicesForPart, 1, kMaxVoices);
     }
 
     void reset() noexcept {
@@ -49,14 +49,17 @@ public:
 
         // 1. Retrigger same note on same part if already releasing
         for (int i = 0; i < limit; ++i) {
-            if (slots[i].active && slots[i].partIndex == partIndex && slots[i].midiNote == midiNote) {
+            const auto idx = static_cast<size_t>(i);
+            if (slots[idx].active && slots[idx].partIndex == partIndex && slots[idx].midiNote == midiNote) {
                 markAllocated(i, partIndex, midiNote);
                 return i;
             }
         }
 
         // 2. Enforce per-part voice cap (if exceeded, steal within that part)
-        const int partCap = (partIndex >= 0 && partIndex < 16) ? partVoiceCaps[partIndex] : limit;
+        const int partCap = (partIndex >= 0 && partIndex < 16)
+            ? partVoiceCaps[static_cast<size_t>(partIndex)]
+            : limit;
         if (countActiveForPart(partIndex) >= partCap) {
             const int victim = findStealCandidate(policy, partIndex);
             if (victim >= 0) {
@@ -67,7 +70,7 @@ public:
 
         // 3. Find an idle slot
         for (int i = 0; i < limit; ++i) {
-            if (!slots[i].active) {
+            if (!slots[static_cast<size_t>(i)].active) {
                 markAllocated(i, partIndex, midiNote);
                 return i;
             }
@@ -75,6 +78,8 @@ public:
 
         // 4. Steal globally
         const int victim = findStealCandidate(policy, -1);
+        if (victim < 0)
+            return -1;
         markAllocated(victim, partIndex, midiNote);
         return victim;
     }
@@ -107,7 +112,7 @@ private:
     }
 
     int findStealCandidate(VoiceStealPolicy policy, int restrictToPart) const noexcept {
-        int bestIdx = 0;
+        int bestIdx = -1;
         float bestScore = std::numeric_limits<float>::max();
 
         for (int i = 0; i < activeVoiceLimit; ++i) {
@@ -126,7 +131,7 @@ private:
                 score = static_cast<float>(slots[i].ageTimestamp);
             }
 
-            if (score < bestScore) {
+            if (bestIdx < 0 || score < bestScore) {
                 bestScore = score;
                 bestIdx = i;
             }
@@ -136,7 +141,7 @@ private:
 
     int activeVoiceLimit = 64;
     uint64_t globalAgeCounter = 0;
-    std::array<VoiceSlotState, kMaxVoices> slots {};
+    std::array<VoiceSlotState, static_cast<size_t>(kMaxVoices)> slots {};
     std::array<int, 16> partVoiceCaps { 64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64 };
 };
 

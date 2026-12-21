@@ -103,7 +103,8 @@ public:
         for (const auto& p : parts) {
             const auto& ar = p.getAudioRouting();
             if (ar.enabled.load(std::memory_order_acquire) &&
-                ar.solo.load(std::memory_order_acquire))
+                ar.solo.load(std::memory_order_acquire) &&
+                !ar.muted.load(std::memory_order_acquire))
                 return true;
         }
         return false;

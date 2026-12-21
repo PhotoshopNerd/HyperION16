@@ -11,15 +11,86 @@ namespace Redtails::Synth {
 
 enum class ArpMode : int {
     Off = 0,
-    Up,
-    Down,
-    UpDown,
-    Random,
-    Chord,
-    AsPlayed,
-    Converge,
-    Diverge
+    Up = 1,
+    Down = 2,
+    UpDown = 3,
+    Random = 4,
+    Chord = 5,
+    AsPlayed = 6,
+    DownUp = 7,
+    Converge = 8,
+    Diverge = 9
 };
+
+inline ArpMode arpModeFromParameters(int legacyMode, int extensionMode) noexcept {
+    if (legacyMode != 6)
+        return static_cast<ArpMode>(std::clamp(legacyMode, 0, 6));
+
+    switch (std::clamp(extensionMode, 0, 3)) {
+        case 1: return ArpMode::DownUp;
+        case 2: return ArpMode::Converge;
+        case 3: return ArpMode::Diverge;
+        default: return ArpMode::AsPlayed;
+    }
+}
+
+inline void mapCanonicalArpModeToParameters(int mode, int& legacyMode, int& extensionMode) noexcept {
+    extensionMode = 0;
+    switch (mode) {
+        case 4: legacyMode = 6; extensionMode = 1; break;
+        case 5: legacyMode = 4; break;
+        case 6: legacyMode = 5; break;
+        case 7: legacyMode = 6; extensionMode = 2; break;
+        case 8: legacyMode = 6; extensionMode = 3; break;
+        default: legacyMode = std::clamp(mode, 0, 3); break;
+    }
+}
+
+inline void migrateArpModeParameterState(juce::ValueTree& stateTree) {
+    constexpr int kCurrentStateFormatVersion = 3;
+    const int version = static_cast<int>(stateTree.getProperty("stateFormatVersion", 0));
+    if (version >= kCurrentStateFormatVersion)
+        return;
+
+    int legacyMode = 0;
+    int extensionMode = 0;
+    juce::ValueTree arpModeNode;
+    juce::ValueTree extensionNode;
+    for (int i = 0; i < stateTree.getNumChildren(); ++i) {
+        const auto child = stateTree.getChild(i);
+        if (!child.hasType("PARAM"))
+            continue;
+
+        const auto id = child.getProperty("id").toString();
+        if (id == "arpMode") {
+            legacyMode = static_cast<int>(child.getProperty("value", 0));
+            arpModeNode = child;
+        } else if (id == "arpModeExtended") {
+            extensionNode = child;
+        }
+    }
+
+    if (version == 2 && arpModeNode.isValid()) {
+        mapCanonicalArpModeToParameters(legacyMode, legacyMode, extensionMode);
+        arpModeNode.setProperty("value", legacyMode, nullptr);
+    } else if (extensionNode.isValid()) {
+        extensionMode = static_cast<int>(extensionNode.getProperty("value", 0));
+    } else {
+        legacyMode = std::clamp(legacyMode, 0, 6);
+        if (arpModeNode.isValid())
+            arpModeNode.setProperty("value", legacyMode, nullptr);
+    }
+
+    if (extensionNode.isValid()) {
+        extensionNode.setProperty("value", extensionMode, nullptr);
+    } else {
+        juce::ValueTree extension("PARAM");
+        extension.setProperty("id", "arpModeExtended", nullptr);
+        extension.setProperty("value", extensionMode, nullptr);
+        stateTree.addChild(extension, -1, nullptr);
+    }
+    stateTree.setProperty("stateFormatVersion", kCurrentStateFormatVersion, nullptr);
+}
 
 enum class ArpRateDivision : int {
     Div1_4 = 0,   // Quarter note (1.0 beat)
@@ -126,6 +197,7 @@ public:
     static constexpr int kNumParamLanes = 3;
     static constexpr int kNumModDests = 23;
     static constexpr int kNumFactoryPatterns = 24;
+    using StepArray = std::array<ArpStep, static_cast<size_t>(kMaxSteps)>;
 
     ArpeggiatorEngine() {
         for (size_t i = 0; i < static_cast<size_t>(kMaxSteps); ++i) {
@@ -145,10 +217,11 @@ public:
         clearParamLaneOutputs();
     }
 
-    void prepare(double newSampleRate) noexcept {
+    void prepare(double newSampleRate, int maxBlockSize = 512) noexcept {
         sampleRate = std::max(1.0, newSampleRate);
-        inputMidiScratch.ensureSize(2048);
-        outputBuffer.ensureSize(2048);
+        const auto midiCapacity = static_cast<size_t>(std::max(1, maxBlockSize)) * 128u + 4096u;
+        inputMidiScratch.ensureSize(midiCapacity);
+        outputBuffer.ensureSize(midiCapacity);
         reset();
     }
 
@@ -252,7 +325,7 @@ public:
             auto& st = steps[i];
             if (st.stepLocked[ul])
                 continue;
-            const uint32_t r = nextRand();
+            const uint32_t r = nextEditorRand();
             switch (static_cast<ArpLaneId>(l)) {
                 case ArpLaneId::Gate:
                     st.active = (r % 100u) < 72u;
@@ -552,6 +625,16 @@ public:
                       double hostBpm,
                       bool hostIsPlaying) noexcept
     {
+        processBlock(midiMessages, numSamples, cfg, steps, hostBpm, hostIsPlaying);
+    }
+
+    void processBlock(juce::MidiBuffer& midiMessages,
+                      int numSamples,
+                      const ArpConfig& cfg,
+                      const StepArray& stepSnapshot,
+                      double hostBpm,
+                      bool hostIsPlaying) noexcept
+    {
         juce::ignoreUnused(hostIsPlaying);
 
         if (cfg.mode == ArpMode::Off) {
@@ -592,11 +675,9 @@ public:
                 if (msg.isNoteOn()) {
                     handleNoteOn(msg.getNoteNumber(), msg.getChannel(), cfg.holdLatch);
                 } else if (msg.isNoteOff()) {
-                    handleNoteOff(msg.getNoteNumber(), cfg.holdLatch);
+                    handleNoteOff(msg.getNoteNumber(), msg.getChannel(), cfg.holdLatch);
                 } else if (msg.isAllNotesOff() || msg.isAllSoundOff()) {
-                    heldNotesCount = 0;
-                    latchedNotesCount = 0;
-                    flushActiveNotes(outputBuffer, s);
+                    clearChannelNotes(outputBuffer, s, msg.getChannel());
                     outputBuffer.addEvent(msg, s);
                 } else {
                     outputBuffer.addEvent(msg, s);
@@ -636,13 +717,17 @@ public:
 
                 currentStepIndex = laneStep[0];
 
-                const bool stepActive = cfg.lanes[0].enabled ? steps[static_cast<size_t>(laneStep[0])].active : true;
-                const bool stepTie    = cfg.lanes[1].enabled ? steps[static_cast<size_t>(laneStep[1])].tie    : false;
-                const int  stepOctOff = cfg.lanes[2].enabled ? static_cast<int>(steps[static_cast<size_t>(laneStep[2])].octaveOffset) : 0;
-                const uint8_t stepVel = cfg.lanes[3].enabled ? steps[static_cast<size_t>(laneStep[3])].velocity : static_cast<uint8_t>(100);
+                const bool stepActive = cfg.lanes[0].enabled ? stepSnapshot[static_cast<size_t>(laneStep[0])].active : true;
+                const bool stepTie    = cfg.lanes[1].enabled ? stepSnapshot[static_cast<size_t>(laneStep[1])].tie : false;
+                const int stepOctOff = cfg.lanes[2].enabled
+                    ? static_cast<int>(stepSnapshot[static_cast<size_t>(laneStep[2])].octaveOffset)
+                    : 0;
+                const uint8_t stepVel = cfg.lanes[3].enabled
+                    ? stepSnapshot[static_cast<size_t>(laneStep[3])].velocity
+                    : static_cast<uint8_t>(100);
 
                 // Update 3 Patch Parameter lane modulation outputs
-                updateParamLaneOutputs(cfg, laneStep);
+                updateParamLaneOutputs(cfg, laneStep, stepSnapshot);
 
                 // Apply swing: odd steps shortened, even steps lengthened
                 const bool isEvenStep = (currentStepIndex % 2) == 0;
@@ -658,7 +743,8 @@ public:
 
                 // Schedule gate-off unless tied (combines per-step gateLength01 with globalGate01)
                 if (stepActive && !stepTie) {
-                    const float stepGate = std::clamp(steps[static_cast<size_t>(currentStepIndex)].gateLength01, 0.10f, 1.0f);
+                    const float stepGate = std::clamp(
+                        stepSnapshot[static_cast<size_t>(currentStepIndex)].gateLength01, 0.10f, 1.0f);
                     const float gateFrac = std::clamp(cfg.globalGate01 * (stepGate / 0.65f), 0.10f, 0.99f);
                     samplesUntilGateOff = thisStepSamples * static_cast<double>(gateFrac);
                 } else if (!stepActive) {
@@ -681,11 +767,9 @@ public:
             if (msg.isNoteOn()) {
                 handleNoteOn(msg.getNoteNumber(), msg.getChannel(), cfg.holdLatch);
             } else if (msg.isNoteOff()) {
-                handleNoteOff(msg.getNoteNumber(), cfg.holdLatch);
+                handleNoteOff(msg.getNoteNumber(), msg.getChannel(), cfg.holdLatch);
             } else if (msg.isAllNotesOff() || msg.isAllSoundOff()) {
-                heldNotesCount = 0;
-                latchedNotesCount = 0;
-                flushActiveNotes(outputBuffer, lastSample);
+                clearChannelNotes(outputBuffer, lastSample, msg.getChannel());
                 outputBuffer.addEvent(msg, lastSample);
             } else {
                 outputBuffer.addEvent(msg, lastSample);
@@ -703,10 +787,18 @@ private:
     };
 
     uint32_t nextRand() noexcept {
-        rngState ^= rngState << 13;
-        rngState ^= rngState >> 17;
-        rngState ^= rngState << 5;
-        return rngState;
+        return advanceRandomState(rngState);
+    }
+
+    uint32_t nextEditorRand() noexcept {
+        return advanceRandomState(editorRngState);
+    }
+
+    static uint32_t advanceRandomState(uint32_t& state) noexcept {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        return state;
     }
 
     int advanceLaneIndex(int lane, int length, ArpLaneDirection dir) noexcept {
@@ -761,7 +853,9 @@ private:
             a.store(0.0f, std::memory_order_relaxed);
     }
 
-    void updateParamLaneOutputs(const ArpConfig& cfg, const std::array<int, kNumLanes>& laneStep) noexcept {
+    void updateParamLaneOutputs(const ArpConfig& cfg,
+                                const std::array<int, kNumLanes>& laneStep,
+                                const StepArray& stepSnapshot) noexcept {
         std::array<float, kNumModDests> accum {};
         for (int p = 0; p < kNumParamLanes; ++p) {
             const int laneIdx = static_cast<int>(ArpLaneId::Param1) + p;
@@ -769,7 +863,8 @@ private:
                 continue;
             const auto& pCfg = cfg.paramLanes[static_cast<size_t>(p)];
             const auto stepIdx = static_cast<size_t>(laneStep[static_cast<size_t>(laneIdx)]);
-            const float rawVal = std::clamp(steps[stepIdx].paramValues[static_cast<size_t>(p)], 0.0f, 1.0f);
+            const float rawVal = std::clamp(
+                stepSnapshot[stepIdx].paramValues[static_cast<size_t>(p)], 0.0f, 1.0f);
             if (p == 0)
                 currentModOutput = rawVal;
             if (pCfg.destIndex > 0 && pCfg.destIndex < kNumModDests) {
@@ -839,8 +934,8 @@ private:
         }
     }
 
-    void handleNoteOff(int note, bool latch) noexcept {
-        removeNote(heldNotes, heldNotesCount, note);
+    void handleNoteOff(int note, int channel, bool latch) noexcept {
+        removeNote(heldNotes, heldNotesCount, note, channel);
         if (!latch) {
             latchedNotesCount = 0;
         }
@@ -848,22 +943,55 @@ private:
 
     static void addUniqueNote(std::array<HeldNote, kMaxHeldNotes>& arr, int& count, int note, int ch) noexcept {
         for (int i = 0; i < count; ++i) {
-            if (arr[static_cast<size_t>(i)].noteNumber == note) return;
+            const auto& held = arr[static_cast<size_t>(i)];
+            if (held.noteNumber == note && held.channel == ch) return;
         }
         if (count < kMaxHeldNotes) {
             arr[static_cast<size_t>(count++)] = { note, ch };
         }
     }
 
-    static void removeNote(std::array<HeldNote, kMaxHeldNotes>& arr, int& count, int note) noexcept {
+    static void removeNote(std::array<HeldNote, kMaxHeldNotes>& arr, int& count,
+                           int note, int channel) noexcept {
         for (int i = 0; i < count; ++i) {
-            if (arr[static_cast<size_t>(i)].noteNumber == note) {
+            const auto& held = arr[static_cast<size_t>(i)];
+            if (held.noteNumber == note && held.channel == channel) {
                 for (int j = i; j < count - 1; ++j)
                     arr[static_cast<size_t>(j)] = arr[static_cast<size_t>(j + 1)];
                 --count;
                 return;
             }
         }
+    }
+
+    static void removeChannelNotes(std::array<HeldNote, kMaxHeldNotes>& arr,
+                                   int& count, int channel) noexcept {
+        int kept = 0;
+        for (int i = 0; i < count; ++i) {
+            const auto note = arr[static_cast<size_t>(i)];
+            if (note.channel != channel)
+                arr[static_cast<size_t>(kept++)] = note;
+        }
+        count = kept;
+    }
+
+    void flushActiveNotesForChannel(juce::MidiBuffer& out, int samplePos, int channel) noexcept {
+        int kept = 0;
+        for (int i = 0; i < activeOutNotesCount; ++i) {
+            const auto note = activeOutNotes[static_cast<size_t>(i)];
+            if (note.channel == channel) {
+                out.addEvent(juce::MidiMessage::noteOff(note.channel, note.noteNumber), samplePos);
+            } else {
+                activeOutNotes[static_cast<size_t>(kept++)] = note;
+            }
+        }
+        activeOutNotesCount = kept;
+    }
+
+    void clearChannelNotes(juce::MidiBuffer& out, int samplePos, int channel) noexcept {
+        removeChannelNotes(heldNotes, heldNotesCount, channel);
+        removeChannelNotes(latchedNotes, latchedNotesCount, channel);
+        flushActiveNotesForChannel(out, samplePos, channel);
     }
 
     void flushActiveNotes(juce::MidiBuffer& out, int samplePos) noexcept {
@@ -904,7 +1032,6 @@ private:
         int idx = 0;
         switch (cfg.mode) {
             case ArpMode::Up:
-            case ArpMode::AsPlayed:
                 idx = noteCursor % totalEntries;
                 noteCursor = (noteCursor + 1) % totalEntries;
                 break;
@@ -927,6 +1054,21 @@ private:
                 }
                 break;
 
+            case ArpMode::DownUp:
+                if (totalEntries == 1) {
+                    idx = 0;
+                } else {
+                    if (noteCursor == 0 && upDownAscending)
+                        noteCursor = totalEntries - 1;
+                    idx = std::clamp(noteCursor, 0, totalEntries - 1);
+                    if (!upDownAscending) {
+                        if (++noteCursor >= totalEntries - 1) upDownAscending = true;
+                    } else {
+                        if (--noteCursor <= 0) upDownAscending = false;
+                    }
+                }
+                break;
+
             case ArpMode::Converge: {
                 const int pos = noteCursor % totalEntries;
                 idx = (pos % 2 == 0) ? (pos / 2) : (totalEntries - 1 - (pos / 2));
@@ -945,6 +1087,11 @@ private:
 
             case ArpMode::Random:
                 idx = static_cast<int>(nextRand() % static_cast<uint32_t>(totalEntries));
+                break;
+
+            case ArpMode::AsPlayed:
+                idx = noteCursor % totalEntries;
+                noteCursor = (noteCursor + 1) % totalEntries;
                 break;
 
             case ArpMode::Off:
@@ -990,6 +1137,7 @@ private:
     double samplesUntilGateOff = -1.0;
     float currentModOutput = 0.0f;
     uint32_t rngState = 0x12345678u;
+    uint32_t editorRngState = 0x9E3779B9u;
 
     juce::MidiBuffer inputMidiScratch;
     juce::MidiBuffer outputBuffer;

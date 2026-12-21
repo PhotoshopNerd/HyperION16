@@ -2,7 +2,7 @@ name: Build HyperION16
 
 on:
   push:
-    branches: [ main, master, Restore-UI-12-13 ]
+    branches: [ main, master, Restore-UI-12-13, 'fix/**' ]
   pull_request:
     branches: [ main, master, Restore-UI-12-13 ]
   workflow_dispatch:
@@ -20,6 +20,9 @@ on:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -45,20 +48,22 @@ jobs:
           if [ "${{ github.event.inputs.build_mode }}" = "release" ] || [ "${{ github.ref_name }}" = "main" ] || [ "${{ github.ref_name }}" = "master" ]; then
             echo "mode=release" >> "$GITHUB_OUTPUT"
             if [ "${{ matrix.platform }}" = "macOS" ]; then
-              echo "cmake_args=-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache" >> "$GITHUB_OUTPUT"
-              echo "targets=HyperION16_VST3 HyperION16_AU" >> "$GITHUB_OUTPUT"
+              echo "osx_arch=arm64;x86_64" >> "$GITHUB_OUTPUT"
+              echo "cmake_args=-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache" >> "$GITHUB_OUTPUT"
+              echo "targets=HyperION16_VST3 HyperION16_AU HyperION16Tests" >> "$GITHUB_OUTPUT"
             else
               echo "cmake_args=-A x64" >> "$GITHUB_OUTPUT"
-              echo "targets=HyperION16_VST3" >> "$GITHUB_OUTPUT"
+              echo "targets=HyperION16_VST3 HyperION16Tests" >> "$GITHUB_OUTPUT"
             fi
           else
             echo "mode=fast" >> "$GITHUB_OUTPUT"
             if [ "${{ matrix.platform }}" = "macOS" ]; then
-              echo "cmake_args=-DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache" >> "$GITHUB_OUTPUT"
-              echo "targets=HyperION16_VST3" >> "$GITHUB_OUTPUT"
+              echo "osx_arch=arm64" >> "$GITHUB_OUTPUT"
+              echo "cmake_args=-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache" >> "$GITHUB_OUTPUT"
+              echo "targets=HyperION16_VST3 HyperION16Tests" >> "$GITHUB_OUTPUT"
             else
               echo "cmake_args=-A x64" >> "$GITHUB_OUTPUT"
-              echo "targets=HyperION16_VST3" >> "$GITHUB_OUTPUT"
+              echo "targets=HyperION16_VST3 HyperION16Tests" >> "$GITHUB_OUTPUT"
             fi
           fi
 
@@ -83,13 +88,23 @@ jobs:
       - name: Configure CMake
         shell: bash
         run: |
-          cmake -B build -DCMAKE_BUILD_TYPE=Release ${{ steps.profile.outputs.cmake_args }}
+          if [ "${{ matrix.platform }}" = "macOS" ]; then
+            cmake -B build -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_OSX_ARCHITECTURES="${{ steps.profile.outputs.osx_arch }}" \
+              ${{ steps.profile.outputs.cmake_args }}
+          else
+            cmake -B build -DCMAKE_BUILD_TYPE=Release ${{ steps.profile.outputs.cmake_args }}
+          fi
 
       - name: Build HyperION16
         shell: bash
         run: |
           JOBS=$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)
           cmake --build build --config Release --parallel "$JOBS" --target ${{ steps.profile.outputs.targets }}
+
+      - name: Run tests
+        shell: bash
+        run: ctest --test-dir build -C Release --output-on-failure
 
       - name: Stage Built Plugin Artifacts
         shell: bash
@@ -108,3 +123,40 @@ jobs:
           name: HyperION16-${{ matrix.platform }}-${{ steps.profile.outputs.mode }}
           path: dist/
           if-no-files-found: error
+
+  sanitizer-tests:
+    name: ${{ matrix.sanitizer }} tests
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: [asan, tsan]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang ninja-build libasound2-dev libx11-dev libxinerama-dev libxrandr-dev libxcursor-dev libfreetype6-dev libfontconfig1-dev libgl1-mesa-dev libgtk-3-dev
+
+      - name: Reduce ASLR entropy for TSan
+        if: matrix.sanitizer == 'tsan'
+        run: sudo sysctl vm.mmap_rnd_bits=28
+
+      - name: Configure sanitizer build
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DHYPERION16_BUILD_TESTS=ON \
+            -DHYPERION16_ENABLE_ASAN=${{ matrix.sanitizer == 'asan' && 'ON' || 'OFF' }} \
+            -DHYPERION16_ENABLE_TSAN=${{ matrix.sanitizer == 'tsan' && 'ON' || 'OFF' }}
+
+      - name: Build tests
+        run: cmake --build build --target HyperION16Tests --parallel
+
+      - name: Run tests
+        run: ctest --test-dir build --output-on-failure

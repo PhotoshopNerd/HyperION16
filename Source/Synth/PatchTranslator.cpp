@@ -1,7 +1,11 @@
 #include "PatchTranslator.h"
 #include "FactoryPresetBank.h"
+#include "ArpeggiatorEngine.h"
+#include "MultiPerformanceSerializer.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 namespace Redtails::Synth {
@@ -28,6 +32,7 @@ void PatchTranslator::setParamNormalized(juce::AudioProcessorValueTreeState& apv
 juce::ValueTree PatchTranslator::createDefaultStateTree(const juce::AudioProcessorValueTreeState& apvts)
 {
     juce::ValueTree tree(apvts.state.getType());
+    tree.setProperty("stateFormatVersion", 3, nullptr);
     for (auto* param : apvts.processor.getParameters()) {
         if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(param)) {
             juce::ValueTree node("PARAM");
@@ -380,6 +385,37 @@ void PatchTranslator::migrateStateTree(juce::ValueTree& stateTree)
 {
     if (!stateTree.isValid())
         return;
+
+    Redtails::Synth::migrateArpModeParameterState(stateTree);
+
+    static constexpr std::array<std::pair<const char*, const char*>, 6> kParamAliases {{
+        { "osc3Mode", "osc3_mode" },
+        { "oscFmMode", "osc_fm_mode" },
+        { "oscFmAmount", "osc_fm_amount" },
+        { "oscPunch", "osc_punch" },
+        { "oscPhaseInit", "osc_phase_init" },
+        { "wtFormantShift", "wt_formant_shift" }
+    }};
+    for (const auto& alias : kParamAliases) {
+        juce::ValueTree legacyParam;
+        juce::ValueTree canonicalParam;
+        for (int i = 0; i < stateTree.getNumChildren(); ++i) {
+            auto child = stateTree.getChild(i);
+            if (!child.hasType("PARAM"))
+                continue;
+            const auto id = child.getProperty("id").toString();
+            if (id == alias.first)
+                legacyParam = child;
+            else if (id == alias.second)
+                canonicalParam = child;
+        }
+        if (!legacyParam.isValid())
+            continue;
+        if (canonicalParam.isValid())
+            stateTree.removeChild(legacyParam, nullptr);
+        else
+            legacyParam.setProperty("id", alias.second, nullptr);
+    }
 
     auto findParam = [&](const juce::String& id) -> juce::ValueTree {
         for (int i = 0; i < stateTree.getNumChildren(); ++i) {
@@ -1197,13 +1233,13 @@ PatchTranslator::TranslationResult PatchTranslator::importMidiFile(
 juce::ValueTree PatchTranslator::ExtractedMultiPerformance::toMultiValueTree() const
 {
     juce::ValueTree multiTree("HyperION16Multi");
-    multiTree.setProperty("schemaVersion", 2, nullptr);
+    multiTree.setProperty("schemaVersion", MultiPerformanceSerializer::kCurrentSchemaVersion, nullptr);
     multiTree.setProperty("name", name.isNotEmpty() ? name : "Imported Multi", nullptr);
 
     for (int i = 0; i < 16; ++i) {
         const auto& slot = parts[static_cast<size_t>(i)];
         juce::ValueTree partTree("HyperION16Part");
-        partTree.setProperty("schemaVersion", 2, nullptr);
+        partTree.setProperty("schemaVersion", MultiPerformanceSerializer::kCurrentSchemaVersion, nullptr);
         partTree.setProperty("partIndex", i, nullptr);
 
         juce::ValueTree routing("Routing");

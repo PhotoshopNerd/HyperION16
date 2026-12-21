@@ -1,7 +1,7 @@
 #pragma once
 #include <JuceHeader.h>
+#include "../ModDelayLine.h"
 #include <array>
-#include <vector>
 #include <cmath>
 #include <algorithm>
 #include <cstdint>
@@ -18,69 +18,6 @@ struct ReverbParams {
     float bassDamp  = 0.15f;
     float modRate   = 0.65f;
     float modDepth  = 0.30f;
-};
-
-// =========================================================================
-// Modulated Delay Line with 4-Point, 3rd-Order Hermite Interpolation
-// =========================================================================
-class ModDelayLine {
-public:
-    void prepare(int maxSamples) {
-        int sz = 1;
-        while (sz < maxSamples + 64) sz <<= 1;
-        buffer.assign(static_cast<size_t>(sz), 0.0f);
-        bufSizeF = static_cast<float>(sz);
-        mask = sz - 1;
-        maxDelayF = static_cast<float>(sz - 4);
-        writePos = 0;
-    }
-
-    void reset() {
-        std::fill(buffer.begin(), buffer.end(), 0.0f);
-        writePos = 0;
-    }
-
-    inline void push(float x) noexcept {
-        buffer[static_cast<size_t>(writePos)] = x;
-        writePos = (writePos + 1) & mask;
-    }
-
-    inline float read(float delaySamples) const noexcept {
-        const float d = std::clamp(delaySamples, 2.0f, maxDelayF);
-        float readPos = static_cast<float>(writePos) - d;
-        if (readPos < 0.0f) readPos += bufSizeF;
-
-        const int i1 = static_cast<int>(readPos) & mask;
-        const float frac = readPos - static_cast<float>(static_cast<int>(readPos));
-
-        const int i0 = (i1 - 1) & mask;
-        const int i2 = (i1 + 1) & mask;
-        const int i3 = (i1 + 2) & mask;
-
-        const float y0 = buffer[static_cast<size_t>(i0)];
-        const float y1 = buffer[static_cast<size_t>(i1)];
-        const float y2 = buffer[static_cast<size_t>(i2)];
-        const float y3 = buffer[static_cast<size_t>(i3)];
-
-        const float c0 = y1;
-        const float c1 = 0.5f * (y2 - y0);
-        const float c2 = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3;
-        const float c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
-
-        return ((c3 * frac + c2) * frac + c1) * frac + c0;
-    }
-
-    inline float readInt(int delaySamples) const noexcept {
-        const int d = std::clamp(delaySamples, 1, mask - 1);
-        return buffer[static_cast<size_t>((writePos - d) & mask)];
-    }
-
-private:
-    std::vector<float> buffer;
-    float bufSizeF = 1.0f;
-    float maxDelayF = 1.0f;
-    int mask = 0;
-    int writePos = 0;
 };
 
 // =========================================================================
@@ -108,7 +45,7 @@ public:
         targetDelay = std::max(2.0f, newTargetSamp);
     }
 
-    inline float read(const ModDelayLine& line, float modOffset = 0.0f) noexcept {
+    inline float read(const SingleSuite::ModDelayLine& line, float modOffset = 0.0f) noexcept {
         if (!fading) {
             if (std::abs(targetDelay - delayA) > 0.5f) {
                 delayB = targetDelay;
@@ -203,8 +140,8 @@ public:
 
 private:
     float sampleRate = 48000.0f;
-    std::array<ModDelayLine, 4> diffL;
-    std::array<ModDelayLine, 4> diffR;
+    std::array<SingleSuite::ModDelayLine, 4> diffL;
+    std::array<SingleSuite::ModDelayLine, 4> diffR;
     std::array<float, 4> sampL{};
     std::array<float, 4> sampR{};
     float g1 = 0.68f;
@@ -221,6 +158,8 @@ public:
     void prepare(double sr) {
         sampleRate = static_cast<float>(sr);
         inDiff.prepare(sr);
+        preDelayL.prepare(static_cast<int>(sr * 0.26));
+        preDelayR.prepare(static_cast<int>(sr * 0.26));
         vnDelayL.prepare(static_cast<int>(sr * 0.03));
         vnDelayR.prepare(static_cast<int>(sr * 0.03));
 
@@ -270,6 +209,8 @@ public:
 
     void reset() {
         inDiff.reset();
+        preDelayL.reset();
+        preDelayR.reset();
         vnDelayL.reset();
         vnDelayR.reset();
         for (int i = 0; i < 8; ++i) {
@@ -292,6 +233,7 @@ public:
 
         const float diff = std::clamp(p.diffusion, 0.0f, 1.0f);
         targetScale = modeScale[std::clamp(p.subMode, 0, 3)] * std::clamp(p.size, 0.2f, 2.5f);
+        preDelaySamples = std::clamp(p.preDelay, 0.0f, 250.0f) * 0.001f * sampleRate;
 
         inDiff.setDiffusion(diff, 0.12f, 0.68f, 0.56f);
 
@@ -367,8 +309,10 @@ public:
     }
 
     inline void processSample(float inL, float inR, float& outL, float& outR) noexcept {
+        preDelayL.push(inL);
+        preDelayR.push(inR);
         float diffL = 0.0f, diffR = 0.0f;
-        inDiff.process(inL, inR, diffL, diffR);
+        inDiff.process(preDelayL.read(preDelaySamples), preDelayR.read(preDelaySamples), diffL, diffR);
 
         vnDelayL.push(diffL);
         vnDelayR.push(diffR);
@@ -484,16 +428,18 @@ private:
     float sampleRate = 48000.0f;
     StereoInputDiffuser inDiff;
 
-    ModDelayLine vnDelayL, vnDelayR;
+    SingleSuite::ModDelayLine preDelayL, preDelayR;
+    SingleSuite::ModDelayLine vnDelayL, vnDelayR;
+    float preDelaySamples = 18.0f * 0.001f * 48000.0f;
     std::array<float, kVelvetTaps> vnSampL{};
     std::array<float, kVelvetTaps> vnSampR{};
     std::array<float, kVelvetTaps> vnWeightL{};
     std::array<float, kVelvetTaps> vnWeightR{};
     float vnDryGain = 0.7f, vnWetGain = 0.7f;
 
-    std::array<ModDelayLine, 8> delays;
+    std::array<SingleSuite::ModDelayLine, 8> delays;
     std::array<PitchFreeDelayTap, 8> delayTaps;
-    std::array<ModDelayLine, 8> scatDelays;
+    std::array<SingleSuite::ModDelayLine, 8> scatDelays;
     std::array<float, 8> scatDelaySamp{};
     std::array<float, 8> baseDelaySamp{};
     std::array<float, 8> fbGain{};

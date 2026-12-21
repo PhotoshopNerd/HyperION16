@@ -2,6 +2,14 @@
 
 namespace {
 
+void setParameterWithGesture(juce::RangedAudioParameter* parameter, float normalizedValue) {
+    if (parameter == nullptr)
+        return;
+    parameter->beginChangeGesture();
+    parameter->setValueNotifyingHost(normalizedValue);
+    parameter->endChangeGesture();
+}
+
 struct HardwareChassisCache {
     juce::Image image;
     int width = 0;
@@ -466,7 +474,8 @@ HyperION16AudioProcessorEditor::HyperION16AudioProcessorEditor(HyperION16AudioPr
 
     auto setFilterRouting = [this](int routeIdx) {
         if (auto* routeParam = audioProcessor.apvts.getParameter("filterRouting"))
-            routeParam->setValueNotifyingHost(routeParam->convertTo0to1(static_cast<float>(routeIdx)));
+            setParameterWithGesture(routeParam,
+                                    routeParam->convertTo0to1(static_cast<float>(routeIdx)));
     };
     routeSerialBtn.onClick   = [setFilterRouting] { setFilterRouting(0); };
     routeParallelBtn.onClick = [setFilterRouting] { setFilterRouting(1); };
@@ -839,7 +848,7 @@ void HyperION16AudioProcessorEditor::populateFilterMenusForBank(int bankIdx) {
             if (auto* param = audioProcessor.apvts.getParameter("filter1Model")) {
                 const int targetIdx = f1Choices[static_cast<size_t>(sel)].canonicalIndex;
                 lastFilter1Model = targetIdx;
-                param->setValueNotifyingHost(param->convertTo0to1(static_cast<float>(targetIdx)));
+                setParameterWithGesture(param, param->convertTo0to1(static_cast<float>(targetIdx)));
             }
         }
     };
@@ -860,7 +869,7 @@ void HyperION16AudioProcessorEditor::populateFilterMenusForBank(int bankIdx) {
             if (auto* param = audioProcessor.apvts.getParameter("filter2Mode")) {
                 const int targetIdx = f2Choices[static_cast<size_t>(sel)].canonicalIndex;
                 lastFilter2Mode = targetIdx;
-                param->setValueNotifyingHost(param->convertTo0to1(static_cast<float>(targetIdx)));
+                setParameterWithGesture(param, param->convertTo0to1(static_cast<float>(targetIdx)));
             }
         }
     };
@@ -1419,7 +1428,7 @@ void HyperION16AudioProcessorEditor::syncThemeToSelectedBank(int bankIdx) {
 
     if (auto* themeParam = audioProcessor.apvts.getParameter("uiTheme")) {
         const float norm = themeParam->convertTo0to1(static_cast<float>(targetTheme));
-        themeParam->setValueNotifyingHost(norm);
+        setParameterWithGesture(themeParam, norm);
     }
 }
 

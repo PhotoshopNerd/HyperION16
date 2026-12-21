@@ -165,6 +165,7 @@ public:
         std::atomic<float>* env4S               = nullptr;
         std::atomic<float>* env4R               = nullptr;
         std::atomic<float>* arpMode             = nullptr;
+        std::atomic<float>* arpModeExtended     = nullptr;
         std::atomic<float>* arpRate             = nullptr;
         std::atomic<float>* arpOctaves          = nullptr;
         std::atomic<float>* arpSwing            = nullptr;
@@ -272,6 +273,7 @@ public:
         std::atomic<float> pitchBendUp    { 2.0f };
         std::atomic<float> pitchBendDown  { 2.0f };
         std::atomic<float> arpMode        { 0.0f };
+        std::atomic<float> arpModeExtended{ 0.0f };
         std::atomic<float> arpRate        { 4.0f };
         std::atomic<float> arpOctaves     { 1.0f };
         std::atomic<float> arpSwing       { 0.0f };
@@ -433,11 +435,12 @@ public:
 
 private:
     void cacheParameterPointers();
+    void processBlockChunk(juce::AudioBuffer<float>&, juce::MidiBuffer&);
     void sanitizeLoadedPresetState();
     void sanitizePatchTree(juce::ValueTree& stateTree);
-    void syncActivePartFromProcessorState();
+    void syncActivePartFromProcessorState(bool forceArp = false);
     void syncPartParamValuesFromTree(int partIndex, const juce::ValueTree& stateTree);
-    void syncActivePartParamValuesFromLiveAPVTS(int activePartIdx) noexcept;
+    void syncActivePartParamValuesFromLiveAPVTS(int activePartIdx, bool forceArp = false) noexcept;
 
     ParamPointers cachedParams;
     std::array<PartParamValues, Redtails::Synth::MultiTimbralEngine::kNumParts> partParamValues;
@@ -714,12 +717,19 @@ private:
     std::array<FixedNoteStack, Redtails::Synth::MultiTimbralEngine::kNumParts> monoNoteStacks;
     std::array<int, Redtails::Synth::MultiTimbralEngine::kNumParts> monoActiveNote {};
     juce::MidiBuffer monoMidiScratch;
+    juce::MidiBuffer midiChunkScratch;
+    juce::AudioBuffer<float> chunkAudioScratch;
+    int preparedBlockSize = 512;
 
-    std::array<int, Redtails::Synth::MultiTimbralEngine::kNumParts> lastAppliedApvtsArpMode = [] {
-        std::array<int, Redtails::Synth::MultiTimbralEngine::kNumParts> a {};
-        a.fill(-1);
-        return a;
-    }();
+    struct AppliedArpParameters {
+        std::atomic<int> mode { -1 };
+        std::atomic<int> rate { -1 };
+        std::atomic<int> octaveRange { -1 };
+        std::atomic<float> swing { -1.0f };
+        std::atomic<float> gate { -1.0f };
+        std::atomic<float> hold { -1.0f };
+    };
+    std::array<AppliedArpParameters, Redtails::Synth::MultiTimbralEngine::kNumParts> lastAppliedArpParameters;
 
     bool phaserWasActive = false;
     bool chorusWasActive = false;

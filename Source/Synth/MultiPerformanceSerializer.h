@@ -10,9 +10,31 @@ namespace Redtails::Synth {
 // - Automatic v0.7.0 Monotimbral XML/ValueTree migration into Part 1
 class MultiPerformanceSerializer {
 public:
-    static constexpr int kCurrentSchemaVersion = 2; // v1 = v0.7.0 monotimbral, v2 = 16-part multi-timbral
+    static constexpr int kCurrentSchemaVersion = 4; // v3 = canonical arp modes, v4 = split legacy/extended modes
     static inline const juce::String kSinglePatchExtension { ".h16p" };
     static inline const juce::String kMultiPerfExtension   { ".h16m" };
+
+    static int migrateLegacyArpMode(int mode) noexcept {
+        switch (mode) {
+            case 4: return static_cast<int>(ArpMode::Random);
+            case 5: return static_cast<int>(ArpMode::Chord);
+            case 6: return static_cast<int>(ArpMode::DownUp);
+            case 7: return static_cast<int>(ArpMode::Converge);
+            case 8: return static_cast<int>(ArpMode::Diverge);
+            default: return std::clamp(mode, 0, 8);
+        }
+    }
+
+    static int migrateCanonicalArpMode(int mode) noexcept {
+        switch (mode) {
+            case 4: return static_cast<int>(ArpMode::DownUp);
+            case 5: return static_cast<int>(ArpMode::Random);
+            case 6: return static_cast<int>(ArpMode::Chord);
+            case 7: return static_cast<int>(ArpMode::Converge);
+            case 8: return static_cast<int>(ArpMode::Diverge);
+            default: return std::clamp(mode, 0, 3);
+        }
+    }
 
     // -------------------------------------------------------------------------
     // 1. Serialize a single SynthPart to ValueTree (.h16p)
@@ -46,7 +68,8 @@ public:
 
         // Arpeggiator Config + 7 Polymetric Lanes + 32-Step Pattern Grid
         juce::ValueTree arpTree("Arpeggiator");
-        const auto& ac = part.arpConfig;
+        const auto arpState = part.getArpeggiatorStateSnapshot();
+        const auto& ac = arpState.config;
         arpTree.setProperty("mode", static_cast<int>(ac.mode), nullptr);
         arpTree.setProperty("rate", static_cast<int>(ac.rate), nullptr);
         arpTree.setProperty("numSteps", ac.numSteps, nullptr);
@@ -81,7 +104,7 @@ public:
         }
 
         for (int s = 0; s < ArpeggiatorEngine::kMaxSteps; ++s) {
-            const auto& st = part.arpeggiator.getStep(s);
+            const auto& st = arpState.steps[static_cast<size_t>(s)];
             juce::ValueTree stepNode("Step");
             stepNode.setProperty("idx", s, nullptr);
             stepNode.setProperty("active", st.active, nullptr);
@@ -106,8 +129,11 @@ public:
         tree.appendChild(part.softKnobs.toValueTree(), nullptr);
 
         // Synth APVTS Patch Snapshot
-        if (part.patchState.isValid())
-            tree.appendChild(part.patchState.createCopy(), nullptr);
+        if (part.patchState.isValid()) {
+            auto patchState = part.patchState.createCopy();
+            migrateArpModeParameterState(patchState);
+            tree.appendChild(patchState, nullptr);
+        }
 
         return tree;
     }
@@ -140,57 +166,64 @@ public:
         }
 
         if (auto arpTree = tree.getChildWithName("Arpeggiator"); arpTree.isValid()) {
-            auto& ac = part.arpConfig;
-            ac.mode               = static_cast<ArpMode>(static_cast<int>(arpTree.getProperty("mode", 0)));
-            ac.rate               = static_cast<ArpRateDivision>(static_cast<int>(arpTree.getProperty("rate", 3)));
-            ac.numSteps           = static_cast<int>(arpTree.getProperty("numSteps", 16));
-            ac.octaveRange        = static_cast<int>(arpTree.getProperty("octaveRange", 1));
-            ac.swing01            = static_cast<float>(arpTree.getProperty("swing", 0.0f));
-            ac.holdLatch          = static_cast<bool>(arpTree.getProperty("holdLatch", false));
-            ac.syncToHost         = static_cast<bool>(arpTree.getProperty("syncToHost", true));
-            ac.internalBpm        = static_cast<double>(arpTree.getProperty("internalBpm", 120.0));
-            ac.globalGate01       = static_cast<float>(arpTree.getProperty("globalGate", 0.65f));
-            ac.scaleType          = static_cast<ArpScaleType>(std::clamp(static_cast<int>(arpTree.getProperty("scaleType", 0)), 0, 10));
-            ac.scaleRoot          = std::clamp(static_cast<int>(arpTree.getProperty("scaleRoot", 0)), 0, 11);
-            ac.activePatternIndex = std::clamp(static_cast<int>(arpTree.getProperty("activePattern", 0)), 0, ArpeggiatorEngine::kNumFactoryPatterns - 1);
+            part.updateArpeggiatorState([&](auto& ac, auto& arpeggiator) {
+                int mode = static_cast<int>(arpTree.getProperty("mode", 0));
+                const int schemaVersion = static_cast<int>(tree.getProperty("schemaVersion", 1));
+                if (schemaVersion < 3)
+                    mode = migrateLegacyArpMode(mode);
+                else if (schemaVersion == 3)
+                    mode = migrateCanonicalArpMode(mode);
+                ac.mode               = static_cast<ArpMode>(std::clamp(mode, 0, 9));
+                ac.rate               = static_cast<ArpRateDivision>(static_cast<int>(arpTree.getProperty("rate", 3)));
+                ac.numSteps           = static_cast<int>(arpTree.getProperty("numSteps", 16));
+                ac.octaveRange        = static_cast<int>(arpTree.getProperty("octaveRange", 1));
+                ac.swing01            = static_cast<float>(arpTree.getProperty("swing", 0.0f));
+                ac.holdLatch          = static_cast<bool>(arpTree.getProperty("holdLatch", false));
+                ac.syncToHost         = static_cast<bool>(arpTree.getProperty("syncToHost", true));
+                ac.internalBpm        = static_cast<double>(arpTree.getProperty("internalBpm", 120.0));
+                ac.globalGate01       = static_cast<float>(arpTree.getProperty("globalGate", 0.65f));
+                ac.scaleType          = static_cast<ArpScaleType>(std::clamp(static_cast<int>(arpTree.getProperty("scaleType", 0)), 0, 10));
+                ac.scaleRoot          = std::clamp(static_cast<int>(arpTree.getProperty("scaleRoot", 0)), 0, 11);
+                ac.activePatternIndex = std::clamp(static_cast<int>(arpTree.getProperty("activePattern", 0)), 0, ArpeggiatorEngine::kNumFactoryPatterns - 1);
 
-            for (int c = 0; c < arpTree.getNumChildren(); ++c) {
-                const auto child = arpTree.getChild(c);
-                if (child.hasType("Lane")) {
-                    const int idx = static_cast<int>(child.getProperty("idx", -1));
-                    if (idx >= 0 && idx < ArpeggiatorEngine::kNumLanes) {
-                        auto& lc = ac.lanes[static_cast<size_t>(idx)];
-                        lc.length    = std::clamp(static_cast<int>(child.getProperty("length", ac.numSteps)), 1, ArpeggiatorEngine::kMaxSteps);
-                        lc.direction = static_cast<ArpLaneDirection>(std::clamp(static_cast<int>(child.getProperty("direction", 0)), 0, 3));
-                        lc.enabled   = static_cast<bool>(child.getProperty("enabled", true));
-                    }
-                } else if (child.hasType("ParamLane")) {
-                    const int idx = static_cast<int>(child.getProperty("idx", -1));
-                    if (idx >= 0 && idx < ArpeggiatorEngine::kNumParamLanes) {
-                        auto& pc = ac.paramLanes[static_cast<size_t>(idx)];
-                        pc.destIndex = std::clamp(static_cast<int>(child.getProperty("destIndex", 0)), 0, ArpeggiatorEngine::kNumModDests - 1);
-                        pc.depth     = std::clamp(static_cast<float>(child.getProperty("depth", 0.5f)), -1.0f, 1.0f);
-                        pc.bipolar   = static_cast<bool>(child.getProperty("bipolar", true));
-                    }
-                } else if (child.hasType("Step")) {
-                    const int idx = static_cast<int>(child.getProperty("idx", -1));
-                    if (idx >= 0 && idx < ArpeggiatorEngine::kMaxSteps) {
-                        auto& st = part.arpeggiator.getStep(idx);
-                        st.active       = static_cast<bool>(child.getProperty("active", true));
-                        st.tie          = static_cast<bool>(child.getProperty("tie", false));
-                        st.velocity     = static_cast<uint8_t>(std::clamp(static_cast<int>(child.getProperty("vel", 100)), 1, 127));
-                        st.gateLength01 = static_cast<float>(child.getProperty("gate", 0.65f));
-                        st.modValue     = static_cast<float>(child.getProperty("mod", 0.5f));
-                        st.octaveOffset = static_cast<int8_t>(std::clamp(static_cast<int>(child.getProperty("oct", 0)), -2, 2));
-                        st.paramValues[0] = static_cast<float>(child.getProperty("p0", st.modValue));
-                        st.paramValues[1] = static_cast<float>(child.getProperty("p1", 0.5f));
-                        st.paramValues[2] = static_cast<float>(child.getProperty("p2", 0.5f));
-                        const int lockMask = static_cast<int>(child.getProperty("lockMask", 0));
-                        for (int l = 0; l < ArpeggiatorEngine::kNumLanes; ++l)
-                            st.stepLocked[static_cast<size_t>(l)] = ((lockMask & (1 << l)) != 0);
+                for (int c = 0; c < arpTree.getNumChildren(); ++c) {
+                    const auto child = arpTree.getChild(c);
+                    if (child.hasType("Lane")) {
+                        const int idx = static_cast<int>(child.getProperty("idx", -1));
+                        if (idx >= 0 && idx < ArpeggiatorEngine::kNumLanes) {
+                            auto& lc = ac.lanes[static_cast<size_t>(idx)];
+                            lc.length    = std::clamp(static_cast<int>(child.getProperty("length", ac.numSteps)), 1, ArpeggiatorEngine::kMaxSteps);
+                            lc.direction = static_cast<ArpLaneDirection>(std::clamp(static_cast<int>(child.getProperty("direction", 0)), 0, 3));
+                            lc.enabled   = static_cast<bool>(child.getProperty("enabled", true));
+                        }
+                    } else if (child.hasType("ParamLane")) {
+                        const int idx = static_cast<int>(child.getProperty("idx", -1));
+                        if (idx >= 0 && idx < ArpeggiatorEngine::kNumParamLanes) {
+                            auto& pc = ac.paramLanes[static_cast<size_t>(idx)];
+                            pc.destIndex = std::clamp(static_cast<int>(child.getProperty("destIndex", 0)), 0, ArpeggiatorEngine::kNumModDests - 1);
+                            pc.depth     = std::clamp(static_cast<float>(child.getProperty("depth", 0.5f)), -1.0f, 1.0f);
+                            pc.bipolar   = static_cast<bool>(child.getProperty("bipolar", true));
+                        }
+                    } else if (child.hasType("Step")) {
+                        const int idx = static_cast<int>(child.getProperty("idx", -1));
+                        if (idx >= 0 && idx < ArpeggiatorEngine::kMaxSteps) {
+                            auto& st = arpeggiator.getStep(idx);
+                            st.active       = static_cast<bool>(child.getProperty("active", true));
+                            st.tie          = static_cast<bool>(child.getProperty("tie", false));
+                            st.velocity     = static_cast<uint8_t>(std::clamp(static_cast<int>(child.getProperty("vel", 100)), 1, 127));
+                            st.gateLength01 = static_cast<float>(child.getProperty("gate", 0.65f));
+                            st.modValue     = static_cast<float>(child.getProperty("mod", 0.5f));
+                            st.octaveOffset = static_cast<int8_t>(std::clamp(static_cast<int>(child.getProperty("oct", 0)), -2, 2));
+                            st.paramValues[0] = static_cast<float>(child.getProperty("p0", st.modValue));
+                            st.paramValues[1] = static_cast<float>(child.getProperty("p1", 0.5f));
+                            st.paramValues[2] = static_cast<float>(child.getProperty("p2", 0.5f));
+                            const int lockMask = static_cast<int>(child.getProperty("lockMask", 0));
+                            for (int l = 0; l < ArpeggiatorEngine::kNumLanes; ++l)
+                                st.stepLocked[static_cast<size_t>(l)] = ((lockMask & (1 << l)) != 0);
+                        }
                     }
                 }
-            }
+            });
         }
 
         if (auto skTree = tree.getChildWithName("SoftKnobs"); skTree.isValid())
@@ -199,8 +232,10 @@ public:
         auto patchTree = tree.getChildWithName("PARAMETERS");
         if (!patchTree.isValid())
             patchTree = tree.getChildWithName("HyperION16Patch");
-        if (patchTree.isValid())
+        if (patchTree.isValid()) {
             part.patchState = patchTree.createCopy();
+            migrateArpModeParameterState(part.patchState);
+        }
 
         part.syncRoutingToAudio();
     }
@@ -259,6 +294,7 @@ public:
         part0.routing.midiChannel = 0; // Omni for backward compatibility
         part0.routing.outputBusIndex = 0;
         part0.patchState = root.createCopy();
+        migrateArpModeParameterState(part0.patchState);
 
         for (int i = 1; i < MultiTimbralEngine::kNumParts; ++i)
             engine.getPart(i).routing.enabled = false;

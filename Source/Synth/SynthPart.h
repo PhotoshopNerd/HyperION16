@@ -3,6 +3,8 @@
 #include <cmath>
 #include <algorithm>
 #include <atomic>
+#include <cstdint>
+#include <limits>
 #include "ArpeggiatorEngine.h"
 #include "SoftKnobBank.h"
 #include "../DSP/FX/PartEQCharacter.h"
@@ -78,6 +80,11 @@ struct AtomicRoutingSnapshot {
 // Self-contained single timbral slot (1 of 16) for HyperION16 Multi-Timbral Engine
 class SynthPart {
 public:
+    struct ArpeggiatorStateSnapshot {
+        ArpConfig config {};
+        ArpeggiatorEngine::StepArray steps {};
+    };
+
     SynthPart() = default;
 
     void initialise(int index) {
@@ -104,14 +111,17 @@ public:
     void prepare(double newSampleRate, int maxBlockSize) {
         sampleRate = std::max(1.0, newSampleRate);
         syncRoutingToAudio();
-        arpeggiator.prepare(sampleRate);
+        arpeggiator.prepare(sampleRate, maxBlockSize);
         eqCharacter.prepare(sampleRate);
         freqShifter.prepare(sampleRate);
         filterDelay.prepare(sampleRate);
 
         partBuffer.setSize(2, std::max(64, maxBlockSize), false, true, true);
-        partMidi.ensureSize(2048);
-        activeTransposedNote.fill(-1);
+        partMidi.ensureSize(static_cast<size_t>(std::max(1, maxBlockSize)) * 128u + 4096u);
+        passthroughNoteOffMidi.ensureSize(static_cast<size_t>(std::max(1, maxBlockSize)) * 128u + 4096u);
+        mergedMidi.ensureSize((static_cast<size_t>(std::max(1, maxBlockSize)) * 128u + 4096u) * 2u);
+        clearActiveTransposedNotes();
+        clearPassthroughNoteOns();
         tailSilentSamples = 0;
         isSleeping = true;
 
@@ -136,6 +146,9 @@ public:
         filterDelay.reset();
         partBuffer.clear();
         partMidi.clear();
+        passthroughNoteOffMidi.clear();
+        clearActiveTransposedNotes();
+        clearPassthroughNoteOns();
         tailSilentSamples = 0;
         isSleeping = true;
 
@@ -151,6 +164,38 @@ public:
 
     int getPartIndex() const noexcept { return partIndex; }
 
+    template <typename Callback>
+    void updateArpeggiatorState(Callback&& callback) {
+        const juce::SpinLock::ScopedLockType lock(arpStateLock);
+        callback(arpConfig, arpeggiator);
+    }
+
+    template <typename Callback>
+    bool tryUpdateArpeggiatorConfig(Callback&& callback) noexcept {
+        const juce::SpinLock::ScopedTryLockType lock(arpStateLock);
+        if (!lock.isLocked())
+            return false;
+        callback(arpConfig);
+        return true;
+    }
+
+    ArpeggiatorStateSnapshot getArpeggiatorStateSnapshot() const {
+        const juce::SpinLock::ScopedLockType lock(arpStateLock);
+        ArpeggiatorStateSnapshot snapshot;
+        snapshot.config = arpConfig;
+        for (int i = 0; i < ArpeggiatorEngine::kMaxSteps; ++i)
+            snapshot.steps[static_cast<size_t>(i)] = arpeggiator.getStep(i);
+        return snapshot;
+    }
+
+    int getArpeggiatorLanePlayhead(int lane) const noexcept {
+        return arpeggiator.getLanePlayhead(lane);
+    }
+
+    const ArpeggiatorEngine& getArpeggiatorEngine() const noexcept {
+        return arpeggiator;
+    }
+
     // Filters incoming MIDI by channel, key zone, velocity window, and transpose,
     // then runs the part's 32-step arpeggiator into `partMidi`.
     void preparePartMidi(const juce::MidiBuffer& incomingMidi,
@@ -159,8 +204,12 @@ public:
                          bool hostIsPlaying) noexcept
     {
         partMidi.clear();
-        if (!audioRouting.enabled.load(std::memory_order_acquire))
+        passthroughNoteOffMidi.clear();
+        if (!audioRouting.enabled.load(std::memory_order_acquire)) {
+            clearActiveTransposedNotes();
+            clearPassthroughNoteOns();
             return;
+        }
 
         const int midiCh = audioRouting.midiChannel.load(std::memory_order_acquire);
         const int lowK = audioRouting.lowKey.load(std::memory_order_acquire);
@@ -168,6 +217,16 @@ public:
         const int lowV = audioRouting.lowVelocity.load(std::memory_order_acquire);
         const int highV = audioRouting.highVelocity.load(std::memory_order_acquire);
         const int transpose = audioRouting.transposeSemitones.load(std::memory_order_acquire);
+
+        {
+            const juce::SpinLock::ScopedTryLockType lock(arpStateLock);
+            if (lock.isLocked()) {
+                audioArpConfig = arpConfig;
+                for (int i = 0; i < ArpeggiatorEngine::kMaxSteps; ++i)
+                    audioArpSteps[static_cast<size_t>(i)] = arpeggiator.getStep(i);
+            }
+        }
+        const bool arpEnabled = audioArpConfig.mode != ArpMode::Off;
 
         for (const auto meta : incomingMidi) {
             const auto msg = meta.getMessage();
@@ -186,28 +245,77 @@ public:
                     continue;
 
                 const int transposed = std::clamp(note + transpose, 0, 127);
+                const auto channel = static_cast<size_t>(std::clamp(msg.getChannel() - 1, 0, 15));
                 if (note >= 0 && note < 128)
-                    activeTransposedNote[static_cast<size_t>(note)] = static_cast<int8_t>(transposed);
+                    activeTransposedNote[channel][static_cast<size_t>(note)] = static_cast<int8_t>(transposed);
+                if (!arpEnabled) {
+                    auto& count = passthroughNoteOns[channel][static_cast<size_t>(note)];
+                    if (count < std::numeric_limits<uint16_t>::max())
+                        ++count;
+                }
                 partMidi.addEvent(juce::MidiMessage::noteOn(msg.getChannel(), transposed, msg.getVelocity()), samplePos);
                 isSleeping = false;
                 tailSilentSamples = 0;
             } else if (msg.isNoteOff()) {
                 const int note = msg.getNoteNumber();
                 int transposed = std::clamp(note + transpose, 0, 127);
-                if (note >= 0 && note < 128 && activeTransposedNote[static_cast<size_t>(note)] >= 0) {
-                    transposed = static_cast<int>(activeTransposedNote[static_cast<size_t>(note)]);
-                    activeTransposedNote[static_cast<size_t>(note)] = -1;
+                const auto channel = static_cast<size_t>(std::clamp(msg.getChannel() - 1, 0, 15));
+                if (note >= 0 && note < 128
+                    && activeTransposedNote[channel][static_cast<size_t>(note)] >= 0) {
+                    transposed = static_cast<int>(activeTransposedNote[channel][static_cast<size_t>(note)]);
+                    activeTransposedNote[channel][static_cast<size_t>(note)] = -1;
+                }
+                const auto noteIndex = static_cast<size_t>(std::clamp(note, 0, 127));
+                auto& count = passthroughNoteOns[channel][noteIndex];
+                if (count > 0) {
+                    --count;
+                    if (arpEnabled) {
+                        passthroughNoteOffMidi.addEvent(
+                            juce::MidiMessage::noteOff(msg.getChannel(), transposed, msg.getVelocity()),
+                            samplePos);
+                        continue;
+                    }
                 }
                 partMidi.addEvent(juce::MidiMessage::noteOff(msg.getChannel(), transposed, msg.getVelocity()), samplePos);
             } else {
-                if (msg.isAllNotesOff() || msg.isAllSoundOff())
-                    activeTransposedNote.fill(-1);
+                if (msg.isAllNotesOff() || msg.isAllSoundOff()) {
+                    const auto channel = static_cast<size_t>(std::clamp(msg.getChannel() - 1, 0, 15));
+                    activeTransposedNote[channel].fill(-1);
+                    passthroughNoteOns[channel].fill(0);
+                }
                 // Pass CC, PitchBend, Aftertouch, Sustain, AllNotesOff
                 partMidi.addEvent(msg, samplePos);
             }
         }
 
-        arpeggiator.processBlock(partMidi, numSamples, arpConfig, hostBpm, hostIsPlaying);
+        arpeggiator.processBlock(partMidi,
+                                 numSamples,
+                                 audioArpConfig,
+                                 audioArpSteps,
+                                 hostBpm,
+                                 hostIsPlaying);
+        if (arpEnabled && !passthroughNoteOffMidi.isEmpty()) {
+            mergedMidi.clear();
+            auto arpEvent = partMidi.cbegin();
+            const auto arpEnd = partMidi.cend();
+            auto passthroughEvent = passthroughNoteOffMidi.cbegin();
+            const auto passthroughEnd = passthroughNoteOffMidi.cend();
+
+            while (arpEvent != arpEnd || passthroughEvent != passthroughEnd) {
+                const bool takePassthrough =
+                    passthroughEvent != passthroughEnd
+                    && (arpEvent == arpEnd
+                        || (*passthroughEvent).samplePosition <= (*arpEvent).samplePosition);
+                if (takePassthrough) {
+                    const auto event = *passthroughEvent++;
+                    mergedMidi.addEvent(event.getMessage(), event.samplePosition);
+                } else {
+                    const auto event = *arpEvent++;
+                    mergedMidi.addEvent(event.getMessage(), event.samplePosition);
+                }
+            }
+            partMidi.swapWith(mergedMidi);
+        }
     }
 
     // Clears the part's stereo scratch buffer before voices render into it
@@ -324,8 +432,6 @@ public:
 
     // Public state structs for UI / Serializer access
     PartRoutingConfig routing {};
-    ArpeggiatorEngine arpeggiator {};
-    ArpConfig arpConfig {};
     SoftKnobBank softKnobs {};
 
     Redtails::FX::PartEQCharacter eqCharacter {};
@@ -342,15 +448,34 @@ public:
     juce::String patchBank { "Factory" };
 
 private:
+    void clearPassthroughNoteOns() noexcept {
+        for (auto& channel : passthroughNoteOns)
+            channel.fill(0);
+    }
+
+    void clearActiveTransposedNotes() noexcept {
+        for (auto& channel : activeTransposedNote)
+            channel.fill(-1);
+    }
+
     int partIndex = 0;
     double sampleRate = 44100.0;
+    mutable juce::SpinLock arpStateLock;
+    ArpeggiatorEngine arpeggiator {};
+    ArpConfig arpConfig {};
+    ArpConfig audioArpConfig {};
+    ArpeggiatorEngine::StepArray audioArpSteps {};
     AtomicRoutingSnapshot audioRouting {};
     juce::AudioBuffer<float> partBuffer;
     juce::MidiBuffer partMidi;
-    std::array<int8_t, 128> activeTransposedNote = [] {
-        std::array<int8_t, 128> arr {};
-        arr.fill(-1);
-        return arr;
+    juce::MidiBuffer passthroughNoteOffMidi;
+    juce::MidiBuffer mergedMidi;
+    std::array<std::array<uint16_t, 128>, 16> passthroughNoteOns {};
+    std::array<std::array<int8_t, 128>, 16> activeTransposedNote = [] {
+        std::array<std::array<int8_t, 128>, 16> notes {};
+        for (auto& channel : notes)
+            channel.fill(-1);
+        return notes;
     }();
     int tailSilentSamples = 0;
     bool isSleeping = true;
