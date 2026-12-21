@@ -847,7 +847,7 @@ void HyperION16AudioProcessor::syncPartParamValuesFromTree(int partIndex, const 
         values[key] = static_cast<float>(child.getProperty("value", 0.0f));
     }
 
-    auto readParam = [&](const char* id, float fallback) -> float {
+    auto readParam = [&](const std::string& id, float fallback) -> float {
         const auto it = values.find(id);
         if (it != values.end())
             return it->second;
@@ -928,7 +928,7 @@ void HyperION16AudioProcessor::syncPartParamValuesFromTree(int partIndex, const 
 
     for (int s = 0; s < Redtails::Synth::ModMatrixEngine::kNumSlots; ++s) {
         const auto us = static_cast<size_t>(s);
-        const juce::String prefix = "mod" + juce::String(s + 1);
+        const std::string prefix = "mod" + std::to_string(s + 1);
         dst.modSlots[us].src.store(readParam(prefix + "Src", 0.0f), std::memory_order_relaxed);
         dst.modSlots[us].dst.store(readParam(prefix + "Dst", 0.0f), std::memory_order_relaxed);
         dst.modSlots[us].amt.store(readParam(prefix + "Amt", 0.0f), std::memory_order_relaxed);
