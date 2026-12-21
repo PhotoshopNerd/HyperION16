@@ -24,6 +24,26 @@
 - **Customizable UI Themes:**
   - Five switchable color themes (`TI Polar`, `Virus Indigo`, `Solar Flare`, `Acid Matrix`, `Chroma Flow`) with optional automatic theme sync to the selected oscillator bank.
 
+## User Manual
+
+📖 **[Read the full User Manual](USER_MANUAL.md)** — a page-by-page guide to every knob, menu and button:
+
+| Page | What it covers |
+|---|---|
+| [Header Bar](USER_MANUAL.md#2-header-bar) | Page selector, theme, Animate macros, preset navigation |
+| [Signal Flow](USER_MANUAL.md#3-signal-flow-page) | Oscillators & Unison, Dual ZDF Filters, Envelopes & LFOs, FX / Master |
+| [Mod Matrix (32)](USER_MANUAL.md#4-mod-matrix-32-page) | Sources, destinations and amounts |
+| [Presets](USER_MANUAL.md#5-presets-page) | Browser, search, banks, saving and importing |
+| [Multi 16](USER_MANUAL.md#6-multi-16-page) | 16-part mixer, MIDI routing, key/velocity zones |
+| [Arp 32](USER_MANUAL.md#7-arp-32-page) | Polymetric arpeggiator / step sequencer |
+
+### Quick Start
+
+1. Load the plug-in (or Standalone app) and pick a patch from the preset menu in the header (`<` / `>` step through presets).
+2. On **SIGNAL FLOW**, shape the sound: choose a **BANK** and waveform, sweep **WAVE POS**, adjust **F1 CUTOFF / F1 RES**, and set **ENV 1** (amp).
+3. Add movement with an LFO or the **ANIMATE 1 / 2** macros routed in the **MOD MATRIX**.
+4. Use **MULTI 16** for layers/splits, **ARP 32** for sequenced patterns, and **SAVE** to store your patch.
+
 ## Building from Source
 
 ### Prerequisites
