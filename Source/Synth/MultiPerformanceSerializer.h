@@ -10,25 +10,22 @@ namespace Redtails::Synth {
 // - Automatic v0.7.0 Monotimbral XML/ValueTree migration into Part 1
 class MultiPerformanceSerializer {
 public:
-    static constexpr int kCurrentSchemaVersion = 4; // v1 = monotimbral, v2 = 16-part, v3 = canonical arp modes
+    static constexpr int kCurrentSchemaVersion = 4; // v3 = canonical arp modes, v4 = split legacy/extended modes
     static inline const juce::String kSinglePatchExtension { ".h16p" };
     static inline const juce::String kMultiPerfExtension   { ".h16m" };
 
     static int migrateLegacyArpMode(int mode) noexcept {
-        switch (mode) {
-            case 4: return static_cast<int>(ArpMode::Random);
-            case 5: return static_cast<int>(ArpMode::Chord);
-            case 6: return static_cast<int>(ArpMode::DownUp);
-            default: return std::clamp(mode, 0, 5);
-        }
+        return std::clamp(mode, 0, 6);
     }
 
     static int migrateCanonicalArpMode(int mode) noexcept {
         switch (mode) {
-            case 6: return static_cast<int>(ArpMode::DownUp);
+            case 4: return static_cast<int>(ArpMode::DownUp);
+            case 5: return static_cast<int>(ArpMode::Random);
+            case 6: return static_cast<int>(ArpMode::Chord);
             case 7: return static_cast<int>(ArpMode::Converge);
             case 8: return static_cast<int>(ArpMode::Diverge);
-            default: return std::clamp(mode, 0, 5);
+            default: return std::clamp(mode, 0, 3);
         }
     }
 
@@ -125,8 +122,11 @@ public:
         tree.appendChild(part.softKnobs.toValueTree(), nullptr);
 
         // Synth APVTS Patch Snapshot
-        if (part.patchState.isValid())
-            tree.appendChild(part.patchState.createCopy(), nullptr);
+        if (part.patchState.isValid()) {
+            auto patchState = part.patchState.createCopy();
+            migrateArpModeParameterState(patchState);
+            tree.appendChild(patchState, nullptr);
+        }
 
         return tree;
     }

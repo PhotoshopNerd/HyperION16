@@ -32,6 +32,7 @@ void PatchTranslator::setParamNormalized(juce::AudioProcessorValueTreeState& apv
 juce::ValueTree PatchTranslator::createDefaultStateTree(const juce::AudioProcessorValueTreeState& apvts)
 {
     juce::ValueTree tree(apvts.state.getType());
+    tree.setProperty("stateFormatVersion", 3, nullptr);
     for (auto* param : apvts.processor.getParameters()) {
         if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(param)) {
             juce::ValueTree node("PARAM");

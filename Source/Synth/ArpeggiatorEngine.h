@@ -72,6 +72,8 @@ inline void migrateArpModeParameterState(juce::ValueTree& stateTree) {
         arpModeNode.setProperty("value", legacyMode, nullptr);
     } else if (extensionNode.isValid()) {
         extensionMode = static_cast<int>(extensionNode.getProperty("value", 0));
+    } else {
+        legacyMode = std::clamp(legacyMode, 0, 6);
     }
 
     if (extensionNode.isValid()) {

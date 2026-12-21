@@ -233,12 +233,53 @@ public:
     ArpeggiatorModeTests() : juce::UnitTest("HyperION16 Canonical Arpeggiator Modes") {}
 
     void runTest() override {
-        beginTest("Canonical host-visible mode indices remain stable");
-        expectEquals(static_cast<int>(Redtails::Synth::ArpMode::DownUp), 4);
-        expectEquals(static_cast<int>(Redtails::Synth::ArpMode::Random), 5);
-        expectEquals(static_cast<int>(Redtails::Synth::ArpMode::Chord), 6);
-        expectEquals(static_cast<int>(Redtails::Synth::ArpMode::Converge), 7);
-        expectEquals(static_cast<int>(Redtails::Synth::ArpMode::Diverge), 8);
+        beginTest("Legacy parameter modes retain their meanings with extensions");
+        expectEquals(static_cast<int>(Redtails::Synth::ArpMode::AsPlayed), 6);
+        expectEquals(static_cast<int>(Redtails::Synth::ArpMode::DownUp), 7);
+        expectEquals(static_cast<int>(Redtails::Synth::ArpMode::Converge), 8);
+        expectEquals(static_cast<int>(Redtails::Synth::ArpMode::Diverge), 9);
+        {
+            int legacyMode = 0;
+            int extensionMode = 0;
+            Redtails::Synth::mapCanonicalArpModeToParameters(4, legacyMode, extensionMode);
+            expectEquals(legacyMode, 6);
+            expectEquals(extensionMode, 1);
+            Redtails::Synth::mapCanonicalArpModeToParameters(8, legacyMode, extensionMode);
+            expectEquals(legacyMode, 6);
+            expectEquals(extensionMode, 3);
+        }
+
+        beginTest("Root state version 2 canonical modes migrate once");
+        {
+            juce::ValueTree state("PARAMETERS");
+            state.setProperty("stateFormatVersion", 2, nullptr);
+            juce::ValueTree arpMode("PARAM");
+            arpMode.setProperty("id", "arpMode", nullptr);
+            arpMode.setProperty("value", 4, nullptr);
+            state.appendChild(arpMode, nullptr);
+
+            Redtails::Synth::migrateArpModeParameterState(state);
+            expectWithinAbsoluteError(static_cast<float>(arpMode.getProperty("value")), 6.0f, 1.0e-6f);
+            auto extension = state.getChild(1);
+            expectWithinAbsoluteError(static_cast<float>(extension.getProperty("value")), 1.0f, 1.0e-6f);
+            Redtails::Synth::migrateArpModeParameterState(state);
+            expectWithinAbsoluteError(static_cast<float>(arpMode.getProperty("value")), 6.0f, 1.0e-6f);
+            expectWithinAbsoluteError(static_cast<float>(extension.getProperty("value")), 1.0f, 1.0e-6f);
+        }
+
+        beginTest("Unversioned legacy mode 6 remains As Played");
+        {
+            juce::ValueTree state("PARAMETERS");
+            juce::ValueTree arpMode("PARAM");
+            arpMode.setProperty("id", "arpMode", nullptr);
+            arpMode.setProperty("value", 6, nullptr);
+            state.appendChild(arpMode, nullptr);
+
+            Redtails::Synth::migrateArpModeParameterState(state);
+            expectWithinAbsoluteError(static_cast<float>(arpMode.getProperty("value")), 6.0f, 1.0e-6f);
+            const auto extension = state.getChild(1);
+            expectWithinAbsoluteError(static_cast<float>(extension.getProperty("value")), 0.0f, 1.0e-6f);
+        }
 
         beginTest("Arpeggiator emits the first note at the incoming MIDI sample offset");
         {
@@ -277,9 +318,38 @@ public:
             Redtails::Synth::SynthPart restored;
             Redtails::Synth::MultiPerformanceSerializer::deserializePart(legacyPart, restored);
             const auto arpState = restored.getArpeggiatorStateSnapshot();
+            expect(arpState.config.mode == Redtails::Synth::ArpMode::AsPlayed);
+            const auto migratedArpMode = restored.patchState.getChild(0);
+            expectWithinAbsoluteError(static_cast<float>(migratedArpMode.getProperty("value")), 6.0f, 1.0e-6f);
+            const auto migratedExtension = restored.patchState.getChild(1);
+            expect(migratedExtension.getProperty("id").toString() == "arpModeExtended");
+            expectWithinAbsoluteError(static_cast<float>(migratedExtension.getProperty("value")), 0.0f, 1.0e-6f);
+        }
+
+        beginTest("Schema-v3 canonical multi parts migrate to extended parameters");
+        {
+            Redtails::Synth::MultiTimbralEngine engine;
+            auto canonicalPart = Redtails::Synth::MultiPerformanceSerializer::serializePart(
+                engine.getPart(0));
+            canonicalPart.setProperty("schemaVersion", 3, nullptr);
+            auto arpTree = canonicalPart.getChildWithName("Arpeggiator");
+            arpTree.setProperty("mode", 4, nullptr);
+            juce::ValueTree parameterTree("PARAMETERS");
+            parameterTree.setProperty("stateFormatVersion", 2, nullptr);
+            juce::ValueTree arpModeParameter("PARAM");
+            arpModeParameter.setProperty("id", "arpMode", nullptr);
+            arpModeParameter.setProperty("value", 4.0f, nullptr);
+            parameterTree.appendChild(arpModeParameter, nullptr);
+            canonicalPart.appendChild(parameterTree, nullptr);
+
+            Redtails::Synth::SynthPart restored;
+            Redtails::Synth::MultiPerformanceSerializer::deserializePart(canonicalPart, restored);
+            const auto arpState = restored.getArpeggiatorStateSnapshot();
             expect(arpState.config.mode == Redtails::Synth::ArpMode::DownUp);
             const auto migratedArpMode = restored.patchState.getChild(0);
-            expectWithinAbsoluteError(static_cast<float>(migratedArpMode.getProperty("value")), 4.0f, 1.0e-6f);
+            expectWithinAbsoluteError(static_cast<float>(migratedArpMode.getProperty("value")), 6.0f, 1.0e-6f);
+            const auto migratedExtension = restored.patchState.getChild(1);
+            expectWithinAbsoluteError(static_cast<float>(migratedExtension.getProperty("value")), 1.0f, 1.0e-6f);
         }
     }
 };
